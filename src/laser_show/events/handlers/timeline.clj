@@ -6,6 +6,7 @@
    show. UI at [:ui :timeline-editor id], tracks at [:chains :shows id :tracks]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
@@ -32,7 +33,8 @@
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as timecode]))
+            [laser-show.timeline.timecode :as timecode]
+            [laser-show.triggers.holds :as holds]))
 
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
@@ -242,7 +244,7 @@
 
 (defn- handle-group-selected-tracks
   [{:keys [show-id track-id state]}]
-  (let [ids (if track-id #{track-id} (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids]))]
+  (let [ids (if track-id #{track-id} (get-in state [:list-ui (chain-paths/tracks-list show-id) :selected-ids]))]
     (if (seq ids)
       (let [fid (random-uuid)
             res (tc/op-effects state show-id {:op :group-tracks :track-ids ids :folder-id fid})]
@@ -281,20 +283,6 @@
             on? (not (contains? armed tid))]
         {:state (update-in state [:recording :armed show-id] (fnil (if on? conj disj) #{}) tid)})
       {:state state})))
-
-(defn- handle-update-tracks
-  [{:keys [show-id items state]}]
-  (let [path (shows/show-path show-id)
-        old-tracks (get-in state (conj path :tracks) [])
-        new-tracks (vec items)
-        removed (reduce disj (model/leaf-track-ids old-tracks) (model/leaf-track-ids new-tracks))
-        orphan-ids (into #{}
-                         (comp (filter #(contains? removed (:track-id %))) (map :id))
-                         (get-in state (conj path :items) []))]
-    {:state (cond-> (assoc-in state (conj path :tracks) new-tracks)
-              (seq orphan-ids)
-              (-> (update-in (conj path :items) item-tree/remove-by-ids orphan-ids)
-                  (tc/set-selection show-id (reduce disj (tc/view-get state show-id :selection) orphan-ids))))}))
 
 (defn- handle-set-track-target
   [{:keys [show-id track-id target state]}]
@@ -473,65 +461,62 @@
 
 (defn- plays-unless-chasing
   [handler {:keys [show-id state] :as event}]
-  (cond
-    (not (playback/chases? (shows/show-at state show-id))) (handler event)
-    (ex/blackout? state) {:dispatch {:event/type :transport/play}}
-    :else {:state state}))
-
-(defn- active-timing [state show-id]
-  (get-in state [:playback :active-cues (shows/play-key show-id)]))
+  (let [show (shows/show-at state show-id)]
+    (if (playback/chases? show)
+      (h/play-following state show)
+      (handler event))))
 
 (defn- start-beat
   [state show-id from]
   (let [cue (shows/show-at state show-id)
-        beat (playback/seek-beat cue (or from (tc/view-get state show-id :cursor-beat)))
+        beat (playback/seek-beat cue (or (cue-timing/finite from) (tc/view-get state show-id :cursor-beat)))
         length (model/effective-length cue)]
     (if (and (nil? (model/loop-of cue)) (pos? length) (>= beat length))
       0.0
       beat)))
 
-(defn- handle-play
-  [{:keys [show-id from state]}]
-  (let [k (shows/play-key show-id)]
-    {:state
-     (if (nil? (shows/live-timing state show-id))
-       (update state :playback cue-timing/activate-cue k (random-uuid)
-               (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
-       (update-in state [:playback :active-cues k]
-                  (fn [i]
-                    (cond-> (assoc i :paused? false :timeline? true)
-                      (some? from) (cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) from)
-                                                            (random-uuid))))))}))
+(defn- play
+  [state show-id from run]
+  (playback/play-show state show-id {:from from :start-beat (start-beat state show-id from) :run run}))
 
-(defn- handle-pause
-  [{:keys [show-id state]}]
-  {:state (if (active-timing state show-id)
-            (update-in state [:playback :active-cues (shows/play-key show-id) :paused?] not)
-            state)})
+(defn- play-by-hand
+  [state show-id from]
+  {:state (-> (playback/take-hand state show-id)
+              (play show-id from nil))})
+
+(defn- handle-play
+  [{:keys [show-id from run state]}]
+  (let [k (shows/play-key show-id)]
+    {:state (-> (play state show-id from run)
+                (holds/pass-to-keys k (holds/run-of state k))
+                (holds/pass-to-keys k run))}))
 
 (defn- handle-stop
   [{:keys [show-id state]}]
-  {:state (update state :playback cue-timing/deactivate-cue (shows/play-key show-id))})
+  {:state (playback/stop-show state show-id)})
+
+(defn- handle-release
+  [{:keys [show-id state]}]
+  {:state (playback/let-go-of-show state show-id)})
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
   (if (playback/running? (shows/live-timing state show-id))
     (handle-stop event)
-    (handle-play (assoc event :from (tc/view-get state show-id :cursor-beat)))))
+    (play-by-hand state show-id (tc/view-get state show-id :cursor-beat))))
 
 (defn- handle-toggle-play
-  [{:keys [show-id state] :as event}]
+  [{:keys [show-id state]}]
   (if (playback/running? (shows/live-timing state show-id))
-    (handle-pause event)
-    (handle-play (dissoc event :from))))
+    {:state (playback/pause-show state show-id)}
+    (play-by-hand state show-id nil)))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (tc/move-cursor state show-id beat)
-              (active-timing state show-id)
-              (update-in [:playback :active-cues (shows/play-key show-id)]
-                         cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
+  (if-let [beat (cue-timing/finite beat)]
+    {:state (-> (tc/move-cursor state show-id (max 0.0 (double beat)))
+                (playback/seek-show show-id beat))}
+    {:state state}))
 
 (defn- handle-set-ruler-mode
   [{:keys [mode state]}]
@@ -720,9 +705,9 @@
    :timeline/continue-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/toggle-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
+   :timeline/release (partial unless-chasing handle-release)
    :timeline/seek (partial unless-chasing handle-seek)
 
-   :timeline/update-tracks handle-update-tracks
    :timeline/add-track handle-add-track
    :timeline/add-folder handle-add-folder
    :timeline/set-track-target handle-set-track-target

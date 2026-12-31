@@ -11,6 +11,7 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
+            [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
@@ -142,8 +143,7 @@
                                    {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}))
             s1 (routed two-keys (note :note-on))
             s2 (routed s1 (note :note-on 61))
-            emptied (:state (handlers/handle-event {:event/type :chain/set-items :domain :cue-chains
-                                                    :entity-key (tg/cid 0 0) :items [] :state s2}))
+            emptied (tg/assoc-cue-in s2 [0 0] [:items] [])
             let-go (routed emptied (note :note-off))
             let-go-again (routed let-go (note :note-off 61))]
         (is (every? uuid? [(run s1) (run s2)]))
@@ -222,8 +222,11 @@
     (testing "a momentary :toggle-show plays while held"
       (let [s (bound {:type :toggle-show :target k :behavior :momentary})
             pressed (input s :note-on)]
-        (is (= {:event/type :timeline/play :show-id u :from 0.0} (dispatched pressed)))
-        (is (= {:event/type :timeline/stop :show-id u} (dispatched (input (:state pressed) :note-off))))
+        (is (= {:event/type :timeline/play :show-id u :from 0.0
+                :run (get-in pressed [:state :trigger-runtime :activations note-key :run])}
+               (dispatched pressed)))
+        (is (uuid? (:run (dispatched pressed))) "the run it starts, which the key then holds")
+        (is (= {:event/type :timeline/release :show-id u} (dispatched (input (:state pressed) :note-off))))
         (is (nil? (dispatched (input s :note-off))) "a release whose press nobody saw ends nothing")))
     (testing "a :toggle-show at a cell, or no target: nothing"
       (doseq [target [[0 0] nil :x]]
@@ -552,9 +555,20 @@
         (is (= expected (map lit? (walked mode events))))))
     (testing "a hold that ends under another says nothing"
       (is (nil? (get-in (last (walked :gate [a+ b+ (expire note-60)])) [:ui :notice]))))
-    (testing "a click's run is no hold's: a key held since before it doesn't keep it on"
-      (let [s (assoc-in (s0 :gate) [:config :cue :trigger-mode] :retrigger)]
-        (is (= [true true true false] (map lit? (rest (reductions played s [a+ click b+ b-])))))))
+    (testing "a click in between starts it anew, and it plays until the last key is up, or past its limit"
+      (doseq [mode [:gate :decay]
+              [events expected]
+              [[[a+ click a-] [true true false]]
+               [[a+ click b+ b- a-] [true true true true false]]
+               [[a+ click b+ a- b-] [true true true true false]]
+               [[a+ b+ click b- a-] [true true true true false]]
+               [[a+ click h+ h- a-] [true true true true false]]
+               [[a+ click b+ b- (expire note-60)] [true true true true false]]
+               [[a+ click h+ h- (expire note-60)] [true true true true false]]
+               [[a+ b+ click blackout a- b- play] [true true true false false false false]]]
+              :let [s (assoc-in (s0 mode) [:config :cue :trigger-mode] :retrigger)]]
+        (is (= expected (map lit? (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) s events))))
+            (str mode " " expected))))
     (testing "an edit that takes HIT's cue from the audience ends it under a held key"
       (let [s (-> (s0 :gate)
                   (tg/assoc-cue-in [0 0] [:target] :crowd)
@@ -568,7 +582,71 @@
               events [[a+ b+ h+ dark a- h- b-] [h+ a+ j+ b+ dark b- a- j- h-]]]
         (testing what
           (is (= (map #(not (some #{dark} %)) (rest (reductions conj [] events)))
-                 (map lit? (walked :gate events)))))))))
+                 (map lit? (walked :gate events))))))))
+  (testing "a show, as a cue: what plays, the show played by hand, and how many starts counted"
+    (let [[a b] [#uuid "00000000-0000-0000-0000-0000000000a1" #uuid "00000000-0000-0000-0000-0000000000a2"]
+          show {:name "Show" :editor-type :timeline :tracks [{:id :t :type :track}]
+                :items [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                         :timeline/start 0.0 :timeline/duration 64.0}]}
+          holds-a {:type :toggle-show :target (shows/play-key a) :behavior :momentary}
+          s0 (-> (world {note-60 holds-a {:source :midi :channel 0 :note 61} holds-a})
+                 (assoc-in [:chains :shows] {a show b show}))
+          [k1+ k2+] (map #(midi-note % 100) [60 61])
+          [k1- k2-] (map #(midi-note % 0) [60 61])
+          table (fn [id] {:event/type :shows/play :show-id id})
+          space {:event/type :timeline/play-from-cursor :show-id a}
+          editor-stop {:event/type :timeline/stop :show-id a}
+          stop {:event/type :transport/stop}
+          blackout {:event/type :vibe/press :role :blackout}
+          estop {:event/type :vibe/press :role :estop}
+          play {:event/type :transport/play}
+          k1-limit #(expiry % note-60)
+          midi-gone {:event/type :trigger/retire :source :midi}
+          seen (fn [s]
+                 [(if (get-in s [:playback :playing?]) (set (keep shows/key-show-id (keys (get-in s [:playback :active-cues])))) #{})
+                  (get-in s [:ui :shows :manual])
+                  (get-in s [:playback :pulses :cue :id] 0)])]
+      (doseq [[what events expected]
+              [["a key, then another show by hand" [k1+ (table b) k1-] [[#{a} nil 1] [#{a b} b 2] [#{b} b 2]]]
+               ["a show by hand, a key on it, then another by hand" [(table a) k1+ (table b) k1-]
+                [[#{a} a 1] [#{a} a 1] [#{a b} b 2] [#{b} b 2]]]
+               ["two keys, first down first up" [k1+ k2+ k1- k2-] [[#{a} nil 1] [#{a} nil 1] [#{a} nil 1] [#{} nil 1]]]
+               ["two keys, last down first up" [k1+ k2+ k2- k1-] [[#{a} nil 1] [#{a} nil 1] [#{a} nil 1] [#{} nil 1]]]
+               ["a key, Stop, another key; the first up first" [k1+ stop k2+ k1- k2-]
+                [[#{a} nil 1] [#{} nil 1] [#{a} nil 2] [#{a} nil 2] [#{} nil 2]]]
+               ["a key, Stop, another key; the last up first" [k1+ stop k2+ k2- k1-]
+                [[#{a} nil 1] [#{} nil 1] [#{a} nil 2] [#{a} nil 2] [#{} nil 2]]]
+               ["a key past the limit" [k1+ k1-limit] [[#{a} nil 1] [#{} nil 1]]]
+               ["a key past the limit, another down" [k1+ k2+ k1-limit k2-] [[#{a} nil 1] [#{a} nil 1] [#{a} nil 1] [#{} nil 1]]]
+               ["both keys' MIDI gone" [k1+ k2+ midi-gone] [[#{a} nil 1] [#{a} nil 1] [#{} nil 1]]]
+               ["a key, then the editor's ■" [k1+ editor-stop k1-] [[#{a} nil 1] [#{} nil 1] [#{} nil 1]]]
+               ["two keys, then the editor's ■" [k1+ k2+ editor-stop k1- k2-]
+                [[#{a} nil 1] [#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
+               ["a key, then the show by hand: a new run, which the key's release still ends" [k1+ (table a) k1-]
+                [[#{a} nil 1] [#{a} a 2] [#{} a 2]]]
+               ["two keys, then the show by hand: on until both are up" [k1+ k2+ (table a) k1- k2-]
+                [[#{a} nil 1] [#{a} nil 1] [#{a} a 2] [#{a} a 2] [#{} a 2]]]
+               ["two keys, the show by hand, one up, the other past its limit" [k1+ k2+ (table a) k2- k1-limit]
+                [[#{a} nil 1] [#{a} nil 1] [#{a} a 2] [#{a} a 2] [#{} a 2]]]
+               ["a key past its limit, the show played by hand since: it plays on" [k1+ (table a) k1-limit]
+                [[#{a} nil 1] [#{a} a 2] [#{a} a 2]]]
+               ["a key, Stop, the editor's Play, then another by hand: the key is down on it still" [k1+ stop space (table b) k1-]
+                [[#{a} nil 1] [#{} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, then another by hand" [k1+ (table a) (table b) k1-]
+                [[#{a} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, then another by hand, the key past its limit" [k1+ (table a) (table b) k1-limit]
+                [[#{a} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, Stop, then another by hand: alone" [k1+ (table a) stop (table b) k1-]
+                [[#{a} nil 1] [#{a} a 2] [#{} a 2] [#{b} b 3] [#{b} b 3]]]
+               ["BLACKOUT under two keys" [k1+ k2+ blackout k1- k2- play]
+                [[#{a} nil 1] [#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
+               ["BLACKOUT, and the key's limit in it" [k1+ blackout k1-limit play]
+                [[#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
+               ["E-STOP under two keys" [k1+ k2+ estop k1- k2-]
+                [[#{a} nil 1] [#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
+               ["a key under E-STOP" [estop k1+ k2+ k1- k2-]
+                [[#{} nil 0] [#{} nil 0] [#{} nil 0] [#{} nil 0] [#{} nil 0]]]]]
+        (is (= expected (map seen (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) s0 events)))) what)))))
 
 (defn- disconnected
   [state stale?]
@@ -654,7 +732,7 @@
 
 (def ^:private c-performer-events
   #{:grid/trigger-key :grid/activate-key :grid/release-key :effects/toggle-key
-    :timeline/play :timeline/stop :shows/toggle-run
+    :timeline/play :timeline/release :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-step/press
     :timing/tap-tempo
@@ -803,20 +881,21 @@
         held (played (assoc-in (world {pad a1 apc b1}) [:backend :input :midi :connected-devices] #{"Pad" "APC40"})
                      (note pad 100) (note apc 100))
         gone (played (assoc-in held [:config :midi :devices] #{"Pad" "APC40"})
-                     {:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"APC40"} :pulled-devices #{"Pad"}
-                      :available-devices ["APC40"]})]
+                     {:event/type :input/devices-checked
+                      :midi {:gone ["Pad"] :connected-devices #{"APC40"} :available-devices ["APC40"]}})]
     (is (every? #(some? (playing held %)) [[0 0] [1 0]]))
     (is (nil? (playing gone [0 0])) "Pad's A1 stops")
     (is (some? (playing gone [1 0])) "APC40's B1 is still held")
     (is (= #{apc} (set (keys (activations gone)))))
-    (is (= {:connected-devices #{"APC40"} :pulled-devices #{"Pad"} :available-devices ["APC40"]}
-           (select-keys (get-in gone [:backend :input :midi]) [:connected-devices :pulled-devices :available-devices])))
-    (is (= #{"Pad" "APC40"} (get-in gone [:config :midi :devices])) "still saved, for the next start")
+    (is (= {:connected-devices #{"APC40"} :available-devices ["APC40"]}
+           (select-keys (get-in gone [:backend :input :midi]) [:connected-devices :available-devices])))
+    (is (= #{"Pad"} (status/missing-midi-inputs gone)))
+    (is (= #{"Pad" "APC40"} (get-in gone [:config :midi :devices])) "still saved, to connect when it is back")
     (is (= {:text "MIDI input Pad is gone: what it held was let go of" :level :warning}
            (dissoc (get-in gone [:ui :notice]) :id)))
     (testing "back again: connected, and nothing let go of"
-      (let [back (played gone {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "APC40"}
-                               :available-devices ["APC40" "Pad"]})]
+      (let [back (played gone {:event/type :input/devices-checked
+                               :midi {:gone [] :connected-devices #{"Pad" "APC40"} :available-devices ["APC40" "Pad"]}})]
         (is (= #{"Pad" "APC40"} (get-in back [:backend :input :midi :connected-devices])))
         (is (some? (playing back [1 0])))))))
 

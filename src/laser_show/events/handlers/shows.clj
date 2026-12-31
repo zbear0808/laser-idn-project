@@ -6,6 +6,7 @@
    :shows id], tab state at [:ui :shows]; a missing show changes nothing."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -20,14 +21,6 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
-
-(defn- start-show
-  [state k]
-  (update state :playback cue-timing/activate-cue k (random-uuid)
-          (assoc (ex/start-opts state) :timeline? true :start-beat 0.0)))
-
-(defn- stop-show [state k]
-  (update state :playback cue-timing/deactivate-cue k))
 
 (defn- handle-create
   [{:keys [title state]}]
@@ -99,49 +92,26 @@
 
 (defn- handle-toggle-run
   [{:keys [show-id state]}]
-  (if-let [show (shows/show-at state show-id)]
-    (let [k (shows/play-key show-id)]
-      {:state (or (h/toggle-chase state k)
-                  (if (playback/chases? show)
-                    state
-                    (cond-> (start-show state k)
-                      (not (ex/estop? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
+  (if (shows/show-at state show-id)
+    {:state (or (h/toggle-chase state (shows/play-key show-id))
+                (playback/start-show state show-id {}))}
     {:state state}))
-
-(defn- by-hand-refusal
-  [show]
-  (if (playback/chases-djlink? show)
-    "Follows the CDJs. Set Sync to Off to play it by hand."
-    "Follows timecode. Untick TC to play it by hand."))
 
 (defn- handle-play
   [{:keys [show-id state]}]
-  (let [show (shows/show-at state show-id)
-        manual (get-in state [:ui :shows :manual])
-        manual-k (when (some? manual) (shows/play-key manual))]
+  (let [show (shows/show-at state show-id)]
     (cond
-      (nil? show)
-      {:state state}
-
-      (playback/chases? show)
-      (notice/show-notice state (by-hand-refusal show) :info)
-
-      :else
-      {:state (cond-> state
-                (and (some? manual)
-                     (not= manual show-id)
-                     (not (:chasing? (get-in state [:playback :active-cues manual-k]))))
-                (stop-show manual-k)
-
-                true (start-show (shows/play-key show-id))
-                true (assoc-in [:ui :shows :manual] show-id))})))
+      (nil? show) {:state state}
+      (playback/chases? show) (h/refuse-by-hand state show)
+      :else {:state (-> (playback/take-hand state show-id)
+                        (playback/start-show show-id {}))})))
 
 (defn- handle-stop
   [{:keys [state]}]
-  (let [manual (get-in state [:ui :shows :manual])]
+  (let [manual (shows/hand-show-id state)]
     (if (or (nil? manual) (playback/chases? (shows/show-at state manual)))
       {:state state}
-      {:state (stop-show state (shows/play-key manual))})))
+      {:state (playback/stop-show state manual)})))
 
 (defn- selected-visible
   [state]
@@ -232,17 +202,6 @@
     :tc-start (model/op-label {:op :set-tc-start})
     "Edit Show Info"))
 
-(defn- apply-edit
-  [state id column text]
-  (if-let [show (shows/show-at state id)]
-    (let [{show' :show problem :problem} (edited show column text)]
-      (cond
-        problem (notice/show-notice state problem :warning)
-        (= show show') {:state state}
-        :else {:state (assoc-in state (shows/show-path id) show')
-               :history/description (edit-label column)}))
-    {:state state}))
-
 (defn- editing [state] (get-in state [:ui :shows :editing]))
 
 (defn- current-edit?
@@ -258,10 +217,20 @@
 (defn- commit-current
   [state]
   (if-let [{:keys [show-id column draft]} (editing state)]
-    (let [effects (apply-edit state show-id column draft)]
-      (if (:dispatch-later effects)
-        (update effects :state update-in [:ui :shows :editing] #(-> % (assoc :invalid? true) (update :refused (fnil inc 0))))
-        (update effects :state assoc-in [:ui :shows :editing] nil)))
+    (let [show (shows/show-at state show-id)
+          {show' :show problem :problem} (when show (edited show column draft))
+          closed (assoc-in state [:ui :shows :editing] nil)]
+      (cond
+        problem
+        (update (notice/show-notice state problem :warning)
+                :state update-in [:ui :shows :editing] #(-> % (assoc :invalid? true) (update :refused (fnil inc 0))))
+
+        (= show show')
+        {:state closed}
+
+        :else
+        {:state (assoc-in closed (shows/show-path show-id) show')
+         :history/description (edit-label column)}))
     {:state state}))
 
 (defn- start-edit
@@ -270,7 +239,7 @@
     (not (and (shows/show-at state id) (some #{column} edit-columns))) {:state state}
     (current-edit? state {:show-id id :column column}) {:state state}
     :else (let [effects (commit-current state)]
-            (if (:dispatch-later effects)
+            (if (editing (:state effects))
               effects
               (update effects :state start-editing id column)))))
 
@@ -296,7 +265,7 @@
     {:state state}
     (let [effects (commit-current state)
           next-col (next-column column then)]
-      (if (or (:dispatch-later effects) (nil? next-col) (nil? (shows/show-at (:state effects) show-id)))
+      (if (or (editing (:state effects)) (nil? next-col) (nil? (shows/show-at (:state effects) show-id)))
         effects
         (update effects :state start-editing show-id next-col)))))
 
@@ -355,7 +324,7 @@
                 (update-in [:chains :shows] dissoc id)
                 (update-in [:playback :chase-stopped] dissoc k)
                 (update-in [:ui :timeline-editor] dissoc id)
-                (update :list-ui dissoc [:timeline-tracks id])
+                (update :list-ui dissoc (chain-paths/tracks-list id))
                 (update-in [:ui :shows :selected] (fnil disj #{}) id))
       (contains? (get-in state [:playback :active-cues]) k)
       (update :playback cue-timing/deactivate-cue k)
@@ -490,19 +459,19 @@
   (let [show (shows/show-at state id)]
     (and (some? show) (not (playback/chases? show)))))
 
-(defn- manual-intent [state manual]
-  (get-in state [:playback :active-cues (shows/play-key manual)]))
-
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
-  (let [manual (get-in state [:ui :shows :manual])
-        manual-key (shows/play-key manual)]
+  (let [manual (shows/hand-show-id state)
+        show (shows/show-at state manual)
+        timing (shows/live-timing state manual)]
     (cond
-      (and (some? manual) (not (by-hand? state manual)))
-      {:state state}
+      (playback/chases? show)
+      (h/play-following state show)
 
-      (some? (shows/live-timing state manual))
-      {:state (update-in state [:playback :active-cues manual-key :paused?] not)}
+      (some? timing)
+      {:state (if (playback/running? timing)
+                (playback/pause-show state manual)
+                (playback/play-show state manual {}))}
 
       (some? manual)
       (handle-play (assoc event :show-id manual))
@@ -519,27 +488,21 @@
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [manual (get-in state [:ui :shows :manual])
-        intent (when (some? manual) (manual-intent state manual))]
-    (if (and (some? intent)
-             (not (:chasing? intent))
-             (number? beat)
-             (or (nil? show-id) (= show-id manual))
-             (by-hand? state manual))
-      {:state (update-in state [:playback :active-cues (shows/play-key manual)]
-                         cue-timing/request-seek (playback/seek-beat (shows/show-at state manual) beat) (random-uuid))}
-      {:state state})))
+  (let [manual (shows/hand-show-id state)]
+    {:state (if (and (or (nil? show-id) (= show-id manual)) (by-hand? state manual))
+              (playback/seek-show state manual beat)
+              state)}))
 
 (defn- next-show
   [state]
   (let [visible (shows/visible-ids state)
-        i (.indexOf ^java.util.List visible (get-in state [:ui :shows :manual]))]
+        i (.indexOf ^java.util.List visible (shows/hand-show-id state))]
     (u/seek #(by-hand? state %) (subvec visible (inc i)))))
 
 (defn- handle-next
   [{:keys [state] :as event}]
-  (let [manual (get-in state [:ui :shows :manual])]
-    (if (and (some? manual) (some? (shows/show-at state manual)) (not (by-hand? state manual)))
+  (let [manual (shows/hand-show-id state)]
+    (if (and (some? manual) (not (by-hand? state manual)))
       {:state state}
       (if-let [id (next-show state)]
         (handle-play (assoc event :show-id id))

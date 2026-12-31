@@ -12,6 +12,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.panels :as panels]
             [laser-show.status.problems :as problems]
             [laser-show.timeline.playback :as playback]
@@ -199,6 +200,23 @@
         (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
       (and (contains? (get-in state [:playback :chase-stopped]) k)
            (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))
+
+(defn refuse-by-hand
+  "A notice of why show, which follows timecode or the CDJs, can't be played by hand."
+  [state show]
+  (notice/show-notice state
+                      (if (playback/chases-djlink? show)
+                        "Follows the CDJs. Set Sync to Off to play it by hand."
+                        "Follows timecode. Set Sync to Off to play it by hand.")
+                      :info))
+
+(defn play-following
+  "Play on show, which follows timecode or the CDJs: after BLACKOUT the main Play, which brings it back with
+   what else was held; else refuse-by-hand."
+  [state show]
+  (if (ex/blackout? state)
+    {:dispatch {:event/type :transport/play}}
+    (refuse-by-hand state show)))
 
 (defn stop-browser-live
   "state with the browser item playing on the lasers stopped, or no longer being read."

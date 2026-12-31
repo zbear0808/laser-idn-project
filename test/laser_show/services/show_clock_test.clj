@@ -734,7 +734,7 @@
     (ticks! 2)
     (is (some? (cue-warnings)))
     (is (not (contains? (get (cue-warnings) (tg/ck 0 0)) :item)) "its editor is closed: no item counts")
-    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue (tg/cid 0 0)})
+    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue-key (tg/ck 0 0)})
     (ticks! 20 50000000)
     (is (= {:id :big :points 2000} (get-in (cue-warnings) [(tg/ck 0 0) :item])) "open: the circle's 2,000 points")
     (testing "the timeline editor's show too, played under its key"
@@ -807,7 +807,7 @@
                   events/dispatch! (fn [event]
                                      (when (= :show-clock/status (:event/type event)) (swap! sent inc))
                                      (event-handler event))]
-      (state/swap-state! assoc-in [:config :midi :clock-follow?] true)
+      (state/swap-state! assoc-in [:config :tempo-source] :midi-clock)
       (run! tick-at [0 300])
       (is (= 128.0 (bpm)) "following")
       (testing "the opened show's BPM gives way to a steady clock's within 250 ms, and then nothing is sent"
@@ -819,8 +819,10 @@
         (run! tick-at [900 1200])
         (is (zero? @sent)))
       (testing "nothing is sent for a tempo the app doesn't follow"
-        (doseq [[what change] [["Follow MIDI Clock off" #(assoc-in % [:config :midi :clock-follow?] false)]
-                               ["Link sync on" #(update-in % [:backend :link] assoc :link-enabled? true :sync-enabled? true)]]]
+        (doseq [[what change] [["Follow MIDI Clock off" #(assoc-in % [:config :tempo-source] :manual)]
+                               ["Link sync on" #(-> %
+                                                  (assoc-in [:backend :link :link-enabled?] true)
+                                                  (assoc-in [:config :tempo-source] :link))]]]
           (tick-at 3000)
           (let [before (state/get-raw-state)]
             (state/swap-state! (comp change #(assoc-in % [:timing :bpm] 120.0)))
@@ -859,7 +861,7 @@
   (let [run (some #(when (= cell (:cell %)) %) (vals (:runs @show-time/!runtime)))]
     (+ (:accumulated-beats run) (:phase-offset run))))
 
-(defn- follow! [on?] (state/swap-state! assoc-in [:config :midi :clock-follow?] on?))
+(defn- follow! [on?] (state/swap-state! assoc-in [:config :tempo-source] (if on? :midi-clock :manual)))
 
 (deftest a-followed-midi-clock-keeps-the-beat-test
   (let [bpm 127.95
@@ -898,8 +900,8 @@
     (testing "not followed, nothing moves the beat"
       (doseq [[what change] [["the switch off" identity]
                              ["Link sync on" #(-> %
-                                                  (assoc-in [:config :midi :clock-follow?] true)
-                                                  (update-in [:backend :link] assoc :link-enabled? true :sync-enabled? true))]]]
+                                                  (assoc-in [:backend :link :link-enabled?] true)
+                                                  (assoc-in [:config :tempo-source] :link))]]]
         (init! {})
         (state/swap-state! change)
         (let [{:keys [send! play!]} (clock-player 100.0)]

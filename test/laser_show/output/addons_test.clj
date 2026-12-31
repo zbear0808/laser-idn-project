@@ -170,7 +170,7 @@
         (try
           (let [[status] (load! dir)]
             (is (= :failed (:state status)))
-            (is (str/starts-with? (:error status) "Can't read sample.jar: ") (:error status)))
+            (is (= "Can't read sample.jar: Permission denied" (:error status))))
           (finally
             (.setReadable file true)))))))
 

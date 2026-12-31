@@ -43,9 +43,9 @@
    input connected, OSC on with its server listening?"
   [state source]
   (case source
-    :midi (let [m (get-in state (status/midi-path))]
-            (and (status/midi-enabled? m) (boolean (seq (:connected-devices m)))))
-    :osc (let [o (get-in state (status/osc-path))]
+    :midi (let [m (status/midi-state state)]
+            (and (true? (:enabled? m)) (boolean (seq (:connected-devices m)))))
+    :osc (let [o (status/osc-state state)]
            (and (true? (:enabled? o)) (true? (:server-running? o))))
     false))
 

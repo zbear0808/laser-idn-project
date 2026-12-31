@@ -281,8 +281,8 @@
                (assoc-in [:global :phase-offset] 0.1)
                (assoc-in [:global :phase-offset-target] 0.1)
                (with-runs {(tg/ck 0 0) {:phase-offset 0.05 :phase-offset-target 0.05}}))]
-    (events/write-state! update-in [:backend :link] assoc
-                         :carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true)
+    (events/write-state! update-in [:backend :link] assoc :carabiner-connected? true :link-enabled? true)
+    (events/write-state! assoc-in [:config :tempo-source] :link)
     (handle! {:event/type :timing/align-to-link-beat :offset 0.25})
     (is (= 0.25 (get-in (state/get-raw-state) [:playback :requests :shift :offset])))
     (let [rt1 (run-at rt 1000.0)]
@@ -478,8 +478,7 @@
 (deftest a-modulators-retrigger-restarts-its-own-cue-test
   (let [a (tg/ck 0 0) b (tg/ck 1 0)
         retrigger (fn [domain entity-key]
-                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key
-                     :effect-instance-id (random-uuid) :param-key :amount})
+                    {:event/type :modulator/retrigger :domain domain :entity-key entity-key :param-key :amount})
         play! (fn []
                 (init! {[0 0] circle [1 0] circle} {tl (timeline {})})
                 (handle! {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -1646,7 +1645,8 @@
   (testing "Link's nudges"
     (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
           nudged (reduce (fn [rt bpm]
-                           (state/swap-state! update-in [:backend :link] assoc :link-enabled? true :sync-enabled? true)
+                           (state/swap-state! assoc-in [:backend :link :link-enabled?] true)
+                           (state/swap-state! assoc-in [:config :tempo-source] :link)
                            (handle! {:event/type :timing/link-bpm-changed :bpm bpm})
                            (is (= bpm (get-in (state/get-raw-state) [:timing :bpm])))
                            (cs-on rt 250.0))
@@ -1700,8 +1700,7 @@
           _ (is (cs-close? [23.75 (+ 6000.0 11750.0)] (cs-clip rt)))]
       (is (cs-close? [8.0 8000.0] (cs-clip (cs-on rt 250.0))))))
   (testing "Retrigger, then the show's own restart: from its top"
-    (doseq [event [{:event/type :modulator/retrigger :domain :timeline-items :entity-key TL
-                    :effect-instance-id (random-uuid) :param-key :amount}
+    (doseq [event [{:event/type :modulator/retrigger :domain :timeline-items :entity-key TL :param-key :amount}
                    {:event/type :transport/retrigger}]]
       (let [rt (cs-on (cs-play! {} 0.0) 6000.0)
             _ (cs-tempo! 60.0)

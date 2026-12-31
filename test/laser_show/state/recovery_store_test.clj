@@ -9,6 +9,7 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging]
+            [laser-show.common.files :as files]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recovery-store :as store]
@@ -16,6 +17,7 @@
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.wait :as wait])
   (:import [java.io File]
+           [java.nio.file AtomicMoveNotSupportedException]
            [java.util.concurrent TimeUnit]))
 
 (def ^:dynamic ^File *dir* nil)
@@ -85,6 +87,14 @@
     (is (= 103.0 (copied-bpm)))
     (is (= {:source nil} (rec-source)) "an untitled show")))
 
+(deftest a-copy-is-written-where-no-move-is-atomic-test
+  (with-redefs-fn {#'files/move-atomically! (fn [from to] (throw (AtomicMoveNotSupportedException. (str from) (str to) "no")))
+                   #'store/quiet-ms 0}
+    (fn []
+      (store/submit! (rig-path) (rec-files 104.0) "/s/a.zip")
+      (is (wait/until #(.exists (rec-file "show.zip"))))
+      (is (= 104.0 (copied-bpm))))))
+
 (deftest clear-after-a-write-in-flight-leaves-nothing-test
   (testing "a clear before the write: nothing written"
     (with-redefs [store/quiet-ms 100]
@@ -94,12 +104,12 @@
   (testing "a clear while the write runs: deleted after it"
     (let [entered (promise)
           release (promise)
-          write-project! persistent/write-project!]
+          write-zip! persistent/write-recovery-zip!]
       (with-redefs [store/quiet-ms 0
-                    persistent/write-project! (fn [& args]
+                    persistent/write-recovery-zip! (fn [& args]
                                                 (deliver entered true)
                                                 (deref release 2000 nil)
-                                                (apply write-project! args))]
+                                                (apply write-zip! args))]
         (store/submit! (rig-path) (rec-files 120.0) "/s/a.zip")
         (is (deref entered 2000 false))
         (let [cleared (store/clear! (rig-path))]

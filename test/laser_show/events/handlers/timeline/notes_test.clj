@@ -4,9 +4,10 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.presets :as presets]
-            [laser-show.events.core :as events]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.files :as test-files]
@@ -53,7 +54,19 @@
     (is (= {:event/type :timeline/midi-chosen :show-id show-id} (:on-result chooser)))
     (is (= {:path "/x/song.mid" :on-result {:event/type :timeline/midi-loaded :show-id show-id}}
            (:midi-file/read (send-event state {:event/type :timeline/midi-chosen :file-path "/x/song.mid"}))))
-    (is (not (contains? (send-event state {:event/type :timeline/midi-chosen :file-path nil}) :midi-file/read)))))
+    (is (not (contains? (send-event state {:event/type :timeline/midi-chosen :file-path nil}) :midi-file/read)))
+    (testing "the same show, opened again meanwhile: nothing is read, nothing comes in, no notice"
+      (let [opened (fn [id] (assoc-in state [:project :document-id] id))
+            before (opened #uuid "00000000-0000-0000-0000-00000000f0d1")
+            reopened (opened #uuid "00000000-0000-0000-0000-00000000f0d2")
+            chosen (assoc (:on-result (:fx/show-file-chooser (send-event before {:event/type :timeline/import-midi})))
+                          :file-path "/x/song.mid")
+            loaded (:on-result (:midi-file/read (send-event before chosen)))]
+        (is (= {} (send-event reopened chosen)))
+        (doseq [answer [{:tracks two-tracks :unclosed 0} {:tracks [] :unclosed 0} {:error "song.mid isn't a MIDI file."}]
+                :let [answered (merge loaded {:file-name "song.mid"} answer)]]
+          (is (some? (get-in (send-event before answered) [:state :ui :notice])) "in its own show it says what came in")
+          (is (= {} (send-event reopened answered))))))))
 
 (deftest loaded-notes-go-in-a-folder-of-tracks-test
   (let [state (note-state #{:old})
@@ -68,7 +81,7 @@
     (is (= after (model/normalize-timeline-cue after)))
     (is (= (:items show) (take (count (:items show)) (:items after))) "nothing there before changes")
     (is (nil? (:timeline/tempo-bpm after)) "the show's tempo is its own")
-    (is (= #{(:id folder)} (get-in result [:state :list-ui [:timeline-tracks show-id] :selected-ids])))
+    (is (= #{(:id folder)} (get-in result [:state :list-ui (chain-paths/tracks-list show-id) :selected-ids])))
     (is (= "Import MIDI Notes" (:history/description result)))
     (is (= [:info "Imported 2 notes on 2 tracks from song.MID."]
            ((juxt :level :text) (get-in result [:state :ui :notice]))))))
@@ -206,7 +219,7 @@
 
 (defn- read-result [^File file]
   (let [answered (promise)]
-    (@#'events/effect-midi-file-read {:path (.getPath file) :on-result {:event/type :timeline/midi-loaded :show-id show-id}}
+    (file-effects/effect-midi-file-read {:path (.getPath file) :on-result {:event/type :timeline/midi-loaded :show-id show-id}}
                                      #(deliver answered %))
     (deref answered 10000 ::timed-out)))
 

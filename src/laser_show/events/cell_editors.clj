@@ -4,8 +4,8 @@
   (:require [laser-show.state.grid :as grid]))
 
 (def ^:private editors
-  [[:cue-chain-editor :cue grid/cue-key]
-   [:effect-chain-editor :cell grid/fx-key]])
+  [[:cue-chain-editor :cue-key]
+   [:effect-chain-editor :cell-key]])
 
 (def ^:private restores?
   #{:edit/undo :edit/redo})
@@ -18,10 +18,9 @@
         slot))))
 
 (defn- close-if-gone
-  [event state [dialog-id id-key ->key]]
-  (let [{:keys [open? opened-empty?] id id-key} (get-in state [:ui :dialogs dialog-id])
-        k (->key id)]
-    (if (and open? (uuid? id) (nil? (grid/chain state k)))
+  [event state [dialog-id key-field]]
+  (let [{:keys [open? opened-empty?] k key-field} (get-in state [:ui :dialogs dialog-id])]
+    (if (and open? (nil? (grid/chain state k)))
       (if-let [slot (and opened-empty? (emptied-slot event state k))]
         (grid/put-empty state k slot)
         (assoc-in state [:ui :dialogs dialog-id :open?] false))
@@ -29,7 +28,7 @@
 
 (defn wrap-close-gone
   "Middleware: an editor whose cell isn't in the state the event leaves is
-   closed in that state. A cell that only moved keeps its editor, by its id; one
+   closed in that state. A cell that only moved keeps its editor, by its key; one
    opened empty (:opened-empty?) that Undo or Redo takes comes back empty."
   [handler]
   (fn [event]

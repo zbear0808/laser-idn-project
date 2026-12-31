@@ -3,13 +3,16 @@
    chain-run: a chain's output and how it ran; replay-reports!: a run's
    reports made again."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel-run :as kr]
-            [laser-show.backend.output-errors :as output-errors])
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.test-support.points :as points])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (use-fixtures :each (fn [f] (output-errors/clear!) (f) (output-errors/clear!)))
@@ -61,6 +64,120 @@
         (is (not (effects/static-chain? [scale] ctx)) "an effect that doesn't say reads time")
         (finally
           (effects/register-effect! def))))))
+
+(defn- with-stubs
+  [stubs f]
+  (doseq [[id stub] stubs]
+    (effects/register-effect! (merge {:id id :name (name id) :category :shape :parameters []} stub)))
+  (try
+    (deref (future (f)) 10000 :hung)
+    (finally (swap! effects/!effect-registry #(apply dissoc % (keys stubs))))))
+
+(defn- run-with-stubs
+  [stubs chain]
+  (with-stubs stubs #(effects/chain-run frame {:effects chain} ctx)))
+
+(def ^:private seven-points (frame/from-vectors (points/lit-circle 7)))
+
+(defn- gives [n]
+  (let [out (frame/from-vectors (points/lit-circle n))]
+    {:frame-op (fn [_ _] (fn [_] out))}))
+
+(def ^:private gives-seven (gives 7))
+
+(defn- laser-frame
+  [items pattern?]
+  (let [content (frame/from-vectors (points/lit-circle 13))]
+    (me/projector-frame :p {:tick 1 :at-ns 0 :playing? true :projector-ctx ctx
+                            :engine-inputs {:projectors {:p {}} :projector-effects {:p {:items items}}
+                                            :calibrating (when pattern? :p) :brightness 0.3 :wall-ms 0}
+                            :composed {:p (delay {:frame content :fit {:points-in 13 :points 13 :scan-rate 30000}})}})))
+
+(def ^:private dim-by-index (fx 12 :intensity {:amount {:type :point-index :active? true :min 0.0 :max 1.0}}))
+
+(def ^:private seven-dimmed
+  (points/frame-bits (effects/apply-effect-chain seven-points {:effects [dim-by-index]} ctx)))
+
+(deftest a-chain-makes-its-effects-for-the-count-they-meet-test
+  (let [seven (fx 13 :test-static-seven {})
+        later (fx 14 :test-static-later {})
+        dims (reify PointKernel (run [_ a base _idx] (aset a (+ base 2) 0.5)))
+        run (fn [later-stub] (run-with-stubs {:test-static-seven gives-seven :test-static-later later-stub}
+                                             [seven later dim-by-index]))]
+    (testing "one that can't be made for the new count: skipped, the next at its real count, the cause kept"
+      (let [{:keys [out clean? failed error]}
+            (run {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}]
+                                                (when (= 7 point-count) (throw (ex-info "not seven" {}))))})]
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false [later] nil] [clean? failed error]))
+        (is (= "not seven" (get-in (output-errors/snapshot) [(effects/effect-error-key later) :message])))))
+    (testing "one that can't once, then can: drawn, not clean, and the throw says which"
+      (output-errors/clear!)
+      (let [left (atom 1)
+            {:keys [out clean? failed error]}
+            (run-with-stubs
+             {:test-static-seven gives-seven
+              :test-static-later {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}]
+                                                (when (and (= 7 point-count) (= 1 (first (swap-vals! left dec))))
+                                                  (throw (ex-info "once" {}))))}}
+             [seven (assoc later :name "Balcony pin") dim-by-index])]
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false []] [clean? failed]))
+        (is (= "Balcony pin couldn't be made for 7 points" (ex-message error)))
+        (is (= {} (output-errors/snapshot)))))
+    (testing "one no longer registered by the time it's made again: skipped, and no hang"
+      (let [{:keys [out clean? failed] :as run}
+            (run-with-stubs {:test-static-seven {:frame-op (fn [_ _] (fn [_]
+                                                                       (swap! effects/!effect-registry dissoc :test-static-later)
+                                                                       seven-points))}
+                             :test-static-later {:touches :rgb :point-kernel (fn [_ _] dims)}}
+                            [seven later dim-by-index])]
+        (is (not= :hung run))
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false [later]] [clean? failed]))))
+    (testing "one with nothing to do for the first count, last in the chain, runs at the new one"
+      (let [{:keys [out clean?]}
+            (run-with-stubs {:test-static-seven gives-seven
+                             :test-static-later {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}] (when (= 7 point-count) dims))}}
+                            [seven later])]
+        (is (true? clean?))
+        (is (= #{0.5} (into #{} (map #(% 2)) (frame/->vectors out))))))
+    (testing "one that can't be made for a count it never meets"
+      (let [made (atom [])
+            thirteen (frame/from-vectors (points/lit-circle 13))
+            named (assoc later :name "Balcony pin")
+            stubs {:test-static-seven gives-seven :test-static-twenty (gives 20) :test-static-thirteen (gives 13)
+                   :test-static-later {:touches :rgb
+                                       :point-kernel (fn [_ {:keys [point-count]}]
+                                                       (swap! made conj point-count)
+                                                       (if (= 7 point-count) (throw (ex-info "not seven" {})) dims))}}
+            twenty (fx 15 :test-static-twenty {})]
+        (doseq [[next-op n counts] [[twenty 20 [13 20]] [(fx 16 :test-static-thirteen {}) 13 [13]]]
+                :let [items [seven next-op named]]]
+          (testing (str "13, 7, then " n " points")
+            (reset! made [])
+            (output-errors/clear!)
+            (log-test/with-log
+              (with-stubs stubs
+                (fn []
+                  (testing "a show: clean, made only for the counts it meets, and nothing logged tick after tick"
+                    (dotimes [_ 3]
+                      (reset! made [])
+                      (let [{:keys [out clean?]} (effects/chain-run thirteen {:effects items} ctx)]
+                        (is (true? clean?))
+                        (is (= (repeat n 0.5) (map #(% 2) (frame/->vectors out))))
+                        (is (= counts @made)))))
+                  (doseq [pattern? [false true]]
+                    (testing (if pattern? "the test pattern" "a calibration")
+                      (is (pos? (frame/n (laser-frame items pattern?))))))))
+              (is (= {} (output-errors/snapshot)))
+              (is (= [] (mapv :message (log-test/the-log)))))))
+        (testing "one that meets it is dark and named"
+          (doseq [pattern? [false true]]
+            (output-errors/clear!)
+            (is (= [] (with-stubs stubs #(laser-frame [twenty seven named] pattern?))))
+            (is (= "Its calibration failed at Balcony pin, so it stays dark"
+                   (get-in (output-errors/snapshot) [[:projector-effects :p] :message])))))))))
 
 (deftest chain-run-says-how-it-ran-test
   (let [chain {:effects [scale colour]}

@@ -18,11 +18,11 @@ Two things go stale, and fixing one doesn't fix the other:
 ```clojure
 ;; the handler prop
 {:fx/type :button
- :on-action {:event/type :list/clear-selection :component-id component-id}}
+ :on-action {:event/type :list/clear-selection :list address}}
 
 ;; a listener installed once: the target comes from the node, not the closure
 {:fx/type fx/ext-on-instance-lifecycle
- :desc {:fx/type :v-box :user-data {:component-id component-id}}
+ :desc {:fx/type :v-box :user-data {:list address}}
  :on-created
  (fn [node]
    (.setOnKeyPressed node
@@ -30,7 +30,7 @@ Two things go stale, and fixing one doesn't fix the other:
        (handle [_ e]
          (when (= javafx.scene.input.KeyCode/ESCAPE (.getCode e))
            (events/dispatch! {:event/type :list/clear-selection
-                              :component-id (:component-id (.getUserData node))}))))))}
+                              :list (:list (.getUserData node))}))))))}
 ```
 
 Don't have the render write the current values into an atom for the listener to read: a cache hit skips the render, a reopened node can miss its entry, and a retargeted one can look up the previous ID.

@@ -206,6 +206,13 @@ An exception's `ex-data` can tell the app what kind of failure it is. Use `ex-in
 (throw (ex-info "Nova is in use by another controller" {:busy? true :holder "ShowCtl on 10.0.0.3"}))
 ```
 
+An `ex-info` that words a network failure should have the exception as its cause: the card then keeps the app's advice for it ("Can't find host", "Check its host name.") when that is a `java.net` one.
+
+```clojure
+(catch UnknownHostException e
+  (throw (ex-info (str "Nova can't find host " host) {} e)))
+```
+
 From a projector that is stopping, a `:reopen?` error ends the stream, or the dark tail, there; the stop closes the session (C-8, C-13).
 
 ### 1.9 Driver status (`:status`)

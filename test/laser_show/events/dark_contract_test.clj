@@ -517,9 +517,9 @@
         (let [chased (dc-vibe-world)
               dark (dark-contract-run chased [(dc-chase-on chased) (dc-press :blackout)] 2000)]
           (is (contains? (dc-held dark) dc-tc-key))
-          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play :shows/toggle-play]
                   :let [event {:event/type type :show-id dc-tc}
-                        s (dark-contract-run dark [event] 3000)]]
+                        s (dark-contract-run (assoc-in dark [:ui :shows :manual] dc-tc) [event] 3000)]]
             (is (= (dc-held dark) (dc-lit s)) (str type))
             (is (not (dc-blackout? s)) (str type))
             (is (= (:playback s) (:playback (dark-contract-run s [event] 4000))) (str type " while it plays: timecode's")))))
@@ -543,7 +543,29 @@
     (let [s (dark-contract-run dark [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :bed :col 1 :row 0}] 3000)]
       (is (= (tg/ck 1 0) (get-in s [:config :vibes :library :vibe-1 :bed])) "the edit lands")
       (is (= #{} (dc-lit s)) "and lights no bed")
-      (is (dc-blackout? s)))))
+      (is (dc-blackout? s)))
+    (testing "nor after Stop, whatever was in play: the new bed waits with the held cues"
+      (doseq [[what world] [["HIT and the bed" two]
+                            ["and a click's cue" (dark-contract-run two [(dc-click 2 0)] 1500)]
+                            ["nothing" (dark-contract-run (assoc-in two [:config :vibes :library :vibe-1 :bed] nil) [(dc-press :estop)])]]
+              :let [stopped (if (= "nothing" what)
+                              (dark-contract-run (dc-clear world 1500) [(dc-click 2 0) dc-stop (dc-click 2 0)] 4000)
+                              (dark-contract-run world [dc-stop] 2000))
+                    armed (-> (dark-contract-run stopped [(dc-release :hit)] 3000)
+                              (assoc-in [:vibe-runtime :rotation] :armed))]
+              [change event] [["auto-advance" {:event/type :vibe/advance :reason :gap :from :vibe-1}]
+                              ["an edit of the bed" {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :bed :col 1 :row 0}]
+                              ["the vibe removed" {:event/type :vibe/remove :vibe :vibe-1}]]
+              :let [s (dark-contract-run armed [event] later)
+                    label (str what ", " change)]]
+        (is (= #{} (dc-lit s)) label)
+        (is (contains? (dc-held s) [1 0]) label)
+        (is (= (contains? (dc-held armed) [2 0]) (contains? (dc-held s) [2 0])) label)
+        (is (= (dc-held s) (dc-lit (dark-contract-run s [dc-play] later))) label)))
+    (testing "a VIBE tap or a pick of a vibe is a start: after Stop its bed lights alone"
+      (let [stopped (dark-contract-run two [(dc-click 2 0) dc-stop] 2000)]
+        (doseq [events [[(dc-press :vibe) (dc-release :vibe)] [{:event/type :vibe/select :vibe :vibe-2}]]]
+          (is (= #{[1 0]} (dc-lit (dark-contract-run stopped events 3000)))))))))
 
 (deftest r22-blackout-latch-generation-test
   (let [note {:source :midi :channel 0 :note 40}
@@ -572,12 +594,75 @@
     (is (= (:playback dark) (:playback s)))
     (is (= 42 (get-in s [:vibe-runtime :latch-gen])) "the show clock keeps it until E-STOP is off")))
 
+(defn- dc-flash-world
+  [cue mode]
+  (-> (dark-contract-world)
+      (tg/with-cues (zipmap [[3 0] [4 0] [5 0]] (repeat {:items [dc-circle]})))
+      (update-in [:config :vibes] assoc :order [:vibe-1 :vibe-2]
+                 :library {:vibe-1 (merge dc-vibe {:hit {:cells [(tg/ck 0 0)] :select :shuffle :mode mode :beats 1.0}
+                                                   :accent {:cells [(tg/ck 3 0)] :select :shuffle :mode mode :beats 1.0}
+                                                   :flash {:cue (when cue (tg/ck 5 0)) :fx [(tg/fk 1 3)] :solo? true}})
+                           :vibe-2 (assoc dc-vibe :id :vibe-2 :name "Lines" :bed (tg/ck 4 0))})
+      (tg/with-fx [1 3] {:items [{:effect-id :scale}] :active? false})
+      (dark-contract-run [{:event/type :vibe/select :vibe :vibe-1} (dc-click 2 0)])))
+
+(deftest r24-a-press-after-stop-is-all-that-lights-test
+  (let [[hit accent flash vibe] (map dc-press [:hit :accent :flash :vibe])
+        [hit-up flash-up vibe-up] (map dc-release [:hit :flash :vibe])
+        flash-limit (fn [s] {:event/type :vibe/release :role :flash :reason :watchdog
+                             :pulse (get-in s [:playback :pulses :flash :id])})
+        focus-lost {:event/type :vibe/release-all :only :pad}
+        edit-bed {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :bed :col 1 :row 0}
+        held #{[0 1] [2 0]}
+        rows [["FLASH up" [flash] [flash-up] #{} #{}]
+              ["FLASH's limit" [flash] [flash-limit] #{} #{}]
+              ["the main window loses focus" [flash] [focus-lost] #{} #{}]
+              ["FLASH up, then Play" [flash] [flash-up dc-play] held held]
+              ["Play, then FLASH up" [flash] [dc-play flash-up] held held]
+              ["a HIT kept down, FLASH up" [flash] [hit flash-up] #{[0 0]} (conj held [0 0])]
+              ["an ACCENT kept down, FLASH up" [flash] [accent flash-up] #{[3 0]} (conj held [3 0])]
+              ["a HIT kept down, FLASH's limit" [flash] [hit flash-limit] #{[0 0]} (conj held [0 0])]
+              ["a VIBE tap, FLASH up" [flash] [vibe vibe-up flash-up] #{[4 0]} #{[4 0] [2 0]}]
+              ["a cue clicked, FLASH up" [flash] [(dc-click 1 0) flash-up] #{[1 0]} (conj held [1 0])]
+              ["a cue clicked, FLASH's limit" [flash] [(dc-click 1 0) flash-limit] #{[1 0]} (conj held [1 0])]
+              ["a show played by hand, FLASH up" [flash] [{:event/type :shows/play :show-id dc-s1} flash-up]
+               #{dc-s1-key} (conj held dc-s1-key)]
+              ["a HIT, dark again, FLASH up" [flash] [hit :dark flash-up] #{} #{}]
+              ["HIT up, down since before FLASH" [hit flash] [hit-up flash-up] #{} #{}]
+              ["VIBE up within its tap" [vibe] [vibe-up] #{} #{}]
+              ["VIBE up within its tap, then Play" [vibe] [vibe-up dc-play] held held]
+              ["a VIBE tap to a vibe whose bed is held" [(dc-click 4 0)] [vibe vibe-up] #{[4 0]} #{[4 0] [2 0]}]]
+        cue-rows [["FLASH again, and up" [flash] [flash-up flash flash-up] #{} held]
+                  ["FLASH again, kept down" [flash] [flash-up flash] #{[5 0]} #{[5 0] [2 0]}]
+                  ["FLASH again, a HIT, FLASH up" [flash] [flash-up flash hit flash-up] #{[0 0]} (conj held [0 0])]]
+        fx-rows [["FLASH again, and up" [] [flash flash-up] #{} #{}]
+                 ["FLASH, a HIT, FLASH up" [] [flash hit flash-up] #{[0 0]} (conj held [0 0])]
+                 ["FLASH, a VIBE tap, FLASH up" [] [flash vibe vibe-up flash-up] #{[4 0]} #{[4 0] [2 0]}]
+                 ["FLASH, a VIBE tap to a vibe whose bed is held, FLASH up" [(dc-click 4 0)] [flash vibe vibe-up flash-up]
+                  #{[4 0]} #{[4 0] [2 0]}]
+                 ["FLASH, an edit of the bed, FLASH up" [] [flash edit-bed flash-up] #{} #{}]]]
+    (doseq [cue? [true false]
+            mode [:gate :sustain]
+            [what before after stopped blacked-out] (concat rows (if cue? cue-rows fx-rows))
+            [dark event lit] [["Stop" dc-stop stopped]
+                              ["BLACKOUT" (dc-press :blackout) blacked-out]
+                              ["E-STOP" (dc-press :estop) #{}]]
+            :let [run (fn [s events t] (first (reduce (fn [[s t] e]
+                                                        [(dark-contract-run s [(cond (= :dark e) event (fn? e) (e s) :else e)] t) (inc t)])
+                                                      [s t] events)))
+                  world (run (dc-flash-world cue? mode) before 2000)
+                  went-dark (run world [event] 2010)
+                  s (run went-dark after 2020)
+                  label (str dark ", " what ", FLASH " (if cue? "with a cue" "of effects only") ", HIT " mode)]]
+      (is (= #{} (dc-lit went-dark)) label)
+      (is (= lit (dc-lit s)) label))))
+
 (deftest every-row-holds-with-every-column-one-at-a-time-test
   (let [rows (->> (ns-interns 'laser-show.events.dark-contract-test)
                   (filter #(re-matches #"r\d\d-.*-test" (name (key %))))
                   (sort-by key)
                   (map val))]
-    (is (= 23 (count rows)))
+    (is (= 24 (count rows)))
     (binding [*dc-one-at-a-time* (set (range ex/grid-cols))]
       (doseq [row rows]
         (testing (str (symbol row) " with every column one at a time")

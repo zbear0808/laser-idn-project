@@ -7,15 +7,12 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
-            [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
-           [java.nio ByteBuffer]
            [java.nio.channels FileChannel FileLock OverlappingFileLockException]
-           [java.nio.file AtomicMoveNotSupportedException CopyOption Files OpenOption StandardCopyOption
-            StandardOpenOption]
+           [java.nio.file CopyOption Files OpenOption StandardCopyOption StandardOpenOption]
            [java.time Instant ZoneId]
            [java.time.format DateTimeFormatter]
            [java.util Locale]
@@ -88,53 +85,18 @@
              {:status :reset
               :notice (unreadable-notice kept nil zone)})))))))
 
-(defn- force-write!
-  [^File file ^String text]
-  (with-open [channel (FileChannel/open (.toPath file)
-                                        (into-array OpenOption [StandardOpenOption/CREATE
-                                                                StandardOpenOption/TRUNCATE_EXISTING
-                                                                StandardOpenOption/WRITE]))]
-    (let [buffer (ByteBuffer/wrap (.getBytes text "UTF-8"))]
-      (while (.hasRemaining buffer)
-        (.write channel buffer))
-      (.force channel true))))
-
-(defn- move-into-place!
-  [^File from ^File to]
-  (try
-    (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE]))
-    (catch AtomicMoveNotSupportedException _
-      (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))))
-
-(defn write-text!
-  "Write text to file through tmp: forced to disk, then (before-move!), then
-   moved onto file in one step where the file system can; the folder is made
-   when missing. A throw deletes tmp and is thrown again, file as it was."
-  [^File file ^File tmp text before-move!]
-  (try
-    (some-> (.getParentFile (.getAbsoluteFile file)) .toPath (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
-    (force-write! tmp text)
-    (before-move!)
-    (move-into-place! tmp file)
-    (catch Exception e
-      (try (Files/deleteIfExists (.toPath tmp)) (catch Exception _))
-      (throw e))))
-
 (defn write!
-  "Writes doc to path through rig.edn.tmp (write-text!), a file that reads
-   copied to rig.edn.bak first. {:at ms}, or {:error reason} with the file and
-   backup as they were."
+  "Writes doc to path (ser/write-file!), a file that reads copied to
+   rig.edn.bak just before the move. {:at ms}, or {:error reason} with the
+   file as it was."
   [path doc]
-  (let [file (io/file path)
-        tmp (sibling path ".tmp")]
-    (try
-      (write-text! file tmp (str header (ser/serialize doc :pretty? true))
-                   #(when (and (.exists file) (parse file))
-                      (Files/copy (.toPath file) (.toPath (sibling path ".bak")) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))
-      {:at (System/currentTimeMillis)}
-      (catch Exception e
-        (log/error e "Could not write the rig file" (str path))
-        {:error (u/file-error-text e (.getName (io/file path)))}))))
+  (let [file (io/file path)]
+    (ser/write-file! path header doc
+                     {:no-atomic-move :replace
+                      :before-move! (fn [_]
+                                      (when (and (.exists file) (parse file))
+                                        (Files/copy (.toPath file) (.toPath (sibling path ".bak"))
+                                                    (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))})))
 
 (defonce ^{:private true}
   !held

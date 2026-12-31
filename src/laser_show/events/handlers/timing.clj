@@ -18,6 +18,7 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap]
+            [laser-show.vibes.engine :as engine]
             [clojure.tools.logging :as log]))
 
 (defn counted-request
@@ -60,9 +61,10 @@
         {:state (assoc-in state [:playback :playing?] true)})))
 
 (defn- handle-transport-stop
-  [{:keys [state reason]}]
+  [{:keys [state reason] :as event}]
   {:state (-> state
-              (assoc-in [:playback :playing?] false)
+              (update :playback assoc :playing? false :stopped? true)
+              (engine/stop (timing/event-time event))
               (request :restart (if (and (= :blackout reason)
                                          (some? (get-in state [:recording :session]))
                                          (nil? (get-in state [:recording :session :stop])))
@@ -73,7 +75,7 @@
 (defn wrap-dark
   "handler whose :state never plays while E-STOP is on: an opener that didn't ask (timecode taking a
    show over, or one added later) leaves the transport stopped and its intent held. Else a :state that
-   plays ends BLACKOUT ([:vibe-runtime :blackout?]). Innermost in the pipeline."
+   plays ends BLACKOUT ([:vibe-runtime :blackout?]) and Stop ([:playback :stopped?]). Innermost in the pipeline."
   [handler]
   (fn [event]
     (let [result (handler event)
@@ -81,8 +83,9 @@
       (cond
         (not (true? (get-in s [:playback :playing?]))) result
         (ex/estop? s) (assoc-in result [:state :playback :playing?] false)
-        (ex/blackout? s) (assoc-in result [:state :vibe-runtime :blackout?] false)
-        :else result))))
+        :else (cond-> result
+                (ex/blackout? s) (assoc-in [:state :vibe-runtime :blackout?] false)
+                (true? (get-in s [:playback :stopped?])) (assoc-in [:state :playback :stopped?] false))))))
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
@@ -97,16 +100,9 @@
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
 (defn- set-link-setting [state k v]
-  (-> state
-      (assoc-in [:backend :link k] v)
-      (assoc-in [:config :link k] v)))
+  (assoc-in state [:config :link k] v))
 
-(defn- set-link-bpm-sync [state enabled?]
-  (let [state (set-link-setting state :sync-enabled? enabled?)]
-    (cond-> (follow-link-tempo state (get-in state [:backend :link :link-bpm]))
-      enabled? (assoc-in [:config :midi :clock-follow?] false))))
-
-(def ^:private clock-switches #{:clock-follow? :clock-transport? :mmc?})
+(def ^:private clock-switches #{:clock-transport? :mmc?})
 
 (defn- follow-clock-tempo
   [state clock]
@@ -114,13 +110,24 @@
     (assoc-in state [:timing :bpm] bpm)
     state))
 
+(defn- with-tempo-source
+  [state source on?]
+  (let [chosen (get-in state [:config :tempo-source])
+        state (cond
+                on? (assoc-in state [:config :tempo-source] source)
+                (= source chosen) (assoc-in state [:config :tempo-source] :manual)
+                :else state)]
+    (-> state
+        (follow-link-tempo (get-in state [:backend :link :link-bpm]))
+        (follow-clock-tempo (get-in state [:backend :input :midi :clock])))))
+
 (def ^:private command-switch
   {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?
    :mmc-play :mmc? :mmc-stop :mmc? :mmc-pause :mmc?})
 
 (defn- keeps-beat?
   [state clock]
-  (and (some? (:bpm clock)) (midi-clock/followed? state)))
+  (and (some? (:bpm clock)) (= :midi-clock (ex/tempo-source state))))
 
 (defn- apply-clock-command
   [state old-clock clock]
@@ -161,17 +168,12 @@
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
   (if (clock-switches setting)
-    (let [on? (boolean enabled?)
-          s (assoc-in state [:config :midi setting] on?)]
-      {:state (if (and on? (= :clock-follow? setting))
-                (-> (set-link-bpm-sync s false)
-                    (follow-clock-tempo (get-in s [:backend :input :midi :clock])))
-                s)})
+    {:state (assoc-in state [:config :midi setting] (boolean enabled?))}
     {}))
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]
-  {:state (set-link-bpm-sync state (not (get-in state [:backend :link :sync-enabled?])))})
+  {:state (with-tempo-source state :link (not= :link (get-in state [:config :tempo-source])))})
 
 (defn- handle-timing-link-bpm-changed
   [{:keys [state bpm]}]
@@ -276,9 +278,11 @@
                          (link/link-on link-state))]
     {:state (with-link-settings state new-link-state)}))
 
-(defn- handle-timing-link-set-sync-enabled
-  [{:keys [state fx/event]}]
-  {:state (set-link-bpm-sync state (boolean event))})
+(defn- handle-timing-choose-tempo-source
+  [{:keys [state source fx/event]}]
+  (if (#{:link :midi-clock} source)
+    {:state (with-tempo-source state source (boolean event))}
+    {}))
 
 (defn- handle-timing-link-set-beat-sync
   [{:keys [state fx/event]}]
@@ -298,7 +302,7 @@
 
 (defn- handle-timing-carabiner-auto-connect
   [{:keys [state]}]
-  (if (get-in state [:backend :link :auto-connect?])
+  (if (get-in state [:config :link :auto-connect?])
     {:state (assoc-in state [:backend :link :connecting] :auto)
      :link/connect {}}
     {}))
@@ -354,7 +358,7 @@
     :timing/align-to-link-beat (handle-timing-align-to-link-beat event)
     
     :timing/link-toggle (handle-timing-link-toggle event)
-    :timing/link-set-sync-enabled (handle-timing-link-set-sync-enabled event)
+    :timing/choose-tempo-source (handle-timing-choose-tempo-source event)
     :timing/link-set-beat-sync (handle-timing-link-set-beat-sync event)
     :timing/link-set-auto-connect (handle-timing-link-set-auto-connect event)
     :timing/link-set-latency (handle-timing-link-set-latency event)

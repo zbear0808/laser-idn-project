@@ -17,6 +17,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
@@ -37,13 +38,12 @@
 (defn- add-cue-chain-items!
   [item-ids]
   (doseq [item-id item-ids]
-    (events/dispatch! {:event/type :cue-chain/add-preset
-                       :col 0 :row 0
+    (events/dispatch! {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0)
                        :item-id item-id}))
   (ui/wait-for! #(= (+ 1 (count item-ids))
                     (count (ui/query-all ".chain-item")))))
 
-(defn- cue-list-rows [] (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
+(defn- cue-list-rows [] (ui/query-all (fixtures/list-selector (tg/cue-list 0 0) ".chain-item")))
 
 (deftest ^:os-specific grouped-list-can-group-collapse-and-delete-selection
   (let [robot (ui/robot)]
@@ -52,21 +52,21 @@
     (ui/click-node! robot (nth (ui/query-all ".chain-item") 0))
     (ui/modifier-click-node! robot (nth (ui/query-all ".chain-item") 1) javafx.scene.input.KeyCode/SHIFT)
     (ui/wait-for! #(= 2 (count (get-in (state/get-raw-state)
-                                        [:list-ui [:cue-chain 0 0] :selected-ids]))))
+                                        [:list-ui (tg/cue-list 0 0) :selected-ids]))))
     (let [items #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items))
-          rows #(count (ui/query-all "#list-editor-cue-chain-0-0 .chain-item"))
+          rows #(count (ui/query-all (fixtures/list-selector (tg/cue-list 0 0) ".chain-item")))
           [a b c] (map :id (items))]
-      (ui/click! robot "#list-editor-cue-chain-0-0 #chain-group-selection")
+      (ui/click! robot (fixtures/list-selector (tg/cue-list 0 0) "#chain-group-selection"))
       (ui/wait-for! #(= [[a b] c] (let [[group item] (items)] [(mapv :id (:items group)) (:id item)])))
       (ui/wait-for! #(= 3 (rows)))
       (testing "collapsed, its two rows go"
-        (ui/click-node! robot (first (ui/query-all "#list-editor-cue-chain-0-0 .group-collapse-btn")))
+        (ui/click-node! robot (first (ui/query-all (fixtures/list-selector (tg/cue-list 0 0) ".group-collapse-btn"))))
         (ui/wait-for! #(= 1 (rows))))
       (testing "Delete deletes the new group, still the selection, with what it holds"
-        (ui/click! robot "#list-editor-cue-chain-0-0 #chain-delete-selection")
+        (ui/click! robot (fixtures/list-selector (tg/cue-list 0 0) "#chain-delete-selection"))
         (ui/wait-for! #(= [c] (map :id (items))))))))
 
-(defn- in-list [selector] (str "#list-editor-cue-chain-0-0 " selector))
+(defn- in-list [selector] (str (fixtures/list-selector (tg/cue-list 0 0) "") selector))
 
 (defn- tooltip-of [selector]
   (ui/on-fx-thread #(some-> ^Control (first (ui/query-all (in-list selector))) .getTooltip .getText)))
@@ -93,7 +93,7 @@
       (ui/wait-for! #(= "Expand" (tooltip-of ".group-collapse-btn"))))))
 
 (defn- cue-items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
-(defn- selected-ids [] (get-in (state/get-raw-state) [:list-ui [:cue-chain 0 0] :selected-ids]))
+(defn- selected-ids [] (get-in (state/get-raw-state) [:list-ui (tg/cue-list 0 0) :selected-ids]))
 
 (defn- focus-owner
   [selector]
@@ -110,7 +110,7 @@
 (deftest ^:os-specific delete-after-clicking-a-row-still-works-test
   (let [robot (ui/robot)]
     (three-items-second-selected! robot)
-    (is (= "list-editor-cue-chain-0-0"
+    (is (= (list-view/list-id (tg/cue-list 0 0))
            (ui/on-fx-thread #(.getId ^javafx.scene.Node (focus-owner ".chain-item"))))
         "the click gives the list the focus")
     (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
@@ -174,7 +174,7 @@
   (let [robot (ui/robot)
         rename-field (in-list ".list-item-name-input")]
     (three-items-second-selected! robot)
-    (events/dispatch! {:event/type :list/start-rename :component-id [:cue-chain 0 0]
+    (events/dispatch! {:event/type :list/start-rename :list (tg/cue-list 0 0)
                        :item-id (:id (second (cue-items)))})
     (ui/wait-for! #(some? (ui/query rename-field)))
     (ui/wait-for! #(instance? javafx.scene.control.TextField (focus-owner ".chain-item")))
@@ -227,8 +227,7 @@
 
 (deftest ^:os-specific a-right-click-selects-its-row-in-each-platforms-order-test
   (let [robot (ui/robot)
-        component-id [:cue-chain 0 0]
-        selection #(get-in (state/get-raw-state) [:list-ui component-id :selected-ids])]
+        selection selected-ids]
     (open-cue-chain-editor!)
     (add-cue-chain-items! [:square :triangle])
     (let [[a b c] (mapv :id (cue-items))]
@@ -263,9 +262,9 @@
 
 (defn- cell-effects [col row] (:items (tg/fx-at (state/get-raw-state) [col row])))
 
-(defn- list-selection [component-id] (get-in (state/get-raw-state) [:list-ui component-id :selected-ids]))
+(defn- list-selection [address] (get-in (state/get-raw-state) [:list-ui address :selected-ids]))
 
-(defn- effects-list [col row] (str "#list-editor-effect-chain-" col "-" row))
+(defn- effects-list [col row] (fixtures/list-selector (tg/fx-list col row)))
 
 (defn- show-effects-cell!
   [col row]
@@ -287,38 +286,36 @@
     (ui/focus! robot (effects-list 1 0))
     (testing "Ctrl+A selects all of B's items"
       (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
-      (ui/wait-for! #(= b-ids (list-selection [:effect-chain 1 0])))
-      (is (empty? (list-selection [:effect-chain 0 0])) "and none of A's"))
+      (ui/wait-for! #(= b-ids (list-selection (tg/fx-list 1 0))))
+      (is (empty? (list-selection (tg/fx-list 0 0))) "and none of A's"))
     (testing "Escape clears B's selection"
       (ui/press! robot KeyCode/ESCAPE)
-      (ui/wait-for! #(empty? (list-selection [:effect-chain 1 0]))))
+      (ui/wait-for! #(empty? (list-selection (tg/fx-list 1 0)))))
     (testing "a Shift-click range is in B"
       (let [rows (ui/query-all (str (effects-list 1 0) " .chain-item"))]
         (ui/click-node! robot (first rows))
         (ui/modifier-click-node! robot (nth rows 2) KeyCode/SHIFT)
-        (ui/wait-for! #(= b-ids (list-selection [:effect-chain 1 0])))
-        (is (empty? (list-selection [:effect-chain 0 0])))))))
+        (ui/wait-for! #(= b-ids (list-selection (tg/fx-list 1 0))))
+        (is (empty? (list-selection (tg/fx-list 0 0))))))))
 
-(def ^:private item-effects-list "#list-editor-item-effects-0-0")
+(defn- item-effects-list [item] (tg/cue-list 0 0 (:id item)))
 
-(defn- item-effect-rows [] (ui/query-all (str item-effects-list " .chain-item")))
+(defn- item-effect-rows [item] (ui/query-all (fixtures/list-selector (item-effects-list item) ".chain-item")))
 
 (defn- preset-effects
   [idx]
   (mapv :id (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items idx :effects))))
 
 (defn- select-cue-item! [item]
-  (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
+  (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
                      :item-id (:id item) :mode :single}))
 
 (defn- start-effect-drag!
-  [effect idx]
-  (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0]
-                     :item-id (:id effect)
-                     :items-path [:chains :cue-chains (tg/cid 0 0) :items idx :effects]})
-  (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
+  [effect item]
+  (events/dispatch! {:event/type :list/start-drag :list (item-effects-list item) :item-id (:id effect)})
+  (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (item-effects-list item) :dragging-ids]))))
 
-(defn- drag-content [component-id item] (list-dnd/drag-content component-id (:id item)))
+(defn- drag-content [address item] (list-dnd/drag-content address (:id item)))
 
 (deftest ^:os-specific item-effects-background-drop-lands-in-the-selected-preset-test
   (let [[f1 f2] [(effect :scale) (effect :intensity)]
@@ -326,19 +323,19 @@
         p0 (cue-chains/create-preset-instance :star)
         p1 (cue-chains/create-preset-instance :circle {:effects [f1 f2]})
         p2 (cue-chains/create-preset-instance :square {:effects [g1 g2 g3]})
-        background #(ui/query (str item-effects-list " .scroll-pane-base"))]
+        background #(ui/query (fixtures/list-selector (item-effects-list %) ".scroll-pane-base"))]
     (events/write-state! tg/assoc-cue-in [0 0] [:items] [p0 p1 p2])
     (open-cue-chain-editor!)
     (select-cue-item! p0)
-    (ui/wait-for! #(some? (ui/query (str item-effects-list " .chain-empty-text"))))
+    (ui/wait-for! #(some? (ui/query (fixtures/list-selector (item-effects-list p0) ".chain-empty-text"))))
     (select-cue-item! p1)
-    (ui/wait-for! #(= 2 (count (item-effect-rows))))
-    (let [pane (background)]
+    (ui/wait-for! #(= 2 (count (item-effect-rows p1))))
+    (let [pane (background p1)]
       (select-cue-item! p2)
-      (ui/wait-for! #(= 3 (count (item-effect-rows))))
-      (is (identical? pane (background)) "the same list shows the second preset's effects")
-      (start-effect-drag! g1 2)
-      (is (:completed? (ui/fire-drop! pane (drag-content [:item-effects 0 0] g1) 20 5 :mode TransferMode/MOVE)))
+      (ui/wait-for! #(= 3 (count (item-effect-rows p2))))
+      (is (identical? pane (background p2)) "the same list shows the second preset's effects")
+      (start-effect-drag! g1 p2)
+      (is (:completed? (ui/fire-drop! pane (drag-content (item-effects-list p2) g1) 20 5 :mode TransferMode/MOVE)))
       (ui/wait-for! #(= (mapv :id [g2 g3 g1]) (preset-effects 2)))
       (is (= (mapv :id [f1 f2]) (preset-effects 1)) "the first preset's are as they were"))))
 
@@ -346,19 +343,19 @@
   (let [[f1 f2 f3] [(effect :scale) (effect :intensity) (effect :rotation)]
         p1 (cue-chains/create-preset-instance :circle {:effects [f1 f2 f3]})
         p2 (cue-chains/create-preset-instance :square {:effects [(effect :translate)]})
-        first-cue-item #(ui/node-text "#list-editor-cue-chain-0-0 .chain-item-name")]
+        first-cue-item #(ui/node-text (fixtures/list-selector (tg/cue-list 0 0) ".chain-item-name"))]
     (events/write-state! tg/assoc-cue-in [0 0] [:items] [p1 p2])
     (open-cue-chain-editor!)
     (select-cue-item! p1)
-    (ui/wait-for! #(= 3 (count (item-effect-rows))))
-    (let [rows (item-effect-rows)]
+    (ui/wait-for! #(= 3 (count (item-effect-rows p1))))
+    (let [rows (item-effect-rows p1)]
       (events/write-state! tg/assoc-cue-in [0 0] [:items] [p2 p1])
       (ui/wait-for! #(str/starts-with? (first-cue-item) (:name (presets/presets-by-id :square))))
-      (is (= rows (item-effect-rows)) "the same rows show the preset's effects")
-      (start-effect-drag! f1 1)
+      (is (= rows (item-effect-rows p1)) "the same rows show the preset's effects")
+      (start-effect-drag! f1 p1)
       (let [^javafx.scene.Node target (nth rows 2)
             h (ui/on-fx-thread #(.getHeight (.getBoundsInLocal target)))]
-        (is (:completed? (ui/fire-drop! target (drag-content [:item-effects 0 0] f1) 20 (- h 2) :mode TransferMode/MOVE))))
+        (is (:completed? (ui/fire-drop! target (drag-content (item-effects-list p1) f1) 20 (- h 2) :mode TransferMode/MOVE))))
       (ui/wait-for! #(= (mapv :id [f2 f3 f1]) (preset-effects 1)))
       (is (= 1 (count (preset-effects 0))) "the other preset's are as they were"))))
 
@@ -383,16 +380,15 @@
     (ui/wait-for! #(= ["Scale" "Intensity" "Rotation"] (shown-names)))
     (let [rows (effect-rows)]
       (testing "a drag of the last row before the first moves the rows"
-        (events/dispatch! {:event/type :list/start-drag :component-id [:effect-chain 0 0] :item-id (:id c)
-                           :items-path [:chains :effect-chains (tg/fid 0 0) :items]})
-        (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))
-        (is (:completed? (ui/fire-drop! (rows "Scale") (drag-content [:effect-chain 0 0] c) 20 2 :mode TransferMode/MOVE)))
+        (events/dispatch! {:event/type :list/start-drag :list (tg/fx-list 0 0) :item-id (:id c)})
+        (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui (tg/fx-list 0 0) :dragging-ids])))
+        (is (:completed? (ui/fire-drop! (rows "Scale") (drag-content (tg/fx-list 0 0) c) 20 2 :mode TransferMode/MOVE)))
         (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Scale" "Intensity"] (shown-names)))
         (is (= rows (effect-rows)) "each item keeps its row's node"))
       (testing "a click on a moved row selects its item, and Delete deletes that one"
         (ui/click-node! robot (rows "Scale"))
-        (ui/wait-for! #(= #{(:id a)} (list-selection [:effect-chain 0 0])))
+        (ui/wait-for! #(= #{(:id a)} (list-selection (tg/fx-list 0 0))))
         (ui/press! robot KeyCode/DELETE)
         (ui/wait-for! #(= (mapv :id [c b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Intensity"] (shown-names))))
@@ -423,7 +419,7 @@
 (deftest ^:os-specific a-list-drag-whose-content-is-hidden-drops-in-its-own-list-test
   (let [[a b c] [(effect :scale) (effect :intensity) (effect :rotation)]
         hidden (doto (ClipboardContent.)
-                 (.put (key (first (list-dnd/drag-content [:effect-chain 0 0] (:id c)))) nil))]
+                 (.put (key (first (list-dnd/drag-content (tg/fx-list 0 0) (:id c)))) nil))]
     (effect-cells! {[0 0] [a b c]})
     (show-effects-cell! 0 0)
     (ui/wait-for! #(= ["Scale" "Intensity" "Rotation"] (shown-names)))
@@ -433,7 +429,7 @@
           kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::dd/active-drag)))
           marked? #(ui/on-fx-thread (fn [] (.contains (.getStyleClass ^Node row) "chain-item-dragging")))]
       (e-start-list-drag! row)
-      (ui/wait-for! #(= #{(:id c)} (set (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids]))))
+      (ui/wait-for! #(= #{(:id c)} (set (get-in (state/get-raw-state) [:list-ui (tg/fx-list 0 0) :dragging-ids]))))
       (is (kept?) "the scene keeps the row's drag, for a drop that hides the content")
       (ui/wait-for! marked?)
       (testing "another row as its gesture source: no drag of this list's to read"
@@ -447,7 +443,7 @@
         (ui/fire-drag-done! row TransferMode/MOVE)
         (is (not (kept?)))
         (ui/wait-for! #(not (marked?)))
-        (is (nil? (get-in (state/get-raw-state) [:list-ui [:effect-chain 0 0] :dragging-ids])))))))
+        (is (nil? (get-in (state/get-raw-state) [:list-ui (tg/fx-list 0 0) :dragging-ids])))))))
 
 (deftest a-reopened-list-keeps-its-rows-and-deletes-in-its-cell-test
   (doseq [[label factory] caches]
@@ -476,7 +472,7 @@
               (ui/wait-for! #(= ["Scale" "Intensity"] (shown-names)))
               (testing "Delete after the editor showed [1 0] and reopened on [0 0]"
                 (ui/click-node! robot ((effect-rows) "Scale"))
-                (ui/wait-for! #(= #{(:id a)} (list-selection [:effect-chain 0 0])))
+                (ui/wait-for! #(= #{(:id a)} (list-selection (tg/fx-list 0 0))))
                 (ui/press! robot KeyCode/DELETE)
                 (ui/wait-for! #(= [(:id b)] (cell-ids)))
                 (is (= 1 (count (cell-effects 1 0)))))
@@ -490,7 +486,7 @@
                   (is (identical? row ((effect-rows) "Intensity"))))
                 (testing "Delete still deletes in the cell it shows"
                   (ui/click-node! robot row)
-                  (ui/wait-for! #(= #{(:id b)} (list-selection [:effect-chain 0 0])))
+                  (ui/wait-for! #(= #{(:id b)} (list-selection (tg/fx-list 0 0))))
                   (ui/press! robot KeyCode/DELETE)
                   (ui/wait-for! #(empty? (cell-effects 0 0)))
                   (is (= 1 (count (cell-effects 1 0))) "[1 0] as it was"))))))))))
@@ -499,7 +495,7 @@
   [robot]
   (let [rename-field (in-list ".list-item-name-input")]
     (three-items-second-selected! robot)
-    (events/dispatch! {:event/type :list/start-rename :component-id [:cue-chain 0 0] :item-id (:id (second (cue-items)))})
+    (events/dispatch! {:event/type :list/start-rename :list (tg/cue-list 0 0) :item-id (:id (second (cue-items)))})
     (ui/wait-for! #(some? (ui/query rename-field)))
     (ui/wait-for! #(instance? javafx.scene.control.TextField (focus-owner ".chain-item")))
     (ui/on-fx-thread #(.setText ^javafx.scene.control.TextField (ui/query rename-field) "Closer"))
@@ -534,7 +530,7 @@
   (let [robot (ui/robot)
         rename-field (in-list ".list-item-name-input")
         row-names #(set (ui/texts (in-list ".chain-item-name")))
-        rename! #(do (events/dispatch! {:event/type :list/start-rename :component-id [:cue-chain 0 0] :item-id (:id (second (cue-items)))})
+        rename! #(do (events/dispatch! {:event/type :list/start-rename :list (tg/cue-list 0 0) :item-id (:id (second (cue-items)))})
                      (ui/wait-for! (fn [] (instance? javafx.scene.control.TextField (focus-owner ".chain-item")))))
         shown #(ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.TextField (ui/query rename-field))))]
     (three-items-second-selected! robot)
@@ -583,8 +579,8 @@
     (events/write-state! tg/assoc-cue-in [0 0] [:items] [(chains/create-group [line])])
     (open-cue-chain-editor!)
     (ui/click-node! robot (first (cue-list-rows)))
-    (ui/wait-for! #(= 1 (count (item-effect-rows))))
-    (ui/click-node! robot (first (item-effect-rows)))
+    (ui/wait-for! #(= 1 (count (item-effect-rows line))))
+    (ui/click-node! robot (first (item-effect-rows line)))
     (is (ui/wait-for! #(= "Selected: Keyframe 1 @ 0%" (ui/node-text ".keyframe-panel-actions .label-secondary")))
         "a keyframe saved at 0, as the shipped examples hold it, shows where it is")
     (is (ui/wait-for! #(= "TL: (-0.75, 0.00)" (ui/node-text ".visual-editor-coord-tl")))

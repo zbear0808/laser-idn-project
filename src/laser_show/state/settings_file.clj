@@ -7,8 +7,6 @@
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
-            [laser-show.common.util :as u]
-            [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
            [java.nio.file CopyOption Files StandardCopyOption]))
@@ -58,15 +56,7 @@
           :else (unreadable file "it isn't a map"))))))
 
 (defn write!
-  "Writes doc to path through a temp file of its own (rig-store/write-text!:
-   forced to disk, then moved on in one step). {:at ms}, or {:error message}
-   with path as it was."
+  "Writes doc to path (ser/write-file!). {:at ms}, or {:error reason} with path
+   as it was."
   [path doc]
-  (let [file (io/file path)
-        tmp (io/file (str path "." (random-uuid) ".tmp"))]
-    (try
-      (rig-store/write-text! file tmp (str header (ser/serialize doc :pretty? true)) (constantly nil))
-      {:at (System/currentTimeMillis)}
-      (catch Exception e
-        (log/warn "Could not write" (str path) "-" (ex-message e))
-        {:error (u/error-text e)}))))
+  (ser/write-file! path header doc {:no-atomic-move :replace}))

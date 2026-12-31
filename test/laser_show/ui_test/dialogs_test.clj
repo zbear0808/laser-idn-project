@@ -97,7 +97,7 @@
 
 (defn- make-dirty!
   []
-  (events/dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
+  (events/dispatch! {:event/type :cue-chain/set-name :cue-key (tg/ck 1 0) :name "Dirty"})
   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:project :dirty?]))))
 
 (def ^:private opened-show
@@ -142,7 +142,7 @@
    {:id :confirm
     :before #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."
-                                   :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
+                                   :confirm-event {:event/type :cue-chain/set-name :cue-key (tg/ck 0 0) :name "Gone"}})
     :title "Remove Intro?"}
    {:id :recovery-offer
     :before #(events/write-state! assoc-in [:ui :dialogs :recovery-offer]
@@ -194,12 +194,12 @@
   [{:open {:event/type :cue-chain/open-editor :col 0 :row 0}
     :title "Cue Chain Editor"
     :focus "Close"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
+    :edit {:event/type :cue-chain/set-name :cue-key (tg/ck 0 0)}
     :value #(cue-name 0 0)}
    {:open {:event/type :ui/open-dialog :dialog-id :reroute-editor :data {:cue-key (tg/ck 0 0)}}
     :title "Reroute"
     :focus "#reroute-window-close"
-    :edit {:event/type :cue-chain/set-name :col 0 :row 0}
+    :edit {:event/type :cue-chain/set-name :cue-key (tg/ck 0 0)}
     :value #(cue-name 0 0)}
    {:open {:event/type :shows/new-from-cue :col 0 :row 0}
     :title "Timeline Editor"
@@ -276,7 +276,7 @@
         closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (ui/window-showing? title)))))
         confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                       {:open? true :title "Rename A1?"
-                                       :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Confirmed"}})]
+                                       :confirm-event {:event/type :cue-chain/set-name :cue-key (tg/ck 0 0) :name "Confirmed"}})]
     (testing "the confirm: Escape cancels, Enter confirms"
       (ask! :confirm confirm "Rename A1?")
       (ui/press! robot KeyCode/ESCAPE)

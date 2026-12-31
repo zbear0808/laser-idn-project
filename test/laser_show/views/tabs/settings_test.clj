@@ -2,9 +2,17 @@
   (:require [clojure.test :refer [deftest is]]
             [laser-show.test-support.desc :as desc]))
 
+(deftest a-second-window-says-its-settings-arent-saved-test
+  (let [note #(desc/by-id (desc/main-window (assoc-in (desc/starter-state) [:rig-file :read-only?] %) :settings) "settings-not-saved")]
+    (is (= "Another Laser Show window is using this computer's settings. Changes you make here work in this window, but aren't saved."
+           (:text (note true))))
+    (is (nil? (note false)))))
+
 (deftest buttons-send-their-own-events-test
   (let [sends (fn [state id] (:on-action (desc/by-id (desc/main-window state :settings) id)))
-        state (update-in (desc/starter-state) [:backend :input :osc] assoc :enabled? true :server-running? true)
+        state (-> (desc/starter-state)
+                  (assoc-in [:backend :input :osc :server-running?] true)
+                  (assoc-in [:config :osc :enabled?] true))
         waiting (assoc-in state [:ui :input-learn :active]
                           {:learn-id #uuid "00000000-0000-0000-0000-0000000024c3" :owner :settings :capture :observe :source :osc})]
     (is (= {:event/type :input/osc-start-learn} (sends state "osc-identify-button")))

@@ -8,6 +8,7 @@
             [laser-show.common.notice :as notice]
             [laser-show.common.text :as phrases]
             [laser-show.events.handlers.timeline.common :as tc]
+            [laser-show.events.helpers :as h]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.keyframe-curves :as keyframe-curves]
             [laser-show.timeline.playback :as playback]
@@ -24,15 +25,18 @@
                           :initial-directory (System/getProperty "user.home")
                           :extension-filters [{:description "MIDI files (.mid, .midi)"
                                                :extensions ["*.mid" "*.MID" "*.midi" "*.MIDI"]}]
-                          :on-result {:event/type :timeline/midi-chosen :show-id show-id}}})
+                          :on-result (h/for-document {:event/type :timeline/midi-chosen :show-id show-id} state)}})
 
 (defn handle-midi-chosen
-  "Reads the file chosen; none when the chooser was cancelled."
-  [{:keys [show-id file-path state]}]
-  (cond-> {:state state}
-    (string? file-path)
-    (assoc :midi-file/read {:path file-path
-                            :on-result {:event/type :timeline/midi-loaded :show-id show-id}})))
+  "Reads the file chosen; none when the chooser was cancelled, or New or Open
+   replaced the show meanwhile."
+  [{:keys [show-id file-path state] :as event}]
+  (cond
+    (not (h/same-document? state event)) {}
+    (string? file-path) {:state state
+                         :midi-file/read {:path file-path
+                                          :on-result (h/for-document {:event/type :timeline/midi-loaded :show-id show-id} state)}}
+    :else {:state state}))
 
 (defn- loaded-text
   [file-name tracks unclosed]
@@ -43,9 +47,11 @@
 
 (defn handle-midi-loaded
   "The file's tracks in a new folder, selected in the sidebar, and a notice
-   that says what came in, or why nothing did."
-  [{:keys [show-id file-name tracks unclosed error state]}]
+   that says what came in, or why nothing did; {} once New or Open replaced
+   the show."
+  [{:keys [show-id file-name tracks unclosed error state] :as event}]
   (cond
+    (not (h/same-document? state event)) {}
     (some? error) (notice/show-notice state error :error)
     (empty? tracks) (notice/show-notice state (str file-name " has no notes in it.") :warning)
     :else

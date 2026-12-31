@@ -16,7 +16,6 @@
    [laser-show.routing.rig :as rig]
    [laser-show.vibes.library :as library]
    [laser-show.state.domains :refer [build-initial-state]]
-   [laser-show.state.persistent :as persistent]
    [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
@@ -409,7 +408,7 @@
       (assoc-in [:chains :projector-effects :p1 :items] [{:id (random-uuid) :effect-id :rgb-curves :params {}}])
       (assoc-in [:chains :projector-effects :p2 :items] [])
       (assoc-in [:ui :projector-effect-ui-state :p1] {:active-curve-channel :r})
-      (assoc-in [:list-ui [:projector-effects :p1]] {:selected-ids #{}})
+      (assoc-in [:list-ui (tg/laser-list :p1)] {:selected-ids #{}})
       (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1})
       (assoc-in [:virtual-projectors :vp2] {:name "VP2" :parent-projector-id :p2})
       (assoc-in [:projector-ui :active-projector] :p1)
@@ -435,7 +434,7 @@
     (is (some? (get-in state [:projectors :p2])) "the other projector stays")
     (is (not (contains? (get-in state [:chains :projector-effects]) :p1)))
     (is (not (contains? (get-in state [:ui :projector-effect-ui-state]) :p1)))
-    (is (not (contains? (:list-ui state) [:projector-effects :p1])))
+    (is (not (contains? (:list-ui state) (tg/laser-list :p1))))
     (is (= #{:vp2} (set (keys (:virtual-projectors state)))) "its virtual projectors go with it")
     (is (nil? (get-in state [:projector-ui :active-projector])))
     (is (nil? (get-in state [:projector-ui :calibrating-projector-id])))
@@ -1124,16 +1123,15 @@
   (let [s0 (history/mark-clean state-with-projector)
         removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
         at {:domain :projector-effects :entity-key test-projector-id}
-        items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :rgb-curves :enabled? true :params {}}]
-        set-items (merge at {:event/type :chain/set-items :items items})
+        add-group {:event/type :list/create-empty-group :list at}
         add-keyframe (merge at {:event/type :keyframe/add :effect-path [1] :position 0.5})
         chain #(get-in % [:chains :projector-effects test-projector-id])]
     (is (not (contains? (get-in removed [:chains :projector-effects]) test-projector-id)))
-    (doseq [event [set-items add-keyframe]]
+    (doseq [event [add-group add-keyframe]]
       (is (nil? (:state (events/handle-event-pipeline (assoc event :state removed :time 2000))))
           (str (:event/type event) ": nothing to commit, so no orphan chain and no undo step")))
     (testing "a projector that is there still takes them"
-      (is (= items (:items (chain (piped-state s0 set-items)))))
+      (is (not= (chain s0) (chain (piped-state s0 add-group))))
       (is (not= (chain s0) (chain (piped-state s0 add-keyframe)))))))
 
 (def ^:private fields-descriptor
@@ -1234,8 +1232,8 @@
                                      ["a Service" {:host "10.0.0.7" :service-id " 2 "}
                                       {:service-id 2 :stable-id [:host "10.0.0.7" 2]}]]]
         (is (= expected (select-keys (first (added (submit-form (open {:name (:name form) :driver-config (dissoc form :name)})))) (keys expected))) label)))
-    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number; a typed one is that output"
-      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 2] [{:service-id "2"} 2]]]
+    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number, and a 0, IDN's default service, as blank; any other typed one is that output"
+      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 1] [{:service-id "2"} 2]]]
         (let [added (:state (submit-form (open {:driver-config (assoc typed :host "10.0.0.5")})))]
           (is (= expected (count (get-in (scan added (scanned "10.0.0.5" unit-l 1)) [:state :projectors]))) (pr-str typed)))))
     (testing "another driver's fields as typed last, coerced"
@@ -1296,12 +1294,45 @@
                 (is (= expected (get (config after id) k)))))))))
     (testing "an unset optional field goes, so its default applies"
       (is (= {:host "h"} (config (edit-config (edit-config s :t :port "7400") :t :port "") :t))))
-    (testing "a key no field has, an IDN projector, an unknown one, a driver that isn't installed: nothing"
+    (testing "an IDN projector's fields are its own keys"
+      (is (= {:port 7300} (select-keys (get-in (edit-config s :a :port "7300") [:projectors :a]) [:port :driver-config])))
+      (is (= "10.0.0.5" (get-in (edit-config s :a :host "  ") [:projectors :a :host]))))
+    (testing "a key no field has, an unknown projector, a driver that isn't installed: nothing"
       (is (identical? s (edit-config s :b :colour "red")))
-      (is (identical? s (edit-config s :a :port "7300")))
       (is (identical? s (edit-config s :nope :port "7300")))
       (let [missing (assoc-in s [:projectors :b :driver] :acme/nova)]
         (is (identical? missing (edit-config missing :b :port "7300")) "its settings are kept as they are (OD-10)")))))
+
+(deftest a-lasers-service-can-be-changed-test
+  (let [on-rig (assoc-in placed-rig [:backend :output] (get-in driver-state [:backend :output]))
+        id :projector-10-0-0-5-1
+        by-host (-> on-rig
+                    (update-in [:projectors id] dissoc :unit-id)
+                    (assoc-in [:projectors id :stable-id] [:host "10.0.0.5" 1]))
+        edit (fn [state typed]
+               (projector-handlers/handle {:event/type :projectors/update-driver-config :projector-id id
+                                           :key :service-id :value typed :state state}))
+        shown #((juxt :service-id :stable-id) (get-in % [:projectors id]))]
+    (doseq [[typed service of-unit of-host] [["2" 2 [:unit unit-l 2] [:host "10.0.0.5" 2]]
+                                             ["0" nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]
+                                             [" " nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]]]
+      (testing (pr-str typed)
+        (is (= [service of-unit] (shown (:state (edit on-rig typed)))))
+        (is (= [service of-host] (shown (:state (edit by-host typed)))))
+        (is (= [id] (map :projector-id (:projectors/check (edit on-rig typed)))) "whether it has that output is asked again")
+        (is (nil? (get-in (edit (assoc-in on-rig [:projectors id :service-name] "Head 1") typed)
+                          [:state :projectors id :service-name]))
+            "the scan's name was the old output's")))
+    (doseq [typed ["300" "x" "1"]]
+      (is (= {:state on-rig} (edit on-rig typed)) typed))
+    (let [found-at-0 (update-in on-rig [:projectors id] assoc :service-id 0 :stable-id [:unit unit-l 0])]
+      (is (= {:state found-at-0} (edit found-at-0 "0")) "the 0 a scan gave stays, with its unit"))
+    (testing "the next scan finds it, with no second card"
+      (doseq [[typed output] [["2" 2] ["0" 1] [" " 1]]
+              state [on-rig by-host]
+              :let [found (:state (scan (:state (edit state typed)) (scanned "10.0.0.5" unit-l output)))]]
+        (is (= (set (keys (:projectors on-rig))) (set (keys (:projectors found)))) (pr-str typed))
+        (is (= [:unit unit-l output] (get-in found [:projectors id :stable-id])) (pr-str typed))))))
 
 (deftest update-driver-config-replaces-settings-that-arent-a-map-test
   (testing "lane B review: a :driver-config that isn't a map (a hand-edited rig file's) reads as none, so a field edit writes a fresh map"
@@ -1873,10 +1904,7 @@
         "or Identify")
     (is (= #{} (looked (pipeline/run-event (assoc-in outputting-state [:backend :streaming :running?] false)
                                            {:event/type :projectors/toggle-calibration :projector-id :p1})))
-        "a test pattern with Stream off lights nothing: not looked at")
-    (testing "New keeps it"
-      (let [s (pipeline/run-event outputting-state {:event/type :projectors/toggle-calibration :projector-id :p1})]
-        (is (= #{:p1} (looked (persistent/default-show-state s nil))))))))
+        "a test pattern with Stream off lights nothing: not looked at")))
 
 (deftest box-and-row-are-one-switch-test
   (let [keys-of (fn [p] [(contains? (set (:tags p)) :crowd-scanning) (boolean (some #{:crowd} (:zone-groups p)))])

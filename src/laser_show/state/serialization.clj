@@ -1,13 +1,15 @@
 (ns laser-show.state.serialization
-  "EDN text and the project zip: serialize (the clipboard, the rig and
-   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip,
+  "EDN text and the project zip: serialize, deserialize (the clipboard),
+   write-file! (the rig, settings and recent files), save-to-zip!, load-from-zip,
    member-bytes and read-edn-member (projects)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
+            [clojure.tools.logging :as log]
+            [laser-show.common.files :as files]
             [laser-show.common.util :as u])
   (:import [java.util.zip CRC32 Deflater ZipEntry ZipFile ZipOutputStream]
-           [java.io BufferedOutputStream FileOutputStream PushbackReader StringReader]
+           [java.io OutputStream PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
@@ -20,23 +22,29 @@
       (with-out-str (pprint/pprint data))
       (pr-str data))))
 
+(defn write-file!
+  "Writes header, then doc as pretty EDN, to path (files/replace! with opts). {:at ms}, or {:error reason}
+   (logged) with path as it was."
+  [path header doc opts]
+  (try
+    (files/replace! path (files/text-writer (str header (serialize doc :pretty? true))) opts)
+    {:at (System/currentTimeMillis)}
+    (catch Exception e
+      (log/error e "Could not write" (str path))
+      {:error (files/reason :write (.getName (io/file path)) e)})))
+
 (defn deserialize
   "The first EDN form in edn-str, ::eof for none; throws on text that
    isn't EDN."
   [edn-str]
   (edn/read-string {:eof ::eof} edn-str))
 
-(defn- force-to-disk!
-  [^FileOutputStream out]
-  (.force (.getChannel out) true))
-
 (defn save-to-zip!
-  "Writes a zip at zip-path, in a folder that exists: files {name data}
-   as EDN on one line each, binaries {name bytes} as they are; forced to disk
-   before it returns. nil; a failure throws, for the caller to word."
-  [zip-path files binaries]
-  (with-open [file-out (FileOutputStream. (io/file zip-path))
-              zip-out (ZipOutputStream. (BufferedOutputStream. file-out))]
+  "Writes a zip to the OutputStream out, left open: files {name data} as EDN
+   on one line each, binaries {name bytes} as they are. nil; a failure throws,
+   for the caller to word."
+  [^OutputStream out files binaries]
+  (let [zip-out (ZipOutputStream. out)]
     (doseq [[filename data] files]
       (let [entry (ZipEntry. ^String filename)
             edn-str (serialize data)]
@@ -49,8 +57,7 @@
       (.write zip-out data)
       (.closeEntry zip-out))
     (.finish zip-out)
-    (.flush zip-out)
-    (force-to-disk! file-out))
+    (.flush zip-out))
   nil)
 
 (defn- utf-8-text
@@ -117,7 +124,7 @@
                                            t)))))))
               entries)))
     (catch Exception t
-      (throw (ex-info (u/error-text t)
+      (throw (ex-info (files/reason :read (.getName (io/file zip-path)) t)
                       (merge (select-keys (ex-data t) [:entry]) {:zip-path (str zip-path)})
                       t)))))
 

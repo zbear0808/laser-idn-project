@@ -1,7 +1,7 @@
 (ns laser-show.vibes.engine-fuzz-test
   "A seeded walk of 2,000 random vibe events through the real handlers and the
-   show clock's step, checking the engine, pulse, auto-advance, lock and
-   watchdog invariants after every step (each check names its own).
+   show clock's step, checking the engine, pulse, auto-advance, lock, watchdog
+   and after-Stop invariants after every step (each check names its own).
    VIBE_FUZZ_SEED=<seed> for one seed, VIBE_FUZZ_SEEDS=<n> for 1 to n;
    failures print shrunk. engine-soak-test walks the same, longer."
   (:require [laser-show.state.grid :as grid-layout]
@@ -45,7 +45,12 @@
             :accent {:cells [(tg/ck 1 1)] :select :sequence :mode :sustain :beats 1.0}
             :flash {:cue (tg/ck 2 1) :fx [(tg/fk 2 3)] :solo? true}
             :bed (tg/ck 0 1) :fx [(tg/fk 2 3) (tg/fk 0 3)]}
-   :vibe-5 (library/new-group-vibe :vibe-5 5 :blank)})
+   :vibe-5 (library/new-group-vibe :vibe-5 5 :blank)
+   :vibe-6 {:id :vibe-6 :name "Effects only" :color "#4AD98A" :allow-audience? false
+            :hit {:cells [(tg/ck 0 0) (tg/ck 6 0)] :select :shuffle :mode :gate :beats 1.0}
+            :accent {:cells [(tg/ck 7 0)] :select :shuffle :mode :sustain :beats 1.0}
+            :flash {:cue nil :fx [(tg/fk 1 3)] :solo? true}
+            :bed (tg/ck 1 1) :fx [(tg/fk 0 3)]}})
 
 (defn- world-state []
   (-> (vibe-starter/state)
@@ -64,8 +69,8 @@
                   :flash {:cue nil :fx [(tg/fk 1 3) (tg/fk 0 3)] :solo? false}
                   :fx [(tg/fk 1 3)] :bed (tg/ck 1 1)})
       (update-in [:config :vibes :library] merge extra-vibes)
-      (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5])
-      (assoc-in [:config :vibes :next-id] 6)
+      (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :vibe-6])
+      (assoc-in [:config :vibes :next-id] 7)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:config :vibes :settings :rotation] {:mode :auto :seconds 3 :pause-beats 2.0})
       (assoc-in [:config :vibes :settings :max-hold-secs] 10)
@@ -127,6 +132,8 @@
 
 (defn- one-of [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
+(defn- vr [state & ks] (get-in state (into [:vibe-runtime] ks)))
+
 (defn- quiet
   [state hold]
   (let [ticks {:kind :tick :ticks 60 :next {:kind :tick :ticks 60}}
@@ -150,14 +157,39 @@
   {:kind :vibe :event {:event/type :vibe/press :role role :src src}
    :next {:kind :tick :ticks (long (Math/ceil (/ (+ hold-limit-ms 500.0) tick-ms)))}})
 
+(defn- in-turn
+  [events]
+  (reduce #(assoc %2 :next %1) (reverse events)))
+
+(defn- stop-under-a-key
+  [rng]
+  (let [vibe (fn [type role] {:kind :vibe :event {:event/type type :role role} :quick? true})
+        down #(vibe :vibe/press %)
+        up #(vibe :vibe/release %)
+        stop {:kind :transport :event {:event/type :transport/stop}}
+        play {:kind :transport :event {:event/type :transport/play}}
+        dark (one-of rng [stop stop (down :blackout)])
+        role (one-of rng [:hit :accent])
+        effects-only {:kind :vibe :event {:event/type :vibe/select :vibe :vibe-6}}
+        click {:kind :grid :event {:event/type :grid/trigger-cell :col 1 :row 1}}]
+    (in-turn (one-of rng [[(down :flash) dark (up :flash) play]
+                          [(down :flash) dark play (up :flash)]
+                          [(down :flash) dark (down role) (up :flash) (up role)]
+                          [(down :flash) dark (down :vibe) (up :vibe) (up :flash)]
+                          [(down :flash) dark click (up :flash)]
+                          [(down :vibe) dark (up :vibe)]
+                          [dark (down :flash) (up :flash)]
+                          [effects-only dark (down :flash) (down role) (up :flash) (up role)]
+                          [effects-only dark (down :flash) (down :vibe) (up :vibe) (up :flash)]]))))
+
 (defn- next-step
-  [^SplittableRandom rng {:keys [state next]}]
+  [^SplittableRandom rng {:keys [state next] :as world}]
   (or next
       (let [estop? (get-in state [:vibe-runtime :estop?])
             blackout? (get-in state [:vibe-runtime :blackout?])
             role #(one-of rng [:hit :hit :accent :flash :vibe])
             cell #(one-of rng cue-cells)
-            vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5])
+            vibe #(one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :vibe-6])
             voice-keys (vec (distinct (filter #(grid-layout/slot-of state %) (map :cell (vals (get-in state [:vibe-runtime :voices]))))))]
         (cond
           (< (.nextInt rng 100) (if estop? 20 1))
@@ -169,6 +201,12 @@
             {:kind :vibe :event {:event/type :vibe/press :role (one-of rng [:estop :blackout :blackout])}})
 
           (and blackout? (not estop?) (< (.nextInt rng 100) 10))
+          {:kind :vibe :event {:event/type :transport/play}}
+
+          (< (.nextInt rng 100) 6)
+          (stop-under-a-key rng)
+
+          (and (:stopped? world) (not estop?) (< (.nextInt rng 100) 10))
           {:kind :vibe :event {:event/type :transport/play}}
 
           (< (.nextInt rng 100) 5)
@@ -203,7 +241,7 @@
                                  2 {:event/type :vibe/toggle-cell :vibe (vibe) :slot (one-of rng [:hit :accent]) :cell (cell)}
                                  3 {:event/type :vibe/set-option :vibe (vibe) :key :allow-audience? :value (.nextBoolean rng)}
                                  4 {:event/type :vibe/remove :vibe (vibe)})}
-              (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :gone])}}
+              (< r 78) {:kind :vibe :event {:event/type :vibe/select :vibe (one-of rng [:vibe-1 :vibe-2 :vibe-3 :vibe-4 :vibe-5 :vibe-6 :gone])}}
               (< r 80) {:kind :vibe :event {:event/type :vibe/release-all :only (one-of rng [nil :pad :input])}}
               (< r 84) (if (and (seq voice-keys) (.nextBoolean rng))
                          (let [k (one-of rng voice-keys)]
@@ -248,8 +286,6 @@
                     (-> (assoc-in [:config :vibes :library arg] (get-in original [:config :vibes :library arg]))
                         (update-in [:config :vibes :order] conj arg)))
     :reorder-vibes (update-in state [:config :vibes :order] (bag/seeded arg))))
-
-(defn- vr [state & ks] (get-in state (into [:vibe-runtime] ks)))
 
 (defn- live? [state {:keys [cell run]}]
   (and (some? run) (= run (get-in state [:playback :active-cues cell :run]))))
@@ -778,7 +814,7 @@
        (let [bag0 (vr before :bags k)
              c (get cycles k)
              c (if (and c (not= (set (:items bag1)) (:items c))) (assoc c :clean? false :items (set (:items bag1))) c)]
-         (if (or (= bag0 bag1) (not (#{:vibe :tick} (:kind step))))
+         (if (or (= bag0 bag1) (not (#{:vibe :tick :transport} (:kind step))))
            [(assoc cycles k c) problems]
            (let [pick (:last bag1)]
              (if (or (nil? c) (nil? bag0) (> (:n bag1 0) (:n bag0 0)))
@@ -793,11 +829,82 @@
      [cycles []]
      (or (vr after :bags) {}))))
 
+(defn- playing? [state] (true? (get-in state [:playback :playing?])))
+
+(defn- solo-down? [state] (true? (vr state :voices :flash :solo?)))
+
+(defn- wants?
+  [state role]
+  (let [vibe (library/current-vibe state)]
+    (case role
+      :bed (may-play? state vibe (:bed vibe))
+      :flash (boolean (some->> (get-in vibe [:flash :cue]) (may-play? state vibe)))
+      (boolean (seq (pool-of state vibe role))))))
+
+(defn- waits?
+  [state role]
+  (let [mode (get-in (library/current-vibe state) [role :mode])]
+    (and (wants? state role)
+         (or (= :bed role) (= :sustain mode) (and (= :gate mode) (some? (vr state :held role)))))))
+
+(defn- asks-of
+  [{:keys [vibe-asked?]} before {:keys [event/type role reason]} after]
+  (let [changed? (not= (vr before :current) (vr after :current))]
+    (cond
+      (= :vibe/press type) (when (and (#{:hit :accent :flash} role) (wants? after role)) role)
+      (or (= :vibe/select type)
+          (and vibe-asked? (= [:vibe/release :vibe nil] [type role reason]))) (when (and changed? (wants? after :bed)) :bed))))
+
+(defn- after-stop
+  [{:keys [stopped? asks vibe-asked?] :as world} before {:keys [kind event] :as step} after]
+  (let [{:keys [event/type role]} event
+        dark? (or (= :transport/stop type) (and (= :vibe/press type) (#{:blackout :estop} role)))
+        watching? (and stopped? (not dark?) (not (vr before :estop?)))
+        ask (when watching? (asks-of world before event after))
+        silenced? (and ask (not= :flash ask) (solo-down? before))
+        flash-up? (and (seq asks) (solo-down? before) (not (vr after :voices :flash)) (not= :tick kind))
+        lights (cond
+                 (and ask (not silenced?)) #{ask}
+                 flash-up? (into #{} (filter #(waits? after %)) asks))
+        live-role? (fn [r] (and (playing? after) (live? after (vr after :voices r))))
+        may-light? (or ask (seq asks) (#{:transport/play :grid/trigger-cell :grid/activate-key} type)
+                       (and (= :vibe/press type) (#{:hit :accent :flash} role)))
+        runs (set (map :run (vals (get-in before [:playback :active-cues]))))]
+    {:world {:stopped? (boolean (and (not (playing? after)) (or stopped? dark?)))
+             :asks (cond
+                     (or dark? (playing? after) (not stopped?) flash-up?) #{}
+                     silenced? (conj asks ask)
+                     :else (if (solo-down? after) asks #{}))
+             :vibe-asked? (boolean (cond
+                                     (or dark? (and (= :vibe/release type) (= :vibe role))) false
+                                     (and (= :vibe/press type) (= :vibe role)) true
+                                     :else vibe-asked?))}
+     :problems
+     (when watching?
+       (concat
+        (when (and (playing? after) (not may-light?))
+          [(bad "10: " (or type kind) " lit " (vec (keys (get-in after [:playback :active-cues]))) " after Stop, and nobody pressed for it")])
+        (for [r lights :when (not (live-role? r))]
+          (bad "11: a press after Stop asked for " r ", and " type " didn't light it"))
+        (when (and (playing? after) (not (vr before :blackout?)) (= :vibe kind) (not= :transport/play type))
+          (for [[cell {:keys [run]}] (get-in after [:playback :active-cues]) :when (contains? runs run)]
+            (bad "10: " type " lit " cell ", which Stop held")))
+        (when flash-up?
+          (for [[r voice] (vr after :voices)
+                :when (and (playing? after) (live? after voice) (not (contains? runs (:run voice))) (not (asks r)))]
+            (bad "10: FLASH up lit " r ", which nobody pressed for after Stop")))
+        (when (and (= :vibe/release type) (not (playing? after)) (not= :estop role))
+          (for [[cell {:keys [run]}] (get-in before [:playback :active-cues])
+                :when (and (not-any? #(= run (:run %)) (vals (vr before :voices)))
+                           (nil? (get-in after [:playback :active-cues cell])))]
+            (bad "10: a release after Stop dropped the held " cell)))))}))
+
 (defn- step!
   [world {:keys [kind event] :as step} dt]
   (let [before (:state world)
         presses (:presses world)
         locked (locked? before)
+        stopped world
         world (update world :now + dt)
         t (long (:now world))
         world (case kind
@@ -805,10 +912,12 @@
                 :edit (cond-> world (not locked) (update :state edit (:edit step)))
                 (assoc world :state (run before event t)))
         after (:state world)
-        [cycles cycle-problems] (track-cycles (:cycles world) before after step)]
-    [(assoc world :cycles cycles :next (:next step) :tick-problems []
+        [cycles cycle-problems] (track-cycles (:cycles world) before after step)
+        settled (after-stop stopped before step after)]
+    [(assoc (merge world (:world settled)) :cycles cycles :next (:next step) :tick-problems []
             :presses (c-follow-presses presses event before after))
      (concat (check-always after)
+             (:problems settled)
              cycle-problems
              (:tick-problems world)
              (check-lock before step after t)
@@ -832,7 +941,7 @@
   "The walk's world before its first step (for engine-soak-test): :presses
    is its record of who pressed what (c-follow-presses)."
   []
-  {:state (world-state) :rt show-time/initial-runtime :now 1000.0 :cycles {} :presses {}})
+  {:state (world-state) :rt show-time/initial-runtime :now 1000.0 :cycles {} :presses {} :stopped? false :asks #{} :vibe-asked? false})
 
 (defn random-step
   "[step dt]: the walk's next step and the ms before it (for engine-soak-test)."

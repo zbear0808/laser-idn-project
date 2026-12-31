@@ -10,6 +10,7 @@
    [laser-show.animation.kernel :as k]
    [laser-show.animation.kernel-run :as kr]
    [laser-show.animation.modulation :as mod]
+   [laser-show.common.text :as phrases]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
    [laser-show.backend.output-errors :as output-errors]
@@ -238,6 +239,12 @@
 (defn- instance-key [effect-instance]
   (or (:id effect-instance) (:effect-id effect-instance)))
 
+(defn effect-name
+  "What the user calls an effect instance: the name they gave it, else its
+   effect's, else its effect id."
+  [{:keys [effect-id] :as effect-instance}]
+  (or (phrases/own-name effect-instance) (:name (get-effect effect-id)) (name effect-id)))
+
 (defn effect-error-key
   "The output-errors key an effect instance's failure is reported under:
    [:effect its instance id], else [:effect its effect id]."
@@ -459,17 +466,6 @@
       (aset ks k (:kernel (nth stages (+ from k)))))
     ks))
 
-(defn- run-stages
-  [frame stages]
-  (let [n (count stages)]
-    (loop [frame frame i 0]
-      (if (< i n)
-        (if-let [op (:op (nth stages i))]
-          (recur (op frame) (inc i))
-          (let [j (run-end stages i)]
-            (recur (kr/run-kernels frame (run-of stages i j) (kr/run-plan stages i j)) j)))
-        frame))))
-
 (def ^:private final-clamp
   {:kernel kr/clamp-xy-kernel :touches :xy})
 
@@ -482,28 +478,100 @@
                        pairs)]
     (persistent! (cond-> stages clamp-final? (conj! final-clamp)))))
 
+(defn- remade
+  [[effect stage :as pair] frame-ctx]
+  (if (identical? failed-to-build stage)
+    pair
+    (let [made (make-effect-stage effect frame-ctx)]
+      [effect (if (identical? unknown-effect made) failed-to-build made)])))
+
+(defn- remade-or-throw
+  [[effect stage :as pair] frame-ctx]
+  (let [[_ made :as again] (remade pair frame-ctx)]
+    (when (and (identical? failed-to-build made) (not (identical? failed-to-build stage)))
+      (throw (ex-info (str (effect-name effect) " couldn't be made for " (:point-count frame-ctx) " points")
+                      {:effect-id (:effect-id effect) :point-count (:point-count frame-ctx)})))
+    again))
+
+(defn- pairs-after
+  [pairs stage]
+  (into [] (comp (drop-while (fn [[_ s]] (not (identical? stage s)))) (drop 1)) pairs))
+
+(defn- remade-to-next-op
+  [pairs frame-ctx]
+  (let [n (count pairs)]
+    (loop [again [] i 0]
+      (if (< i n)
+        (let [[_ stage :as pair] (remade-or-throw (nth pairs i) frame-ctx)
+              again (conj again pair)
+              i (inc i)]
+          (if (and (:op stage) (< i n))
+            [again (subvec pairs i)]
+            (recur again i)))
+        [again nil]))))
+
+(defn- last-stage? [pairs stage]
+  (identical? stage (nth (peek pairs) 1)))
+
+(defn- recounted?
+  [frame frame-ctx]
+  (and (or (frame/frame? frame) (nil? frame) (= [] frame))
+       (not (== (frame/n frame) (long (:point-count frame-ctx))))))
+
+(defn- run-stages
+  [frame pairs frame-ctx clamp-final?]
+  (loop [frame frame
+         pairs pairs
+         later nil
+         stages (chain-stages pairs clamp-final?)
+         i 0]
+    (if (< i (count stages))
+      (let [stage (nth stages i)]
+        (if-let [op (:op stage)]
+          (let [out (op frame)
+                recount? (and (or later (not (last-stage? pairs stage))) (recounted? out frame-ctx))]
+            (cond
+              recount? (let [frame-ctx (assoc frame-ctx :point-count (frame/n out))
+                             [pairs later] (remade-to-next-op (or later (pairs-after pairs stage)) frame-ctx)]
+                         (recur out pairs later (chain-stages pairs (and clamp-final? (nil? later))) 0))
+              later (recur out later nil (chain-stages later clamp-final?) 0)
+              :else (recur out pairs nil stages (inc i))))
+          (let [j (run-end stages i)]
+            (recur (kr/run-kernels frame (run-of stages i j) (kr/run-plan stages i j)) pairs later stages j))))
+      frame)))
+
+(defn- run-stage
+  [frame stage]
+  (if-let [op (:op stage)]
+    (op frame)
+    (kr/run-kernel frame (:kernel stage) (:touches stage))))
+
 (defn- note-failed!
   [^objects facts effect]
   (when facts (aset facts 3 (conj (aget facts 3) effect))))
 
+(defn- apply-pair
+  [frame [effect :as pair] frame-ctx facts]
+  (let [k (effect-error-key effect)]
+    (try
+      (let [[_ stage] (if (recounted? frame frame-ctx)
+                        (remade pair (assoc frame-ctx :point-count (frame/n frame)))
+                        pair)]
+        (if (identical? stage failed-to-build)
+          (do (note-failed! facts effect)
+              frame)
+          (let [out (if stage (run-stage frame stage) frame)]
+            (output-errors/ok! k)
+            out)))
+      (catch Throwable e
+        (output-errors/report! k e)
+        (note-failed! facts effect)
+        frame))))
+
 (defn- apply-pairs-one-by-one
-  [frame pairs clamp-final? facts]
-  (let [out (reduce (fn [frame [effect stage]]
-                      (if (identical? stage failed-to-build)
-                        (do (note-failed! facts effect)
-                            frame)
-                        (let [k (effect-error-key effect)]
-                          (try
-                            (let [out (if stage (run-stages frame [stage]) frame)]
-                              (output-errors/ok! k)
-                              out)
-                            (catch Throwable e
-                              (output-errors/report! k e)
-                              (note-failed! facts effect)
-                              frame)))))
-                    frame
-                    pairs)]
-    (if clamp-final? (run-stages out [final-clamp]) out)))
+  [frame pairs frame-ctx clamp-final? facts]
+  (let [out (reduce #(apply-pair %1 %2 frame-ctx facts) frame pairs)]
+    (if clamp-final? (run-stage out final-clamp) out)))
 
 (defn- built-step [_ [_ stage]]
   (if (identical? failed-to-build stage) (reduced false) true))
@@ -526,7 +594,7 @@
             (defer-final!)
             (when facts (aset facts 1 true)))
           (try
-            (let [out (run-stages frame (chain-stages pairs clamp-final?))]
+            (let [out (run-stages frame pairs frame-ctx clamp-final?)]
               (when (output-errors/failing?)
                 (doseq [[effect stage] pairs
                         :when (not (identical? stage failed-to-build))]
@@ -539,7 +607,7 @@
                     (note-failed! facts effect))))
               out)
             (catch Throwable e
-              (let [out (apply-pairs-one-by-one frame pairs clamp-final? facts)]
+              (let [out (apply-pairs-one-by-one frame pairs frame-ctx clamp-final? facts)]
                 (when (and facts (empty? (aget facts 3)))
                   (aset facts 4 e))
                 out))))))))

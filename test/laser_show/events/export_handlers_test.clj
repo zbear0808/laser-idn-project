@@ -3,7 +3,7 @@
    (what is written is services.export-test's)."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.events.core :as events]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.handlers :as handlers]
             [laser-show.output.exporter :as exporter]
             [laser-show.test-support.files :as test-files]
@@ -97,7 +97,7 @@
 
 (defn- write-result [request]
   (let [p (promise)]
-    (@#'events/effect-export-write request #(deliver p %))
+    (file-effects/effect-export-write request #(deliver p %))
     (deref p 60000 ::timed-out)))
 
 (deftest write-effect-test

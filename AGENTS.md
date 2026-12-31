@@ -21,7 +21,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
 | `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
-| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits), `latching.clj` (the kill latch's dispatch side) |
+| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `files.clj`: the file effects; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits), `latching.clj` (the kill latch's dispatch side) |
 | `subs.clj`, `subs/` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`): app, grids and effects in `subs.clj`, one namespace per domain in `subs/` |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
@@ -39,7 +39,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `status/` | What state the show is in: the status band (`band.clj`), the problems (`problems.clj`), the words for what went wrong (`words.clj`) and for the buffer test (`lead_test.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
-| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread), `process_priority.clj` (the app above other programs, a namespace per system in `process_priority/`; on macOS and Linux the clock and the senders real-time) |
+| `common/` | `util.clj` (collection and number helpers), `files.clj` (writing a file whole or not at all, and the words for a file error), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread), `process_priority.clj` (the app above other programs, a namespace per system in `process_priority/`; on macOS and Linux the clock and the senders real-time) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 

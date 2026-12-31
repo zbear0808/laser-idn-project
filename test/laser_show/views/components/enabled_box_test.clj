@@ -12,7 +12,7 @@
                                           [:gamepad gamepad-settings/gamepad-settings-section :input/gamepad-enable :input/gamepad-disable]
                                           [:midi midi-settings/midi-settings-section :input/midi-enable :input/midi-disable]]
           drawn-on? [true false]
-          :let [card (section {:fx/context (desc/context (assoc-in (domains/build-initial-state) [:backend :input input :enabled?] drawn-on?))})
+          :let [card (section {:fx/context (desc/context (assoc-in (domains/build-initial-state) [:config input :enabled?] drawn-on?))})
                 box (some #(when (= (str (name input) "-enabled") (get-in % [:desc :id])) %) (desc/descs card))]]
     (is (= [{:event/type enable} {:event/type disable}] (mapv (or (:on-change box) (constantly nil)) [true false]))
         (str input ", drawn " (if drawn-on? "on" "off") ": a second click before a render never sends the first one's again"))))

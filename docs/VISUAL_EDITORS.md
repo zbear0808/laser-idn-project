@@ -349,8 +349,13 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 
 **`laser-show.views.components.list/list-editor`**, the hierarchical list:
 
-- `:items` and `:component-id` are required; the selection lives in
-  `[:list-ui component-id]` (`subs/list-ui`).
+- `:items` and `:list` are required. `:list` is the list's address,
+  made by `animation.chain-paths` (`cue-list`, `effects-of`, `cell-list`,
+  `laser-list`, `tracks-list`), never by hand: every
+  `:list/*` event carries it, and the handler finds the items where they are
+  then (`chain.helpers/list-items-path`). The selection lives in
+  `[:list-ui address]` (`subs/list-ui`), so build the address once in a view and
+  pass it down.
 - The label: `:get-item-label` (item → string), or `:item-id-key` with
   `:item-registry-fn` (the registry entry's `:name`) and `:fallback-label`,
   required with them, for an item it doesn't know.
@@ -358,10 +363,6 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
   `:get-context-menu` (items' and groups') are each a top-level fn, or `[f & args]`, called
   `(f args… item)`: never a closure made in the caller's render, so the
   list's desc stays equal while its inputs do and its rows don't render again.
-- Changes go out as `:on-change-event` with `:on-change-params`. `:items-path`
-  is the items' path in state or, for an item's effects, its owner
-  `{:domain :entity-key :owner-id}`, found where it is when an input is
-  handled (`handlers.list/with-items-path`).
 - `:header-label` and `:empty-text` are required; `:header-action` is a node
   at the header's end.
 

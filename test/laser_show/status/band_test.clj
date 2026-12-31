@@ -27,7 +27,8 @@
                          :cards {:left {:name "Stage Left" :host "10.0.0.4" :port 7255}
                                  :balcony {:name "Balcony" :host "balcony-laser.invalid" :port 7255}}}))
 
-(def ^:private lost {:state :error :error "java.net.UnknownHostException: balcony-laser.invalid"})
+(def ^:private lost {:state :error :error "java.net.UnknownHostException: balcony-laser.invalid"
+                     :cause {:class "java.net.UnknownHostException" :message "balcony-laser.invalid"}})
 (def ^:private low {:state :streaming :low? true :load {:guard-fps 14 :min-fps 20}})
 
 (def ^:private estop {:state :estop :held 0 :chip "E-STOP" :line "E-STOP · hold E-STOP 1 s to clear it"})
@@ -62,8 +63,8 @@
            ["all streaming" {:lit 1} [:live :live "LIVE" nil nil]]
            ["one failing" {:connection failing :live (rows {:left {:state :streaming} :balcony lost})}
             [:degraded :attention "DEGRADED" "Balcony: can't find balcony-laser.invalid on the network" (card :balcony)]]
-           ["all failing" {:connection all-failing :live (rows {:left (assoc lost :error "No host") :balcony lost})}
-            [:no-output :fault "NO OUTPUT" "Stage Left has no host address (+1)" (card :left)]]
+           ["all failing" {:connection all-failing :live (rows {:left {:state :error :error "E-stop active"} :balcony lost})}
+            [:no-output :fault "NO OUTPUT" "Stage Left: E-stop active (+1)" (card :left)]]
            ["a failure goes before a warning that is earlier in the rig" {:connection failing :live (rows {:left low :balcony lost})}
             [:degraded :attention "DEGRADED" "Balcony: can't find balcony-laser.invalid on the network (+1)" (card :balcony)]]
            ["below its minimum" {:live (rows {:left low})}

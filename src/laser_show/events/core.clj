@@ -6,20 +6,12 @@
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
-            [laser-show.output.addons :as addons]
-            [laser-show.output.exporter :as exporter]
             [laser-show.idn.hello :as hello]
             [laser-show.output.discovery :as discovery]
             [laser-show.output.lead-advice :as lead-advice]
             [laser-show.output.networks :as networks]
             [laser-show.state.core :as state]
             [laser-show.state.clipboard :as clipboard]
-            [laser-show.state.examples :as examples]
-            [laser-show.state.persistent :as persistent]
-            [laser-show.state.recent-file :as recent-file]
-            [laser-show.state.recovery-store :as recovery-store]
-            [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.settings-file :as settings-file]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -31,6 +23,7 @@
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.effects.async :as async]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.effects.timers :as timers]
             [laser-show.common.notice :as notice]
             [laser-show.events.safety-guard :as guard]
@@ -48,15 +41,8 @@
             [laser-show.input.djlink :as djlink]
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
-            [laser-show.rekordbox.read :as rekordbox-read]
-            [laser-show.services.audition :as audition]
             [laser-show.services.buffer-calibration :as calibration]
             [laser-show.services.dry-run :as dry-run]
-            [laser-show.services.export :as export]
-            [laser-show.services.offline-render :as offline-render]
-            [laser-show.state.cell-file :as cell-file]
-            [laser-show.state.ilda-files :as ilda-files]
-            [laser-show.state.midi-files :as midi-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording-capture :as recording-capture])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
@@ -161,93 +147,6 @@
         (when s
           (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
           (timers/effect-dispatch-later later dispatch))))))
-
-(defn- effect-save-project
-  [{:keys [file-path files on-saved on-failed]} dispatch]
-  (let [{:keys [saved? reason]} (persistent/write-project! file-path files)]
-    (if saved?
-      (event-handler (cond-> {:event/type :project/mark-clean :file-path file-path}
-                       on-saved (assoc :then on-saved))
-                     dispatch)
-      (when on-failed
-        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
-
-(defn- effect-load-project
-  [{:keys [file-path on-loaded on-failed]} dispatch]
-  (let [{:keys [files reason]} (persistent/open-project file-path)]
-    (if files
-      (event-handler (assoc on-loaded :file-path file-path :contents files) dispatch)
-      (when on-failed
-        (event-handler (assoc on-failed :file-path file-path :reason reason) dispatch)))))
-
-(defn- effect-load-example
-  [{:keys [example on-loaded on-failed]} dispatch]
-  (if-let [contents (examples/read-example example)]
-    (event-handler (assoc on-loaded :example example :contents contents) dispatch)
-    (event-handler (assoc on-failed :example example) dispatch)))
-
-(defn- effect-remember-recent
-  [{:keys [path file-path]} _dispatch]
-  (recent-file/remember! path file-path))
-
-(defn- effect-settings-write
-  [{:keys [path doc after-failure?]} dispatch]
-  (if-let [error (:error (settings-file/write! path doc))]
-    (event-handler {:event/type :settings/write-failed :path path :error error} dispatch)
-    (when after-failure?
-      (event-handler {:event/type :settings/written} dispatch))))
-
-(defn- effect-save-state-debug
-  [{:keys [dir on-result]} dispatch]
-  (async/submit! dispatch {:task :debug/save-state
-                           :on :pool
-                           :work #(state/save-state-debug! dir)
-                           :done #(assoc on-result :path %)
-                           :failed #(assoc on-result :error (u/error-text %))
-                           :level :warn
-                           :message (str "Could not save the state to " dir)}))
-
-(defn- effect-read-recent
-  [{:keys [path on-result]} dispatch]
-  (async/submit! dispatch {:task :recent/read
-                           :on :pool
-                           :work #(recent-file/shows path)
-                           :done #(assoc on-result :shows %)
-                           :failed nil
-                           :level :warn
-                           :message (str "Could not read the recent shows from " path)}))
-
-(defn- effect-rig-write
-  [{:keys [path doc seq then now?]} dispatch]
-  (rig-store/submit! path doc
-                     (fn [{:keys [at error]}]
-                       (dispatch (if error
-                                   {:event/type :rig/write-failed :path path :seq seq :error error}
-                                   (cond-> {:event/type :rig/written :path path :seq seq :at at}
-                                     then (assoc :then then)))))
-                     (if now? 0 rig-store/write-delay-ms)))
-
-(defn- effect-recovery-write
-  [{:keys [rig-path files source]} _dispatch]
-  (recovery-store/submit! rig-path files source))
-
-(defn- effect-recovery-clear
-  [{:keys [rig-path]} _dispatch]
-  (recovery-store/clear! rig-path))
-
-(defn- effect-recovery-set-aside
-  [{:keys [rig-path now]} _dispatch]
-  (recovery-store/set-aside! rig-path now))
-
-(defn- effect-rig-flush
-  [{:keys [then]} dispatch]
-  (async/submit! dispatch {:task :rig/flush
-                           :on :pool
-                           :work #(rig-store/flush! rig-store/flush-ms)
-                           :done (constantly then)
-                           :failed (constantly then)
-                           :level :warn
-                           :message "Could not wait for the rig file"}))
 
 (defn- put-system-clipboard-text!
   [^String text]
@@ -368,23 +267,6 @@
 (defn- effect-lead-test-cancel
   [_ _dispatch]
   (dry-run/cancel!))
-
-(defn- effect-addons-install
-  [{:keys [file-path dir]} dispatch]
-  (async/submit! dispatch {:task :addons/install
-                           :on :pool
-                           :work #(addons/install! file-path dir)
-                           :done (fn [{:keys [^File file replaced? descriptor]}]
-                                   {:event/type :addons/installed
-                                    :file (.getAbsolutePath file)
-                                    :replaced? replaced?
-                                    :descriptor descriptor})
-                           :failed (fn [t]
-                                     {:event/type :addons/install-failed
-                                      :file-path file-path
-                                      :error (u/error-text t)})
-                           :level :warn
-                           :message (str "Could not install add-on " file-path)}))
 
 (defonce ^{:private true}
   !exit-fn
@@ -555,117 +437,6 @@
                              :level :error
                              :message "Error showing file chooser"})))
 
-(defn- read-error-sentence
-  [source ^Throwable t]
-  (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
-    (ex-message t)
-    (str "Couldn't read " (:path source) ": " (u/error-text t) ".")))
-
-(defn- effect-rekordbox-read
-  [{:keys [source library playlist-id request-id on-result]} dispatch]
-  (let [answer #(merge on-result {:request-id request-id :playlist-id playlist-id} %)]
-    (async/submit! dispatch {:task :rekordbox/read
-                             :on :pool
-                             :work #(let [lib (or library (rekordbox-read/read-source source))]
-                                      (cond-> lib
-                                        (some? playlist-id) (rekordbox-read/with-analysis playlist-id)))
-                             :done #(answer {:library %})
-                             :failed #(answer {:error (read-error-sentence source %)})
-                             :level :warn
-                             :message (str "Couldn't read the rekordbox library at " (:path source))})))
-
-(defn- effect-ilda-read
-  [{:keys [path resource on-result]} dispatch]
-  (let [what (if (some? resource) resource path)]
-    (async/submit! dispatch {:task :ilda/read
-                             :on :pool
-                             :work #(if (some? resource)
-                                      (ilda-files/read-resource resource)
-                                      (ilda-files/read-file path))
-                             :done #(merge on-result %)
-                             :failed #(merge on-result (ilda-files/read-failure (ilda-files/source-name {:path path :resource resource}) %))
-                             :level :warn
-                             :message (str "Couldn't read the ILDA file " what)})))
-
-(defn- effect-midi-file-read
-  [{:keys [path on-result]} dispatch]
-  (let [answer #(merge on-result {:file-name (ilda-files/file-name path)} %)]
-    (async/submit! dispatch {:task :midi-file/read
-                             :on :pool
-                             :work #(midi-files/read-file path)
-                             :done answer
-                             :failed #(answer {:error (read-error-sentence {:path path} %)})
-                             :level :warn
-                             :message (str "Couldn't read the MIDI file " path)})))
-
-(defn- effect-cell-file-read
-  [{:keys [kind path on-result]} dispatch]
-  (async/submit! dispatch {:task :cell-file/read
-                           :on :pool
-                           :work #(cell-file/read-file kind path)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't read " path ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't read the file " path)}))
-
-(defn- effect-cell-file-write
-  [{:keys [kind folder cell on-result]} dispatch]
-  (async/submit! dispatch {:task :cell-file/write
-                           :on :pool
-                           :work #(cell-file/write! kind folder cell)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't save in " folder ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't save a cell in " folder)}))
-
-(defn- effect-browser-list
-  [requests dispatch]
-  (doseq [{:keys [path on-result]} requests]
-    (async/submit! dispatch {:task :browser/list
-                             :on :pool
-                             :work #(if (examples/browser-path? path)
-                                      (examples/list-folder path)
-                                      (cell-file/list-folder path))
-                             :done #(merge on-result %)
-                             :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
-                             :level :warn
-                             :message (str "Couldn't list the folder " path)})))
-
-(defn- effect-browser-read-item
-  [{:keys [item on-result]} dispatch]
-  (async/submit! dispatch {:task :browser/read-item
-                           :on :pool
-                           :work #(audition/read-item item)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't play " (:name item) ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't play " (:name item))}))
-
-(defn- effect-ilda-write
-  [{:keys [path state export on-result]} dispatch]
-  (async/submit! dispatch {:task :ilda/write
-                           :on :pool
-                           :work #(let [why (volatile! nil)
-                                        export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
-                                    (ilda-files/write-file! path (fn [write!] (vreset! why (export! write!))))
-                                    (cond-> {:path path} @why (assoc :dark-reason @why)))
-                           :done #(merge on-result %)
-                           :failed #(merge on-result (ilda-files/write-failure path %))
-                           :level :warn
-                           :message (str "Couldn't export the ILDA file " path)}))
-
-(defn- effect-export-write
-  [{:keys [path state exporter export on-result]} dispatch]
-  (async/submit! dispatch {:task :export/write
-                           :on :pool
-                           :work #(if-let [found (exporter/lookup exporter)]
-                                    (export/export! state found export (offline-render/input-values state) path)
-                                    (throw (ex-info "The add-on that exports this is gone: nothing was written." {})))
-                           :done #(merge on-result %)
-                           :failed #(merge on-result (ilda-files/write-failure path %))
-                           :level :warn
-                           :message (str "Couldn't export to " path)}))
-
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
   (output-runtime/submit-sync! projectors dispatch))
@@ -804,6 +575,11 @@
 (def ^:private uncaught
   #{:state :dev/swap-state :dispatch :dispatch-n})
 
+(defn- continuing
+  [effect]
+  (fn [value dispatch]
+    (effect value dispatch effect-dispatch)))
+
 (defn- guard-all
   [effects]
   (into {}
@@ -834,6 +610,7 @@
     :link/connect effect-link-connect
     :show-clock/read effect-show-clock-read
     :input/sync-learn effect-sync-learn
+    :input/check-devices (device-request :check)
     :input/midi-list (device-request :midi/list)
     :input/midi-connect (device-request :midi/connect)
     :input/midi-disconnect (device-request :midi/disconnect)
@@ -852,29 +629,29 @@
     :lead-test/run effect-lead-test-run
     :lead-test/cancel effect-lead-test-cancel
     :output/release-dark-latch effect-release-dark-latch
-    :project/save effect-save-project
-    :project/load effect-load-project
-    :example/load effect-load-example
-    :recent/remember effect-remember-recent
-    :settings/write effect-settings-write
-    :recent/read effect-read-recent
-    :debug/save-state effect-save-state-debug
-    :rig/write effect-rig-write
-    :rig/flush effect-rig-flush
-    :recovery/write effect-recovery-write
-    :recovery/clear effect-recovery-clear
-    :recovery/set-aside effect-recovery-set-aside
-    :addons/install effect-addons-install
+    :project/save (continuing file-effects/effect-save-project)
+    :project/load (continuing file-effects/effect-load-project)
+    :example/load (continuing file-effects/effect-load-example)
+    :recent/remember file-effects/effect-remember-recent
+    :settings/write (continuing file-effects/effect-settings-write)
+    :recent/read file-effects/effect-read-recent
+    :debug/save-state file-effects/effect-save-state-debug
+    :rig/write file-effects/effect-rig-write
+    :rig/flush file-effects/effect-rig-flush
+    :recovery/write file-effects/effect-recovery-write
+    :recovery/clear file-effects/effect-recovery-clear
+    :recovery/set-aside file-effects/effect-recovery-set-aside
+    :addons/install file-effects/effect-addons-install
     :fx/show-file-chooser effect-show-file-chooser
-    :rekordbox/read effect-rekordbox-read
-    :ilda/read effect-ilda-read
-    :ilda/write effect-ilda-write
-    :midi-file/read effect-midi-file-read
-    :export/write effect-export-write
-    :cell-file/read effect-cell-file-read
-    :cell-file/write effect-cell-file-write
-    :browser/list effect-browser-list
-    :browser/read-item effect-browser-read-item
+    :rekordbox/read file-effects/effect-rekordbox-read
+    :ilda/read file-effects/effect-ilda-read
+    :ilda/write file-effects/effect-ilda-write
+    :midi-file/read file-effects/effect-midi-file-read
+    :export/write file-effects/effect-export-write
+    :cell-file/read file-effects/effect-cell-file-read
+    :cell-file/write file-effects/effect-cell-file-write
+    :browser/list file-effects/effect-browser-list
+    :browser/read-item file-effects/effect-browser-read-item
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url

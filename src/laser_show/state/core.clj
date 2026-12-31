@@ -126,16 +126,41 @@
   (reset! *context (assoc (fx/create-context initial-state cache-factory) ::epoch (swap! !epochs inc)))
   (log/info "State initialized with" (count initial-state) "top-level keys"))
 
-(defn register-domain!
-  "Registers a state domain for build-initial-state-from-domains: its initial
-   map is each field's :default in field-specs, {field {:default v :doc \"…\"}}.
-   The docstring and each :doc are for the reader."
-  [domain-key _docstring field-specs]
-  (swap! *domain-registry assoc domain-key (update-vals field-specs :default)))
+(defn- on-open?
+  [on-open]
+  (or (contains? #{:reset :keep :document} on-open)
+      (and (vector? on-open) (every? keyword? on-open))))
 
-(defn build-initial-state-from-domains
+(defn- checked-on-open
+  [domain-key field on-open valid?]
+  (when-not (valid? on-open)
+    (throw (ex-info (str "State " (if field (str "field " field " of ") "domain ") domain-key
+                         " must say what New and Open do to it (:on-open), not " (pr-str on-open))
+                    {:domain domain-key :field field :on-open on-open})))
+  on-open)
+
+(defn register-domain!
+  "Registers a state domain of field-specs {field {:default :doc}}. :on-open, what New and Open do (else
+   it throws): :reset, :keep, :document (domains/document-paths says) or :by-field; a field's own wins,
+   and may be a vector, the keys of its map that stay."
+  [domain-key _docstring {:keys [on-open]} field-specs]
+  (checked-on-open domain-key nil on-open #{:reset :keep :document :by-field})
+  (let [fields (into {}
+                     (map (fn [[field spec]]
+                            [field (assoc spec :on-open (checked-on-open domain-key field (get spec :on-open on-open) on-open?))]))
+                     field-specs)]
+    (swap! *domain-registry assoc domain-key {:on-open on-open :fields fields})))
+
+(defn domain-specs
+  "Every registered domain: {domain {:on-open :fields {field {:default :on-open :doc}}}},
+   each field's :on-open its own or its domain's."
   []
   @*domain-registry)
+
+(defn build-initial-state-from-domains
+  "{domain {field default}} of every registered domain."
+  []
+  (update-vals (domain-specs) #(update-vals (:fields %) :default)))
 
 (def ^:private timestamp-formatter
   (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HHmmss"))

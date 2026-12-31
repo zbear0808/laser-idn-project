@@ -9,15 +9,16 @@
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.common.files :as files]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
             [laser-show.output.api]
             [laser-show.output.driver :as driver]
             [laser-show.output.exporter :as exporter])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
-           [java.io File PushbackReader]
+           [java.io File OutputStream PushbackReader]
            [java.net URI URL URLClassLoader URLConnection URLStreamHandler URLStreamHandlerFactory]
-           [java.nio.file AtomicMoveNotSupportedException CopyOption Files StandardCopyOption]
+           [java.nio.file CopyOption Files StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
            [java.util Locale]
            [java.util.jar JarFile]))
@@ -98,7 +99,7 @@
           {:error (str "Bad " descriptor-name " in " label ": it is empty")}
           {:descriptor d})))
     (catch Exception e
-      {:error (str "Can't read " descriptor-name " in " label ": " (ex-message e))})))
+      {:error (str "Can't read " descriptor-name " in " label ": " (files/reason :read descriptor-name e))})))
 
 (defn- bundles-problem [bundles label]
   (case bundles
@@ -168,7 +169,7 @@
                                             (enumeration-seq (.entries jf)))))))
           {:error (str "No " descriptor-name " in " label)}))
       (catch Exception e
-        {:error (str "Can't read " label ": " (ex-message e))}))))
+        {:error (str "Can't read " label ": " (files/reason :read label e))}))))
 
 (def ^:private ^URLStreamHandlerFactory uncached-jar-handlers
   (reify URLStreamHandlerFactory
@@ -287,7 +288,7 @@
                     (catch Exception e
                       (log/warn "Could not swap in" (.getAbsolutePath f) (ex-message e))
                       {:source (.getAbsolutePath f) :state :failed
-                       :error (str "Can't install " n ": " (ex-message e))})))))
+                       :error (str "Can't install " n ": " (files/reason :write (.getName target) e))})))))
         (files-in dir pending-file?)))
 
 (defn- classpath-sources [^ClassLoader loader]
@@ -305,7 +306,7 @@
                                              (read-jar file)
                                              (try (read-descriptor (.openStream ^URL url) label)
                                                   (catch Exception e
-                                                    {:error (str "Can't read " label ": " (ex-message e))})))
+                                                    {:error (str "Can't read " label ": " (files/reason :read label e))})))
         status #(merge (descriptor-keys descriptor) {:source source :state %1 :error %2})]
     (if error
       {:status {:source source :state :failed :error error}}
@@ -365,7 +366,7 @@
     (catch Exception e
       (log/warn "Could not create the add-ons folder" (.getAbsolutePath dir) (ex-message e))
       {:source (.getAbsolutePath dir) :state :failed
-       :error (str "Can't create the add-ons folder: " (ex-message e))})))
+       :error (str "Can't create the add-ons folder: " (files/reason :write (.getName dir) e))})))
 
 (defn load-all!
   "Load every add-on and return a status for each tried, in order: the
@@ -402,19 +403,9 @@
     (let [{:keys [descriptor bundles error]} (read-jar src)]
       (when-let [problem (or error (jar-problem descriptor bundles n))]
         (fail problem))
-      (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
       (let [target (io/file dir (str n ".new"))
-            part (io/file dir (str n ".new.part"))
             replaced? (.exists (io/file dir n))]
-        (try
-          (Files/copy (.toPath src) (.toPath part) ^"[Ljava.nio.file.CopyOption;" (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
-          (try
-            (Files/move (.toPath part) (.toPath target)
-                        (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING StandardCopyOption/ATOMIC_MOVE]))
-            (catch AtomicMoveNotSupportedException _
-              (move! part target)))
-          (finally
-            (Files/deleteIfExists (.toPath part))))
+        (files/replace! target #(Files/copy (.toPath src) ^OutputStream %) {:no-atomic-move :replace})
         (log/info "Add-on" (:id descriptor) (:version descriptor) "installed as" (.getAbsolutePath target))
         {:file target :replaced? replaced? :descriptor (descriptor-keys descriptor)}))))
 

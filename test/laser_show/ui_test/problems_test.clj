@@ -55,7 +55,8 @@
 
 (deftest a-live-row-goes-when-the-laser-streams-test
   (let [robot (ui/robot)]
-    (rig! {:state :error :error "java.net.NoRouteToHostException: No route to host"})
+    (rig! {:state :error :error "java.net.NoRouteToHostException: No route to host"
+           :cause {:class "java.net.NoRouteToHostException" :message "No route to host"}})
     (ui/assert-text! "#problems-chip" "1 problem")
     (open-list! robot "#problem-laser-b-error")
     (is (= ["Laser R: 10.0.0.5 doesn't answer"] (ui/texts "#problem-laser-b-error .problem-text")))

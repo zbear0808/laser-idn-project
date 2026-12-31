@@ -6,6 +6,7 @@
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.svg :as svg]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.ilda :as ilda-handlers]
             [laser-show.state.core :as state]
@@ -21,14 +22,14 @@
 
 (use-fixtures :each ilda-support/with-empty-store)
 
-(def ^:private ilda-then {:event/type :cue-chain/add-preset :col 1 :row 2})
+(def ^:private ilda-then {:event/type :cue-chain/add-preset :cue-key (tg/ck 1 2)})
 
 (defn- ilda-handle [event]
   (handlers/handle-event (assoc event :state (domains/build-initial-state))))
 
 (defn- ilda-read-result [path]
   (let [p (promise)]
-    (@#'events/effect-ilda-read {:path path :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
+    (file-effects/effect-ilda-read {:path path :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
     (deref p 10000 ::timed-out)))
 
 (deftest import-opens-a-chooser-for-ild-and-svg-files-test
@@ -61,6 +62,24 @@
       (is (nil? (:dispatch r)))
       (is (= {:text "EARTH.ILD isn't an ILDA file." :level :error}
              (select-keys (get-in r [:state :ui :notice]) [:text :level]))))))
+
+(deftest an-import-for-a-document-that-was-replaced-changes-nothing-test
+  (let [opened (fn [id] (assoc-in (domains/build-initial-state) [:project :document-id] id))
+        before (opened #uuid "00000000-0000-4000-8000-0000000011e1")
+        after (opened #uuid "00000000-0000-4000-8000-0000000011e2")
+        handle (fn [state event] (handlers/handle-event (assoc event :state state)))
+        chooser (:on-result (:fx/show-file-chooser (handle before {:event/type :ilda/import :then ilda-then})))
+        chosen (assoc chooser :file-path "/x/GHOST.ild")
+        read-file {:file {:sha "abc" :name "GHOST.ild" :frames 916} :projector 0 :skipped-projectors #{}}]
+    (is (nil? (:ilda/read (handle after chosen))) "replaced while the chooser was open: no file is read")
+    (doseq [[from asked] {"a chosen file" chosen
+                          "a test pattern" {:event/type :ilda/import-built-in :resource "ilda/TEST_12K.ILD" :then ilda-then}}
+            :let [reply (:on-result (:ilda/read (handle before asked)))]
+            [what answer] {"read" read-file "refused" {:error "GHOST.ild isn't an ILDA file."}}
+            :let [answered (merge reply answer)]]
+      (testing (str from ", " what)
+        (is (not= {:state before} (handle before answered)) "in the same document, it adds or says why")
+        (is (= {} (handle after answered)) "in another, nothing, not even a notice")))))
 
 (deftest read-effect-puts-the-file-in-the-store-test
   (let [{:keys [file projector skipped-projectors] :as result} (ilda-read-result "test-resources/ilda-files/GHOST.ild")]
@@ -125,7 +144,7 @@
 
 (deftest import-is-one-undo-step-test
   (let [result (ilda-read-result "test-resources/ilda-files/GHOST.ild")
-        s0 (domains/build-initial-state)
+        s0 (tg/with-cue (domains/build-initial-state) [1 2] {:items []})
         imported (events/handle-event-pipeline (assoc result :state s0))]
     (is (= (pipeline/undo-depth s0) (pipeline/undo-depth (:state imported))) "the import writes nothing itself")
     (let [s1 (:state (ilda-pipeline s0 result))]
@@ -167,9 +186,9 @@
            (:ilda/read (ilda-handle {:event/type :ilda/import-built-in :resource "ilda/TEST_12K.ILD" :then ilda-then}))))
     (is (not (contains? (ilda-handle {:event/type :ilda/import-built-in :resource "logback.xml" :then ilda-then}) :ilda/read)))
     (let [p (promise)]
-      (@#'events/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
+      (file-effects/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
       (let [result (deref p 10000 ::timed-out)
-            s (:state (ilda-pipeline (domains/build-initial-state) result))]
+            s (:state (ilda-pipeline (tg/with-cue (domains/build-initial-state) [1 2] {:items []}) result))]
         (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
 
 (defn- export-state []
@@ -220,7 +239,7 @@
 
 (defn- ilda-write-result [request]
   (let [p (promise)]
-    (@#'events/effect-ilda-write request #(deliver p %))
+    (file-effects/effect-ilda-write request #(deliver p %))
     (deref p 60000 ::timed-out)))
 
 (deftest export-chain-test
@@ -250,9 +269,9 @@
         (is (not (contains? r :ilda/write)))
         (is (= :error (get-in r [:state :ui :notice :level])))))
     (testing "a write error says why"
-      (let [missing (str dir "/no/such/folder/x.ild")
-            result (ilda-write-result (assoc write :path missing))]
-        (is (str/starts-with? (:error result) "Couldn't write x.ild: "))
+      (let [blocked (str path "/x.ild")
+            result (ilda-write-result (assoc write :path blocked))]
+        (is (= "Couldn't write x.ild: zones.ild is in the way." (:error result)))
         (is (= :error (get-in (export-step s result) [:state :ui :notice :level])))))
     (testing "too many frames: the sentence the export gives"
       (let [result (ilda-write-result (-> write
@@ -299,24 +318,3 @@
     (is (= "B3" (ilda-handlers/export-title (tg/with-cue s [2 1] {:items []}) (tg/ck 2 1))) "an unnamed cell's label")
     (let [id #uuid "00000000-0000-4000-8000-0000000011dd"]
       (is (= "Intro" (ilda-handlers/export-title (assoc-in s [:chains :shows id] {:name "Intro" :items []}) [:show id])) "a show's name"))))
-
-(deftest write-file-is-whole-or-nothing-test
-  (let [dir (test-files/temp-dir! "ilda-write")
-        path (str dir "/out.ild")
-        listing #(set (map (fn [^java.io.File f] (.getName f)) (.listFiles ^java.io.File dir)))]
-    (try
-      (is (= path (ilda-files/write-file! path (fn [write!] (write! (byte-array [1 2])) (write! (byte-array [3]))))))
-      (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))) "each piece, in order")
-      (is (= #{"out.ild"} (listing)) "nothing else left in the folder")
-      (testing "a write that fails part way leaves the file it would replace as it was, and nothing else"
-        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
-                              (ilda-files/write-file! path (fn [write!] (write! (byte-array [9 9])) (throw (ex-info "boom" {}))))))
-        (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))))
-        (is (= #{"out.ild"} (listing))))
-      (testing "what a failed write says"
-        (is (= {:error "245760 frames are more than an ILDA file holds (65535)."}
-               (ilda-files/write-failure path (ex-info "245760 frames are more than an ILDA file holds (65535)." {}))))
-        (is (= {:error "Couldn't write out.ild: disk full."} (ilda-files/write-failure path (java.io.IOException. "disk full")))))
-      (is (= "out.ild" (ilda-files/file-name path)))
-      (finally
-        (test-files/delete-tree! dir)))))

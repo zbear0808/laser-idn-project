@@ -3,7 +3,7 @@
    I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
    on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no activation of a While-held cue or show, or of HIT,
-   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue another key or a held role still holds. TRIGGER_FUZZ_SEED(S)."
+   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key is down on, whatever started it, or a held role still holds; I-9 another show played by hand ends no show a key is down on. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -17,6 +17,7 @@
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
+            [laser-show.input.status :as status]
             [laser-show.input.store :as store]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
@@ -52,6 +53,8 @@
 
 (def ^:private c-show [:show c-show-id])
 
+(def ^:private c-other-id #uuid "00000000-0000-0000-0000-00000000c5e2")
+
 (def ^:private c-controls
   {:m60 {:kind :button :key {:source :midi :device c-device :channel 0 :note 60}}
    :m61 {:kind :button :key {:source :midi :device c-device :channel 0 :note 61}}
@@ -63,6 +66,7 @@
    :m64 {:kind :button :key {:source :midi :device c-device :channel 0 :note 64}}
    :m62 {:kind :button :key {:source :midi :device c-device :channel 0 :note 62}}
    :c60 {:kind :button :key {:source :midi :device c-device-2 :channel 1 :note 60}}
+   :k64 {:kind :button :key {:source :midi :device c-device-2 :channel 0 :note 64}}
    :k60 {:kind :button :key {:source :midi :device c-device-2 :channel 0 :note 60}}
    :push1 {:kind :button :key {:source :osc :id "/w/push1"}}
    :push2 {:kind :button :key {:source :osc :id "/w/push2"}}
@@ -86,6 +90,9 @@
 (def ^:private c-held-cues
   [[0 1] [1 1] [3 1] [4 1]])
 
+(def ^:private c-restarting
+  [4 1])
+
 (def ^:private c-held-fx [[1 3]])
 
 (def ^:private c-one-at-a-time #{0 3})
@@ -103,6 +110,7 @@
      (k :push1) {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
      (k :pad-x) {:type :trigger-effect :target (tg/fk 2 3)}
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
+     (k :k64) {:type :toggle-show :target c-show :behavior :momentary}
      (k :hit) {:type :vibe :role :hit}
      (k :m36) {:type :vibe :role :accent}
      (k :m48) {:type :vibe :role :accent}
@@ -124,15 +132,15 @@
         (assoc-in [:config :vibes :settings :max-hold-secs] (quot c-hold-limit-ms 1000))
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0) (tg/ck 0 1)])
         (assoc-in [:config :vibes :library :vibe-1 :accent :cells] [(tg/ck 4 1)])
-        (tg/with-cues (zipmap (conj c-held-cues [2 1]) (repeat c-shape)))
+        (tg/with-cues (assoc (zipmap (conj c-held-cues [2 1]) (repeat c-shape)) c-restarting (assoc c-shape :trigger-mode :retrigger)))
         (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
         (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
-        (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
+        (assoc-in [:chains :shows] {c-show-id (assoc (model/convert-to-timeline c-shape {}) :name "Walk")
+                                    c-other-id (assoc (model/convert-to-timeline c-shape {}) :name "Other")})
         (assoc-in [:config :input :trigger-map] c-bindings)
         (assoc-in [:grid :one-at-a-time] c-one-at-a-time)
-        (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device c-device-2})
-        (update-in [:backend :input :osc] assoc :enabled? true :server-running? true :listening-port c-osc-port
-                   :address-mappings {"/1/fader1" {:type :control-change :control 1}})
+        (assoc-in [:backend :input :midi :connected-devices] #{c-device c-device-2})
+        (update-in [:backend :input :osc] assoc :server-running? true :listening-port c-osc-port)
         (update-in [:config :midi] assoc :enabled? true :devices #{c-device c-device-2})
         (update-in [:config :osc] assoc :enabled? true :port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
@@ -258,11 +266,11 @@
 
 (defn- c-midi!
   [state device msg]
-  ((midi/create-midi-handler device router/dispatch! (constantly (get-in state [:backend :input :midi]))) msg))
+  ((midi/create-midi-handler device router/dispatch! (constantly (status/midi-state state))) msg))
 
 (defn- c-osc
   [world {:keys [path args] :as msg}]
-  (let [osc-state (get-in (:state world) [:backend :input :osc])
+  (let [osc-state (status/osc-state (:state world))
         {:keys [!state handler levels faders]} (:osc world)
         value (first args)
         presses? (or (nil? value)
@@ -278,7 +286,7 @@
 
 (defn- c-pad-sample
   [world]
-  (if (get-in (:state world) [:backend :input :gamepad :enabled?] true)
+  (if (get-in (:state world) [:config :gamepad :enabled?] true)
     {0 {:buttons {:a (boolean (get-in world [:controls :pad-a :down?]))
                   :x (boolean (get-in world [:controls :pad-x :down?]))
                   :y (boolean (get-in world [:controls :pad-y :down?]))}
@@ -301,7 +309,7 @@
     (cond
       (not down?) (do (when (= :binding owner) (router/dispatch! event))
                       (update world :kb-held dissoc id))
-      (or owner (false? (get-in state [:backend :input :keyboard :enabled?])) (= :continuous learning)) world
+      (or owner (false? (get-in state [:config :keyboard :enabled?])) (= :continuous learning)) world
       (= :press learning) (do (router/dispatch! (assoc event :learn-only? true))
                               (assoc-in world [:kb-held id] :learn))
       (bindings/bound? state event) (do (router/dispatch! event)
@@ -440,12 +448,19 @@
   [world {:keys [grid cell]}]
   (let [[col row] cell
         on? (if (= :fx grid) c-fx-on? c-playing?)
+        run-of #(when (= :cue grid) (get-in % [:playback :active-cues (tg/k cell) :run]))
         was-on? (on? (:state world) cell)
+        was (run-of (:state world))
         world (c-handle world (if (= :fx grid)
                                 {:event/type :effects/toggle-cell :col col :row row}
                                 {:event/type :grid/trigger-cell :col col :row row}))]
     (cond-> world
-      (and (not was-on?) (on? (:state world) cell)) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
+      (and (on? (:state world) cell) (or (not was-on?) (not= was (run-of (:state world))))) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
+
+(defn- c-hand
+  [world {:keys [show-id]}]
+  (-> (c-handle world {:event/type :shows/play :show-id show-id})
+      (update :clicked (if (= c-show-id show-id) conj disj) [:show c-show])))
 
 (defn- c-pad-holds?
   [state role]
@@ -471,10 +486,10 @@
       :midi-connect (c-answer world {:event/type :input/midi-connect-device :device-name c-device}
                               [:backend :input :midi :requests :connections]
                               {:event/type :input/midi-connected :connected-devices #{c-device c-device-2}})
-      :midi-pulled (c-handle world {:event/type :input/midi-plugged :gone [c-device] :connected-devices #{c-device-2}
-                                    :available-devices [c-device-2]})
-      :midi-back (c-handle world {:event/type :input/midi-plugged :gone [] :connected-devices #{c-device c-device-2}
-                                  :available-devices [c-device c-device-2]})
+      :midi-pulled (c-handle world {:event/type :input/devices-checked
+                                    :midi {:gone [c-device] :connected-devices #{c-device-2} :available-devices [c-device-2]}})
+      :midi-back (c-handle world {:event/type :input/devices-checked
+                                  :midi {:gone [] :connected-devices #{c-device c-device-2} :available-devices [c-device c-device-2]}})
       :all-notes-off (do (c-midi! (:state world) c-device (input-fixtures/control-change 0 123 0))
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
@@ -504,6 +519,7 @@
       :cc (c-cc world step)
       :tick (c-tick world (:ticks step))
       :click (c-click world step)
+      :hand (c-hand world step)
       :pad (c-pad world step)
       :device (c-device-op world step)
       :learn (c-handle world {:event/type :input/start-learn :target-action (:target step)
@@ -678,30 +694,40 @@
         (not (identical? (get-in before [:trigger-runtime :activations]) (get-in after [:trigger-runtime :activations])))
         (conj "I-4: an unbound input changed the activations")))))
 
-(defn- c-held-runs
+(defn- c-holds
   [state]
-  (concat (for [{:keys [type target run]} (vals (get-in state [:trigger-runtime :activations])) :when (= :trigger-cue type)]
-            [target run])
+  (concat (for [[k {:keys [target] :as action}] (get-in state [:trigger-runtime :activations]) :when (bindings/while-held? action)]
+            {:key k :cell target})
           (for [role [:hit :accent :flash]
                 :let [{:keys [cell run]} (get-in state [:vibe-runtime :voices role])]
                 :when (get-in state [:vibe-runtime :held role])]
-            [cell run])))
+            {:role role :cell cell :run run})))
 
 (defn- c-releases
   [trace]
   (for [{:keys [event before effects]} trace
         :let [after (:state effects)]
-        :when (and after (contains? #{:grid/release-key :vibe/release} (:event/type event)))
-        :let [held-after (set (c-held-runs after))]
-        [cell run :as hold] (distinct (c-held-runs before))
-        :when (and run (= run (get-in before [:playback :active-cues cell :run])) (contains? held-after hold))]
+        :when (and after (contains? #{:grid/release-key :timeline/release :vibe/release} (:event/type event)))
+        :let [held-after (set (c-holds after))]
+        {:keys [cell run] :as hold} (c-holds before)
+        :let [plays (get-in before [:playback :active-cues cell :run])]
+        :when (and plays (or (nil? run) (= run plays)) (contains? held-after hold))]
     {:event event :cell cell :on? (c-playing? after cell)}))
 
 (defn- c-check-releases
   [trace]
   (for [{:keys [event cell on?]} (c-releases trace) :when (not on?)]
-    (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:role event))) " ended " (pr-str cell)
+    (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:show-id event) (:role event))) " ended " (pr-str cell)
          ", which another press still holds")))
+
+(defn- c-check-hand-plays
+  [trace]
+  (for [{:keys [event before effects]} trace
+        :when (and (= :shows/play (:event/type event)) (not= c-show-id (:show-id event))
+                   (true? (get-in before [:playback :playing?])) (c-playing? before c-show)
+                   (some #(= c-show (:cell %)) (c-holds before))
+                   (not (c-playing? (:state effects) c-show)))]
+    "I-9: another show's Play ended the show a key is down on"))
 
 (defn- c-pressed-key
   [before {:keys [event/type col row key]}]
@@ -768,12 +794,12 @@
 
 (defn- c-off?
   [state]
-  (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (get-in state [:backend :input :midi])
-        {osc-on? :enabled? :keys [server-running? listening-port]} (get-in state [:backend :input :osc])]
+  (let [{midi-on? :enabled? :keys [connected-devices channel-filter]} (status/midi-state state)
+        {osc-on? :enabled? :keys [server-running? listening-port]} (status/osc-state state)]
     (not (and midi-on? (contains? connected-devices c-device) (nil? channel-filter)
               osc-on? server-running? (= c-osc-port listening-port)
-              (not (false? (get-in state [:backend :input :gamepad :enabled?])))
-              (not (false? (get-in state [:backend :input :keyboard :enabled?])))))))
+              (not (false? (get-in state [:config :gamepad :enabled?])))
+              (not (false? (get-in state [:config :keyboard :enabled?])))))))
 
 (def ^:private c-long-ticks
   (long (Math/ceil (/ (+ c-hold-limit-ms 500.0) c-tick-ms))))
@@ -800,6 +826,16 @@
             :next {:kind :tick :ticks c-long-ticks
                    :next {:kind :control :id id :edge :press}}}}))
 
+(defn- c-hand-under-a-key
+  [rng]
+  (let [id (c-one-of rng [:m64 :k64])
+        lose? (c-one-of rng [true false])]
+    (c-in-turn (concat [{:kind :control :id id :edge :press}
+                        {:kind :hand :show-id c-show-id}
+                        {:kind :hand :show-id c-other-id}
+                        {:kind :control :id id :edge :release :lose? lose?}]
+                       (when lose? [{:kind :tick :ticks c-long-ticks}])))))
+
 (defn- c-next-step
   [^SplittableRandom rng {:keys [next controls state]}]
   (or next
@@ -821,7 +857,7 @@
                      :lose? (< (.nextInt rng 10) 2)}
           (< r 530) {:kind :cc :what (c-one-of rng [:midi :osc :axis]) :value (/ (.nextInt rng 101) 100.0)}
           (< r 640) {:kind :tick :ticks (inc (.nextInt rng 60))}
-          (< r 655) (if (< (.nextInt rng 3) 1) (c-tapped-over rng) (c-stuck rng))
+          (< r 655) ((c-one-of rng [c-tapped-over c-stuck c-hand-under-a-key]) rng)
           (< r 705) {:kind :click :grid :cue :cell (if (< (.nextInt rng 10) 8) (c-one-of rng c-held-cues) (c-one-of rng [[2 1] [0 0]]))}
           (< r 730) {:kind :click :grid :fx :cell (c-one-of rng [[1 3] [1 3] [2 3]])}
           (< r 765) {:kind :pad :role (c-one-of rng c-roles)}
@@ -837,6 +873,7 @@
           (< r 865) {:kind :restore}
           (< r 868) (cond-> {:kind :new} (.nextBoolean rng) (assoc :next {:kind :open}))
           (< r 878) {:kind :open}
+          (< r 885) {:kind :hand :show-id (c-one-of rng [c-show-id c-other-id])}
           (< r 893) {:kind :lock}
           (< r 903) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
@@ -860,6 +897,7 @@
                press-problems
                (c-check-one-at-a-time (:trace world))
                (c-check-releases (:trace world))
+               (c-check-hand-plays (:trace world))
                (c-check-osc-presses before world)
                (c-check-activations presses after)
                (when (= :tick (:kind step)) (c-check-limit world))

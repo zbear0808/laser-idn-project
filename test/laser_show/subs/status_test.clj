@@ -23,7 +23,8 @@
 
 (deftest status-band-follows-state-test
   (let [live (streaming rig-state {:a {:state :streaming :fps 60.0} :b {:state :streaming :fps 60.0}})
-        failed {:state :error :error "java.net.UnknownHostException: 10.0.0.5"}]
+        failed {:state :error :error "java.net.UnknownHostException: 10.0.0.5"
+                :cause {:class "java.net.UnknownHostException" :message "10.0.0.5"}}]
     (is (= ["LASERS OFF" "No laser yet: Scan finds one, or Add Manual…"] (said (domains/build-initial-state))))
     (is (= ["LASERS OFF" "Stream is off"] (said (assoc-in rig-state [:playback :active-cues] {}))) "nothing plays")
     (is (= ["NO OUTPUT" "A cue plays, but Stream is off"] (said (assoc-in rig-state [:playback :playing?] true))))
@@ -34,8 +35,10 @@
                      (assoc-in [:backend :streaming :status :projectors :a] failed)))))
     (testing "a pulled controller, and a CDJ network that failed"
       (let [playing (assoc-in live [:playback :playing?] true)]
-        (is (= ["DEGRADED" "MIDI input APC40 is unplugged: it connects when it is back"]
-               (said (assoc-in playing [:backend :input :midi :pulled-devices] #{"APC40"}))))
+        (is (= ["DEGRADED" "MIDI input APC40 isn't connected: it connects when it is back"]
+               (said (-> playing (assoc-in [:config :midi :devices] #{"APC40"})
+                         (assoc-in [:backend :input :midi :available-devices] [])))))
+        (is (= ["LIVE" nil] (said (assoc-in playing [:config :midi :devices] #{"APC40"}))) "not listed yet")
         (is (= ["DEGRADED" "CDJ network: No players found"]
                (said (update-in playing [:backend :djlink] assoc :state :error :error "No players found"))))))
     (is (= ["NO OUTPUT" "Laser L: can't find 10.0.0.5 on the network (+1)"]

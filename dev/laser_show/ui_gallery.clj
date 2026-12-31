@@ -177,12 +177,14 @@
     {:file "tab-shows" :shot :main :tab :shows :from :populated :about "Two shows, made from cues A1 and B1"}
     {:file "tab-zones-lasers" :shot :main :tab :zones :from :populated :about "The zone groups with two lasers"}
     {:file "band-degraded" :shot :main :tab :grid :from :populated
-     :setup #(streams! {:state :error :error "java.net.UnknownHostException: laser-b.invalid"})
+     :setup #(streams! {:state :error :error "java.net.UnknownHostException: laser-b.invalid"
+                        :cause {:class "java.net.UnknownHostException" :message "laser-b.invalid"}})
      :about "The status band: one laser fails, with the show lock on and a control being learned"}
     {:file "band-perform" :shot :main :tab :perform :from :populated :setup #(streams! {:state :streaming :fps 60.0})
      :about "The status band at Perform's size: all streaming, the show lock on"}
     {:file "menu-problems" :shot :popup :from :populated
-     :setup #(do (streams! {:state :error :error "java.net.NoRouteToHostException: No route to host"})
+     :setup #(do (streams! {:state :error :error "java.net.NoRouteToHostException: No route to host"
+                            :cause {:class "java.net.NoRouteToHostException" :message "No route to host"}})
                  (dispatch! {:event/type :file/project-load-failed :file-path "/nowhere/friday.zip" :reason "it isn't a show file (not a zip)"})
                  (dispatch! {:event/type :rig/startup-notice :text "Your rig file couldn't be read, so its backup from 3 Dec 14:02 is in use. The broken file was kept as rig-unreadable-2026-12-03-210511.edn."})
                  (click! "#problems-chip"))
@@ -237,7 +239,7 @@
      :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}})
      :about "Controls: the learned controls of cue A1"}
     {:file "dialog-unsaved-confirm" :shot :dialog :dialog-id :unsaved-confirm
-     :setup #(do (dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
+     :setup #(do (dispatch! {:event/type :cue-chain/set-name :cue-key (a1) :name "Dirty"})
                  (dispatch! {:event/type :file/new-project}))
      :about "Unsaved changes, after File > New"}
     {:file "dialog-rig-report" :shot :dialog :dialog-id :rig-report
@@ -252,7 +254,7 @@
     {:file "dialog-confirm" :shot :dialog :dialog-id :confirm
      :setup #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                   {:open? true :title "Remove Intro?" :message "It goes from the grid."
-                                   :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
+                                   :confirm-event {:event/type :cue-chain/set-name :cue-key (a1) :name "Gone"}})
      :about "The shared confirmation, asking to remove a cue"}
     {:file "dialog-rekordbox-import" :shot :dialog :dialog-id :rekordbox-import
      :setup #(dispatch! {:event/type :rekordbox-import/open})

@@ -21,9 +21,36 @@
     (is (= [0 :effects 0] (chain-helpers/resolve-effect-instance-path
                            state {:domain :timeline-items :entity-key [:show u] :owner-id clip :effect-instance-id fx-id})))
     (is (= [0] (chain-helpers/resolve-effect-instance-path
-                state {:domain :cue-reroutes :entity-key [:show u] :effect-instance-id fx-id})))
-    (is (= [:chains :shows u :items 0 :effects]
-           (chain-helpers/owner-effects-path state {:domain :timeline-items :entity-key [:show u] :owner-id clip})))))
+                state {:domain :cue-reroutes :entity-key [:show u] :effect-instance-id fx-id})))))
+
+(deftest a-lists-items-are-found-where-they-are-now-test
+  (let [state (-> {:projectors {:p1 {} :p2 {}}
+                   :chains {:shows {u {:tracks [{:id :t1 :type :track}] :reroutes [] :items [{:id :clip}]}}
+                            :projector-effects {:p1 {:items []} :gone {:items []}}}}
+                  (tg/with-cue [0 0] {:items [{:id :g :type :group :items [{:id :b}]} {:id :a}] :reroutes []})
+                  (tg/with-fx [0 0] {:items []}))
+        cue [:chains :cue-chains (tg/cid 0 0) :items]
+        tracks {:domain :timeline-tracks :entity-key [:show u]}]
+    (doseq [[what address path]
+            [["a cue's" (tg/cue-list 0 0) cue]
+             ["an item's effects" (tg/cue-list 0 0 :a) (into cue [1 :effects])]
+             ["an item's, moved into a group" (tg/cue-list 0 0 :b) (into cue [0 :items 0 :effects])]
+             ["an effect cell's" (tg/fx-list 0 0) [:chains :effect-chains (tg/fid 0 0) :items]]
+             ["a laser's" (tg/laser-list :p1) [:chains :projector-effects :p1 :items]]
+             ["a laser's with no calibration yet" (tg/laser-list :p2) [:chains :projector-effects :p2 :items]]
+             ["a show's tracks" tracks [:chains :shows u :tracks]]
+             ["a cue that is gone" (tg/cue-list 1 0) nil]
+             ["an item that is gone" (tg/cue-list 0 0 :c) nil]
+             ["no item named" (tg/cue-list 0 0 nil) nil]
+             ["a cell that is gone" (tg/fx-list 1 0) nil]
+             ["an effect cell has no items that own effects" (assoc (tg/fx-list 0 0) :owner-id :a) nil]
+             ["a laser that is gone" (tg/laser-list :gone) nil]
+             ["a show that is gone" (assoc tracks :entity-key [:show (random-uuid)]) nil]
+             ["no playback key" (assoc tracks :entity-key u) nil]
+             ["a cue's Reroutes" {:domain :cue-reroutes :entity-key (tg/ck 0 0)} nil]
+             ["none" nil nil]]]
+      (testing what
+        (is (= path (chain-helpers/list-items-path state address)))))))
 
 (deftest an-edits-effect-is-found-where-it-is-now-test
   (let [[a b p other] [#uuid "aaaaaaaa-0000-0000-0000-0000000000f1" #uuid "bbbbbbbb-0000-0000-0000-0000000000f1"

@@ -214,10 +214,10 @@
 (deftest tap-and-the-bpm-field-are-off-while-the-app-follows-midi-clock-test
   (ui/assert-enabled! "#tap-tempo-btn")
   (ui/assert-enabled! "#bpm-input")
-  (events/write-state! assoc-in [:config :midi :clock-follow?] true)
+  (events/write-state! assoc-in [:config :tempo-source] :midi-clock)
   (ui/assert-disabled! "#tap-tempo-btn")
   (ui/assert-disabled! "#bpm-input")
-  (events/write-state! assoc-in [:config :midi :clock-follow?] false)
+  (events/write-state! assoc-in [:config :tempo-source] :manual)
   (ui/assert-enabled! "#tap-tempo-btn")
   (ui/assert-enabled! "#bpm-input"))
 

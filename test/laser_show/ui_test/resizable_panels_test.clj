@@ -5,7 +5,6 @@
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.panels :as panels]
-            [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -58,7 +57,10 @@
                             (assoc-in [:projector-ui :active-projector] :a))))
 
 (defn- open-cell-editor! [dialog-id]
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id dialog-id :data {:col 0 :row 0 :key (tg/ck 0 0)}}))
+  (events/dispatch! {:event/type (case dialog-id
+                                   :cue-chain-editor :cue-chain/open-editor
+                                   :effect-chain-editor :effect-chain/open-editor)
+                     :col 0 :row 0}))
 
 (deftest every-edge-drags-stays-and-resets-test
   (with-laser!)

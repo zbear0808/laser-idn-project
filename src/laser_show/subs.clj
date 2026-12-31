@@ -543,12 +543,12 @@
   (fx/sub-val context get-in [:ui :preview-zone-selector-open]))
 
 (defn list-ui-state
-  "A hierarchical list's UI state by component-id ([:cue-chain col row] …):
+  "A hierarchical list's UI state by address ({:domain :entity-key …}):
    {:selected-ids :last-selected-id :dragging-ids :drop-target-id :drop-position
    :renaming-id}. Its ids can be of items that are gone: list-ui drops those."
-  [context component-id]
+  [context address]
   (get (fx/sub-val context :list-ui)
-       component-id
+       address
        {:selected-ids #{}
         :last-selected-id nil
         :dragging-ids nil
@@ -560,8 +560,8 @@
   "list-ui-state with only items selected that are in items, the list's own
    (item-tree/live-selection). Called with the component's context, not through
    fx/sub-ctx, whose cache would keep an entry for each edit of items."
-  [context component-id items]
-  (item-tree/live-selection (fx/sub-ctx context list-ui-state component-id) items))
+  [context address items]
+  (item-tree/live-selection (fx/sub-ctx context list-ui-state address) items))
 
 (defn stylesheet-urls
   "Every stylesheet URL for scenes (css.core/all-stylesheet-urls),

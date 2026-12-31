@@ -176,9 +176,9 @@
   (let [robot (ui/robot)]
     (with-projector!)
     (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#projector-port-label")
-    (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-label"))))
-    (is (= "Port:" (ui/shown-text (ui/query "#projector-port-label"))) "not \"P…\"")))
+    (ui/assert-visible! "#projector-port-field-label")
+    (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-field-label"))))
+    (is (= "Port:" (ui/shown-text (ui/query "#projector-port-field-label"))) "not \"P…\"")))
 
 (deftest calibration-brightness-slider-test
   (let [robot (ui/robot)
@@ -228,7 +228,7 @@
                                        {:id #uuid "00000000-0000-0000-0000-0000000000a2" :effect-id :axis-transform :enabled? true
                                         :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
                             (assoc-in [:chains :projector-effects :b :items] [])
-                            (assoc-in [:list-ui [:projector-effects :a]]
+                            (assoc-in [:list-ui (tg/laser-list :a)]
                                       {:selected-ids #{#uuid "00000000-0000-0000-0000-0000000000a2"}
                                        :last-selected-id #uuid "00000000-0000-0000-0000-0000000000a2"}))))
 

@@ -62,7 +62,7 @@
     (is (some? (:id fx)))
     (is (= "New Reroute" (history/undo-label (:history s))))
     (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])) "its editor opens")
-    (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
+    (is (= (tg/fx-key-at s [2 1]) (get-in s [:ui :dialogs :effect-chain-editor :cell-key])))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
         (is (= (tg/fx-at s0 [0 3])

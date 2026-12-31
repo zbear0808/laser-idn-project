@@ -2,10 +2,11 @@
   "The timeline's 220 px track header column, its rows layout/rows (so each is as tall
    as its lane), scrolled with the viewport. Each row: colour, indent, chevron, name
    (double-click renames), Target chip, mute; a right-click menu; rows drag to reorder
-   (:timeline/update-tracks), and bank items drop on them (timeline.drop)."
+   (list-dnd), and bank items drop on them (timeline.drop)."
   (:require [cljfx.api :as fx]
             [cljfx.fx.node :as fx.node]
             [clj-font-awesome.core :as fa]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
             [laser-show.subs.timeline :as timeline-subs]
@@ -13,7 +14,6 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
-            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
@@ -248,10 +248,7 @@
 (defn- track-list
   [^Node node]
   (when-let [show-id (:show-id (.getUserData node))]
-    {:component-id [:timeline-tracks show-id]
-     :items-path (conj (shows/show-path show-id) :tracks)
-     :on-change-event :timeline/update-tracks
-     :on-change-params {:show-id show-id}}))
+    (chain-paths/tracks-list show-id)))
 
 (defn- bank-drop-target!
   [^Node node]

@@ -104,6 +104,13 @@
   [id]
   (get @!drivers id))
 
+(defn lookup!
+  "lookup, or for a driver that isn't installed an ex-info {:kind :not-installed :driver id}, which the
+   laser's card words (status.words)."
+  [id]
+  (or (lookup id)
+      (throw (ex-info (str "Output driver " id " is not installed") {:kind :not-installed :driver id}))))
+
 (defn registered
   "Every registered driver map."
   []
@@ -166,20 +173,13 @@
    when it can't be built (driver not installed, settings not a map, bad depth)."
   [projector]
   (let [id (rig/driver-id projector)
-        driver (when-not (= :idn id) (lookup id))
         driver-config (:driver-config projector)]
-    (cond
-      (= :idn id)
+    (if (= :idn id)
       [:idn (idn-config projector)]
-
-      (nil? driver)
-      (throw (ex-info (str "Output driver " id " is not installed") {:driver id}))
-
-      (not (or (nil? driver-config) (map? driver-config)))
-      (throw (ex-info (str "Output driver " id "'s settings must be a map, not " (pr-str driver-config)) {:driver id}))
-
-      :else
-      [id (merge (field-defaults (:fields driver)) driver-config)])))
+      (let [{:keys [fields]} (lookup! id)]
+        (when-not (or (nil? driver-config) (map? driver-config))
+          (throw (ex-info (str "Output driver " id "'s settings must be a map, not " (pr-str driver-config)) {:driver id})))
+        [id (merge (field-defaults fields) driver-config)]))))
 
 (defn frame-limit
   "The most points a frame sent through driver with config may have (C-12),

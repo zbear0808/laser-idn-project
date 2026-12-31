@@ -44,6 +44,11 @@
 (defn playing? [state]
   (:playing? (playback state)))
 
+(defn stopped?
+  "Was Stop, BLACKOUT or E-STOP pressed, and has nothing started since? false when the last cue ended by itself."
+  [state]
+  (and (true? (:stopped? (playback state))) (not (playing? state))))
+
 (defn estop?
   "Is E-STOP on ([:vibe-runtime :estop?])? Then nothing lights: the
    transport stays stopped and a start waits with the held cues."
@@ -157,24 +162,20 @@
 (defn link-data [state]
   (:link (backend state)))
 
-(defn link-sync-enabled?
-  "Is Link currently allowed to set the app tempo? The BPM-sync preference
-   is kept when Link itself is turned off."
+(defn tempo-source
+  "What sets the BPM now: the [:config :tempo-source] chosen, but :manual
+   while that is Link and Link is off."
   [state]
-  (let [{:keys [link-enabled? sync-enabled?]} (link-data state)]
-    (and link-enabled? sync-enabled?)))
-
-(defn following-midi-clock?
-  "Is the BPM following an incoming MIDI Clock ([:config :midi
-   :clock-follow?])?"
-  [state]
-  (true? (get-in state [:config :midi :clock-follow?])))
+  (case (get-in state [:config :tempo-source])
+    :link (if (:link-enabled? (link-data state)) :link :manual)
+    :midi-clock :midi-clock
+    :manual))
 
 (defn tempo-followed?
-  "Does a device set the BPM (Link sync or MIDI Clock), so the BPM field and
-   tap tempo do nothing?"
+  "Does a device set the BPM (tempo-source: Link or MIDI Clock), so the BPM
+   field and tap tempo do nothing?"
   [state]
-  (or (link-sync-enabled? state) (following-midi-clock? state)))
+  (not= :manual (tempo-source state)))
 
 (defn project [state]
   (:project state))

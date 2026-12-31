@@ -7,6 +7,7 @@
   (:require
    [laser-show.test-support.grid :as tg]
    [clojure.java.io :as io]
+   [laser-show.common.files :as files]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
@@ -42,6 +43,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [2 0] {:items [] :name "Third"})
       (tg/with-fx [1 1] {:items [{:type :effect :effect-id :scale}]})
       (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
@@ -194,9 +196,9 @@
     (is (= test-file (get-in opened [:project :current-file])) "the show opened")
     (doseq [k [:osc :djlink :midi :timecode :window]]
       (is (= (get-in current [:config k]) (get-in opened [:config k])) (str k " as before the Open")))
-    (is (empty? (filter #{:input/sync :djlink/sync :timecode/sync}
+    (is (empty? (filter #{:input/sync :djlink/sync}
                         (map :event/type (cons (:dispatch effects) (:dispatch-n effects))))))
-    (is (not-any? #(contains? effects %) [:input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
+    (is (not-any? #(contains? effects %) [:input/check-devices :input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
         "no listener, network or audio input is opened")))
 
 (deftest open-pipeline-test
@@ -283,8 +285,8 @@
     (try
       (state/swap-state! (constantly (with-runtime document-state)))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved"})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved again"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "Unsaved"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "Unsaved again"})
       (events/event-handler {:event/type :edit/undo})
       (state/swap-state! #(-> %
                               (assoc-in [:grid :selected-cell] [2 0])
@@ -620,7 +622,7 @@
         amount [:chains :effect-chains (tg/fid 1 1) :items 0 :params :amount]
         exits (atom [])
         during-write (atom ::not-written)
-        publish! @#'persistent/publish-project!
+        publish! @#'files/move-atomically!
         exit-with-save! (fn []
                           (events/event-handler {:event/type :file/exit})
                           (events/event-handler {:event/type :file/confirm-save}))]
@@ -628,7 +630,7 @@
     (try
       (state/swap-state! (constantly (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0})))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "#object"})
       (let [dirty (state/get-raw-state)]
         (is (= a-path (get-in dirty [:project :current-file])))
         (is (true? (get-in dirty [:project :dirty?])))
@@ -637,7 +639,7 @@
           (let [b-bytes (file-bytes b-path)
                 moves (atom 0)]
             (state/swap-state! (constantly dirty))
-            (with-redefs-fn {#'persistent/publish-project! (fn [& _]
+            (with-redefs-fn {#'files/move-atomically! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "B.zip.tmp" "B.zip" "can't replace it in one step")))}
               #(events/event-handler {:event/type :file/save-as-result :file-path b-path
@@ -649,7 +651,7 @@
             (is (empty? @exits))))
         (testing "0.42 and the cue named \"#object\": A.zip is replaced, then marked saved, then Exit, once"
           (state/swap-state! (constantly (assoc-in dirty (conj amount :value) 0.42)))
-          (with-redefs-fn {#'persistent/publish-project! (fn [staged target]
+          (with-redefs-fn {#'files/move-atomically! (fn [staged target]
                                                            (reset! during-write (:project (state/get-raw-state)))
                                                            (publish! staged target))}
             exit-with-save!)
@@ -725,7 +727,7 @@
 
 (defn- rename-cue!
   [text]
-  (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name text}))
+  (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name text}))
 
 (defn- chooser-result
   [event state file-path]
@@ -860,10 +862,7 @@
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
   (let [show (assoc-in document-state [:project :document-id] (random-uuid))
-        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-                                                      :items-path [:chains :cue-chains (tg/cid 0 0) :items]
-                                                      :on-change-event :chain/set-items
-                                                      :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}
+        parked (get-in (events/handle-event-pipeline {:event/type :list/paste-items :list (tg/cue-list 0 0)
                                                       :state show})
                        [:clipboard/read :then])
         clip {:type :cue-chain-items :copied-at 5 :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}]

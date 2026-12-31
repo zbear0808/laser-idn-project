@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.timeline.common
   "Shared state/view accessors, selection pruning, and timeline op application
    for events.handlers.timeline and its sub-namespaces."
-  (:require [laser-show.animation.chains :as chains]
+  (:require [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.timeline.editor-defaults :as editor-defaults]
@@ -12,10 +13,6 @@
             [laser-show.timeline.takes :as takes]))
 
 (defn view-path [show-id] [:ui :timeline-editor show-id])
-
-(defn tracks-list-id
-  [show-id]
-  [:timeline-tracks show-id])
 
 (defn view-get [state show-id k]
   (get (editor-defaults/view (get-in state (view-path show-id))) k))
@@ -30,7 +27,7 @@
   (assoc-in state (into [:ui :timeline-prefs] ks) v))
 
 (defn select-track-in-sidebar [state show-id track-id]
-  (update-in state [:list-ui (tracks-list-id show-id)] assoc
+  (update-in state [:list-ui (chain-paths/tracks-list show-id)] assoc
              :selected-ids (if track-id #{track-id} #{})
              :last-selected-id track-id))
 
@@ -196,7 +193,7 @@
 
 (defn selected-track-id
   [state show-id]
-  (first (get-in state [:list-ui (tracks-list-id show-id) :selected-ids])))
+  (first (get-in state [:list-ui (chain-paths/tracks-list show-id) :selected-ids])))
 
 (defn grid-cue-content
   "A clip of the grid cue id without a place in a show: a :group of copies of

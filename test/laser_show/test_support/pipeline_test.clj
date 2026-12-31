@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- traced
@@ -88,8 +89,8 @@
                               (pipeline/event-effects s {:event/type :timing/odd})))))))
 
 (deftest undo-depth-and-labels-read-the-undo-stack-test
-  (let [s0 (domains/build-initial-state)
-        s1 (pipeline/run-event s0 {:event/type :cue-chain/set-name :col 0 :row 0 :name "One"})
+  (let [s0 (tg/with-cue (domains/build-initial-state) [0 0] {:items []})
+        s1 (pipeline/run-event s0 {:event/type :cue-chain/set-name :cue-key (tg/ck 0 0) :name "One"})
         s2 (pipeline/run-event s1 {:event/type :grid/clear-cell :col 0 :row 0})]
     (is (= [0 1 2] (mapv pipeline/undo-depth [s0 s1 s2])))
     (is (= [] (pipeline/undo-labels s0)))

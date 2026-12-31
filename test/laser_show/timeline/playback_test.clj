@@ -254,9 +254,10 @@
         (is (true? (get-in s [:playback :playing?])))
         (is (= (tg/ck 0 0) (get-in s [:playback :active-cell])))
         (is (= 5 (get-in s [:playback :pulses :cue :id])))))
-    (testing "a timeline starts from the top"
-      (is (= {:run r :timeline? true :start-beat 0.0}
-             (get-in (playback/start-cue state (tg/ck 1 0) {:run r}) [:playback :active-cues (tg/ck 1 0)]))))
+    (testing "a timeline starts from the top, or at :start-beat"
+      (doseq [[opts beat] [[{} 0.0] [{:start-beat 6.0} 6.0]]]
+        (is (= {:run r :timeline? true :start-beat beat}
+               (get-in (playback/start-cue state (tg/ck 1 0) (assoc opts :run r)) [:playback :active-cues (tg/ck 1 0)])))))
     (testing "without a :run, a new random one; the first pulse is 1"
       (let [s (playback/start-cue (dissoc state :playback) (tg/ck 0 0))]
         (is (uuid? (get-in s [:playback :active-cues (tg/ck 0 0) :run])))

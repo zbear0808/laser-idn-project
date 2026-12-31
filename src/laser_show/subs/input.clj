@@ -1,8 +1,8 @@
 (ns laser-show.subs.input
   "The UI's reads of its inputs: input learning, the trigger map, MIDI,
-   OSC, the gamepad, Link, LTC and Pro DJ Link's decks. Status comes from
-   app state, MIDI's and OSC's at laser-show.input.status's paths, never
-   from a device namespace."
+   OSC, the gamepad, Link, LTC and Pro DJ Link's decks. Settings come from
+   [:config], what a device reports from [:backend], never from a device
+   namespace."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.djlink.decks :as decks]
@@ -48,28 +48,29 @@
     (vec (sort (distinct (concat available-devices connected-devices))))))
 
 (defn midi-clock-settings
-  "The MIDI Clock card: the [:config :midi] switches, MMC device ID and
-   clock input, and the incoming clock {:state :bpm :command}."
+  "The MIDI Clock card: :follow?, whether MIDI Clock is the tempo source
+   chosen, the [:config :midi] switches, MMC device ID and clock input, and
+   the incoming clock {:state :bpm :command}."
   [context]
-  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc? :mmc-device-id :clock-input])
+  {:follow? (= :midi-clock (fx/sub-val context get-in [:config :tempo-source]))
+   :switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-transport? :mmc? :mmc-device-id :clock-input])
    :clock (select-keys (fx/sub-val context get-in (input-status/midi-path :clock)) [:state :bpm :command])})
 
 (defn midi-config
-  "Get the complete MIDI configuration.
-   Depends on: backend domain"
+  "MIDI's settings and what its inputs report (input.status/midi-state)."
   [context]
-  (fx/sub-val context get-in (input-status/midi-path)))
+  (fx/sub-val context input-status/midi-state))
 
 (defn midi-saved-inputs
   "The names of the MIDI inputs saved to connect at start, a set."
   [context]
-  (input-status/saved-midi-inputs (fx/sub-val context get-in [:config :midi :devices])))
+  (fx/sub-val context get-in [:config :midi :devices]))
 
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
-   Depends on: backend domain"
+   Depends on: config domain"
   [context]
-  (fx/sub-val context get-in [:backend :input :gamepad :enabled?]))
+  (fx/sub-val context get-in [:config :gamepad :enabled?]))
 
 (defn midi-connected-devices
   "Get set of connected MIDI device names.
@@ -87,10 +88,9 @@
    :available? (fx/sub-val context learn-attempt/source-available? source)})
 
 (defn osc-config
-  "Get the complete OSC configuration.
-   Depends on: backend domain"
+  "OSC's settings and what its server reports (input.status/osc-state)."
   [context]
-  (fx/sub-val context get-in (input-status/osc-path)))
+  (fx/sub-val context input-status/osc-state))
 
 (defn input-trigger-map
   "Get the global trigger mapping for generalized inputs.
@@ -147,9 +147,12 @@
   (fx/sub-val context ex/tempo-followed?))
 
 (defn link-status
-  "Link's status: {:connected? :sync-enabled? :link-bpm}."
+  "Link's settings ([:config :link]), :sync-enabled?, whether Link is the
+   tempo source chosen, and its connection's state ([:backend :link])."
   [context]
-  (fx/sub-val context ex/link-data))
+  (merge (fx/sub-val context get-in [:config :link])
+         (fx/sub-val context ex/link-data)
+         {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}))
 
 (defn djlink-status
   "The CDJ network for Settings: [:config :djlink]'s :enabled? and

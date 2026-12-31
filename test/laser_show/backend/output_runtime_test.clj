@@ -68,6 +68,10 @@
       (is (= {:state :error :error "send failed"}
              (status (streamed {}) {[:engine :a] (error-of "send failed") [:provider :a] (error-of "provider broke")})))
       (is (= {:state :error :error "provider broke"} (status (streamed {}) {[:provider :a] (error-of "provider broke")})))
+      (let [cause {:class "java.net.UnknownHostException" :message "x"}]
+        (is (= {:state :error :error "LSPS can't find host x" :cause cause}
+               (status (streamed {}) {[:engine :a] (assoc (error-of "LSPS can't find host x") :cause cause)}))
+            "with what is under it"))
       (is (= {:state :error :error "effect broke"} (status (streamed {}) {[:projector-effects :a] (error-of "effect broke")})))
       (is (= {:state :error :error "send failed"} (status (streamed {}) {[:engine :b] (error-of "not mine") [:engine :a] (error-of "send failed")})))
       (testing "busy only when the engine's error says so"
@@ -85,9 +89,9 @@
                      {[:engine :a] (error-of "send failed")}))
           "an engine error comes first"))
     (testing "then a streaming thread that ended, not one that hasn't started"
-      (is (= {:state :error :error "The streaming thread ended"} (status (streamed {:thread :ended}) {})))
+      (is (= {:state :error :kind :ended :error "The streaming thread ended"} (status (streamed {:thread :ended}) {})))
       (is (= {:state :starting} (status (merge (with-stats {:frames-sent 0}) {:thread :new}) {})))
-      (is (= {:state :error :error "The streaming thread ended"}
+      (is (= {:state :error :kind :ended :error "The streaming thread ended"}
              (status (merge (with-stats {:frames-sent 0}) {:thread :ended}) {}))
           "an ended thread before no frame sent yet")
       (is (= {:state :error :error "E-stop active"}

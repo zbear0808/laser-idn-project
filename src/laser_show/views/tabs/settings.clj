@@ -2,6 +2,7 @@
   "The Settings tab: Link, MIDI Clock and MMC, the CDJ network, Timecode, MIDI, OSC,
    keyboard triggers, gamepad, the buffer and add-ons."
   (:require
+   [cljfx.api :as fx]
    [laser-show.views.components.addon-settings :as addon-settings]
    [laser-show.views.components.buffer-settings :as buffer-settings]
    [laser-show.views.components.djlink-settings :as djlink-settings]
@@ -19,6 +20,14 @@
    :text text
    :style-class ["label" "section-title"]})
 
+(def ^:private not-saved
+  {:fx/type :label
+   :id "settings-not-saved"
+   :text "Another Laser Show window is using this computer's settings. Changes you make here work in this window, but aren't saved."
+   :wrap-text true
+   :min-height :use-pref-size
+   :style-class ["label" "label-warning"]})
+
 (defn settings-tab
   "Complete settings tab with input configuration sections."
   [{:keys [fx/context]}]
@@ -31,12 +40,14 @@
              :style-class ["container-primary"]
              :children [{:fx/type :v-box
                          :spacing 4
-                         :children [{:fx/type :label
-                                     :text "Settings"
-                                     :style-class ["label" "header-primary"]}
-                                    {:fx/type :label
-                                     :text "Configure input devices and application preferences"
-                                     :style-class ["label" "hint"]}]}
+                         :children (cond-> [{:fx/type :label
+                                             :text "Settings"
+                                             :style-class ["label" "header-primary"]}
+                                            {:fx/type :label
+                                             :text "Configure input devices and application preferences"
+                                             :style-class ["label" "hint"]}]
+                                     (fx/sub-val context get-in [:rig-file :read-only?])
+                                     (conj not-saved))}
                         
                         (group-title "EXTERNAL SYNC")
                         

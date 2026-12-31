@@ -8,7 +8,6 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.input :as input-handlers]
-            [laser-show.events.handlers.timecode :as timecode-handlers]
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
@@ -22,12 +21,13 @@
 (def ^:private sf-doc
   {:window {:width 1440.0 :height 900.0 :panels {:zones/groups {:size 310.0} :main/preview {:size 0.4 :hidden? true}}}
    :midi {:enabled? true :devices #{"APC40 mkII"} :channel-filter nil
-          :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
+          :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
    :osc {:enabled? true :port 9000 :address-mappings {}}
    :djlink {:enabled? false :latency-ms 0}
    :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}
    :places ["/shows/Club" "/shows/Arena"]
-   :link {:auto-connect? false :sync-enabled? true :beat-sync? false :latency-ms -35}
+   :link {:auto-connect? false :beat-sync? false :latency-ms -35}
+   :tempo-source :link
    :gamepad {:enabled? false}
    :output {:lead-ms 15 :lead-test {:at-ms 1798545720000 :worst-ms 9.4 :lasers 16}}
    :keyboard {:enabled? false}})
@@ -77,7 +77,7 @@
             blocker (io/file dir "blocker")]
         (settings-file/write! path sf-doc)
         (spit blocker "a file, not a folder")
-        (is (string? (:error (settings-file/write! (str (io/file blocker "settings.edn")) sf-doc))))
+        (is (= {:error "blocker is in the way"} (settings-file/write! (str (io/file blocker "settings.edn")) sf-doc)))
         (is (= sf-doc (:doc (settings-file/read-file path))) "the file as it was")
         (is (= #{"settings.edn" "blocker"} (sf-names dir)) "no temp file left")))))
 
@@ -89,35 +89,62 @@
               (try (handle (assoc event :state st)) nil
                    (catch Throwable e (str what ": " (.getSimpleName (class e))))))
             [[":input/sync" input-handlers/handle {:event/type :input/sync}]
-             [":djlink/sync" djlink-handlers/handle {:event/type :djlink/sync}]
-             [":timecode/sync" timecode-handlers/handle {:event/type :timecode/sync}]])
+             [":djlink/sync" djlink-handlers/handle {:event/type :djlink/sync}]])
       (try (show-clock/tick! 100000000) nil
            (catch Throwable e (str "tick: " (.getSimpleName (class e)))))))
 
 (defn- sf-live
   [doc]
-  (let [{:keys [link input]} (:backend (persistent/apply-settings (domains/build-initial-state) doc))]
-    {:link (select-keys link [:auto-connect? :sync-enabled? :beat-sync? :latency-ms])
-     :gamepad (:gamepad input)
-     :keyboard (:keyboard input)}))
+  (:config (persistent/apply-settings (domains/build-initial-state) doc)))
 
-(deftest link-gamepad-and-keyboard-settings-contract-test
-  (let [defaults {:link {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
+(def ^:private sf-switches [:link :gamepad :keyboard :tempo-source])
+
+(deftest input-settings-contract-test
+  (let [defaults {:link {:auto-connect? true :beat-sync? true :latency-ms 0}
                   :gamepad {:enabled? true}
-                  :keyboard {:enabled? true}}
-        saved (select-keys sf-doc [:link :gamepad :keyboard])]
-    (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) [:link :gamepad :keyboard]))
+                  :keyboard {:enabled? true}
+                  :tempo-source :manual}
+        saved (select-keys sf-doc sf-switches)
+        read #(select-keys (sf-live %) sf-switches)]
+    (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) sf-switches))
         "what a new computer's settings.edn says")
-    (is (= saved (sf-live sf-doc)) "the saved values are the live ones")
-    (is (= defaults (sf-live {})))
-    (is (= (assoc-in defaults [:link :beat-sync?] false) (sf-live {:link {:beat-sync? false}})) "a missing key is its default")
+    (is (= saved (read sf-doc)))
+    (is (= defaults (read {})))
+    (is (= (assoc-in defaults [:link :beat-sync?] false) (read {:link {:beat-sync? false}})) "a missing key is its default")
     (testing "bad values"
       (doseq [bad [##NaN ##Inf ##-Inf "7" nil :x]]
         (is (= 0 (get-in (sf-live {:link {:latency-ms bad}}) [:link :latency-ms])) (pr-str bad)))
       (is (= [500 -500 12] (map #(get-in (sf-live {:link {:latency-ms %}}) [:link :latency-ms]) [1e300 -501 12.7])))
-      (is (= defaults (sf-live {:link {:auto-connect? "false" :sync-enabled? 1 :beat-sync? nil}
-                                :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
-      (is (= defaults (sf-live {:link 5 :gamepad [false] :keyboard "off"}))))
+      (is (= defaults (read {:link {:auto-connect? "false" :beat-sync? nil} :tempo-source "link"
+                             :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
+      (is (= defaults (read {:link 5 :gamepad [false] :keyboard "off" :tempo-source nil})))
+      (doseq [[midi osc] [[{:enabled? "yes" :devices 5 :channel-filter #{99}} {:enabled? 1 :port ##NaN :address-mappings []}]
+                          [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
+                          [{:channel-filter [##Inf]} {:port "9000"}]]]
+        (is (= (select-keys (sf-live {}) [:midi :osc]) (select-keys (sf-live {:midi midi :osc osc}) [:midi :osc])) (pr-str midi osc))))
+    (testing "MIDI Clock's switches and inputs, and the CDJ network's switch"
+      (let [read (fn [doc] (select-keys (sf-live doc) [:midi :djlink :timecode]))]
+        (doseq [bad ["yes" 1 nil]]
+          (is (= (read {}) (read {:midi {:clock-transport? bad :mmc? bad} :djlink {:enabled? bad}})) (pr-str bad)))
+        (is (= (read {}) (read {:midi {:clock-input 5} :timecode {:mtc-input [:x]}})))
+        (doseq [bad ['("USB" 0 1) ["USB"] "USB" 5 nil]]
+          (is (= (read {}) (read {:timecode {:ltc bad}})) (pr-str bad)))
+        (is (= {:clock-transport? true :mmc? true :clock-input "Drum machine"}
+               (select-keys (:midi (read {:midi {:clock-transport? true :mmc? true :clock-input "Drum machine"}}))
+                            [:clock-transport? :mmc? :clock-input])))))
+    (testing "a key the app doesn't know is dropped"
+      (doseq [device [:midi :osc :gamepad :keyboard :link :djlink :timecode]]
+        (is (= (sf-live {}) (sf-live {device {:sync-enabled? false}})) (str device))))
+    (testing "MIDI's and OSC's: a channel list is a set, and a mapping that isn't one is dropped, the others kept"
+      (is (= #{1 2} (get-in (sf-live {:midi {:channel-filter [1 2]}}) [:midi :channel-filter])))
+      (is (= {:enabled? true :port 9100 :address-mappings {"/fader1" {:type :control-change :control 1}}}
+             (:osc (sf-live {:osc {:enabled? true :port 9100
+                                   :address-mappings {"/fader1" {:type :control-change :control 1}
+                                                      "/bad" {:type :explode} 7 {:type :note :note 1} "/x" 5
+                                                      "/nan" {:type :control-change :control ##NaN}
+                                                      "/y" {:type :control-change :control 1 :second-control 200}
+                                                      "/n" {:type :note :note "1"} "/t" {:type :trigger}
+                                                      "/odd" '(1 2 3) "/even" '(:type :note :note 1)}}})))))
     (testing "Auto-connect saved off: the start connects nothing"
       (let [auto-connect #(timing-handlers/handle {:event/type :timing/carabiner-auto-connect
                                                    :state (persistent/apply-settings (domains/build-initial-state) %)})]

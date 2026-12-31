@@ -7,6 +7,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
@@ -14,6 +15,7 @@
             [laser-show.timeline.recording-capture :as recording-capture]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
+(def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
 (def ^:private t-hit #uuid "00000000-0000-4000-8000-0000000000a1")
 (def ^:private t-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
 
@@ -88,6 +90,43 @@
       (is (= :playing (get-in (record playing) [:recording :session :start :mode])))
       (let [paused (rh-run playing {:event/type :timeline/toggle-play :show-id s1})]
         (is (false? (:paused? (intent (record paused))))))))
+  (testing "Stop held other cues and shows: Record lights its show alone, from the cursor, paused before the Stop or not"
+    (let [world (assoc-in (rh-world) [:chains :shows s2] (get-in (rh-world) [:chains :shows s1]))
+          others [{:event/type :shows/toggle-run :show-id s2} {:event/type :grid/activate-key :key (tg/ck 0 0) :run (random-uuid)}]
+          play {:event/type :timeline/play :show-id s1 :from 3.0}
+          pause {:event/type :timeline/toggle-play :show-id s1}
+          stop {:event/type :transport/stop}
+          lit (fn [state] (when (get-in state [:playback :playing?]) (set (keys (get-in state [:playback :active-cues])))))]
+      (doseq [[what events] [["not playing" others] ["playing" (conj others play)] ["paused" (conj others play pause)]]
+              :let [held (reduce rh-run world (conj events stop))
+                    s (record held)]]
+        (is (< 1 (count (get-in held [:playback :active-cues]))) what)
+        (is (= #{[:show s1]} (lit s)) what)
+        (is (= {:timeline? true :start-beat 8.0 :at-global-beat 68.0} (dissoc (intent s) :run)) what)
+        (is (= (:run (intent s)) (get-in s [:recording :session :run])) what))
+      (let [dark (reduce rh-run world (conj others play pause {:event/type :vibe/press :role :blackout}))
+            s (record dark)]
+        (is (nil? (lit s)) "BLACKOUT: Record lights nothing")
+        (is (= (set (keys (get-in dark [:playback :active-cues]))) (set (keys (get-in s [:playback :active-cues]))))
+            "and Play brings back all it held"))))
+  (testing "Record is Play by hand: it stops the show played by hand; into a show that plays, it changes neither"
+    (let [play (fn [state id] (rh-run state {:event/type :shows/play :show-id id}))
+          shows-of (fn [state] [(set (map second (keys (get-in state [:playback :active-cues])))) (get-in state [:ui :shows :manual])])
+          world (assoc-in (rh-world) [:chains :shows s2] (get-in (rh-world) [:chains :shows s1]))
+          key-play {:event/type :timeline/play :show-id s1}
+          paused (reduce rh-run world [key-play {:event/type :timeline/toggle-play :show-id s1}])]
+      (is (= [#{s1} s1] (shows-of (record (play world s2)))) "stopped")
+      (is (= [#{s1} s1] (shows-of (record (play paused s2)))) "paused")
+      (testing "another show played by hand ends the take, as ■ does"
+        (let [recording (record world)
+              ends (fn [event] (get-in (rh-run recording event) [:recording :session :stop]))]
+          (is (nil? (get-in recording [:recording :session :stop])))
+          (is (= (ends {:event/type :timeline/stop :show-id s1})
+                 (ends {:event/type :timeline/toggle-play :show-id s2})))
+          (is (some? (ends {:event/type :timeline/stop :show-id s1})))))
+      (is (= [#{s1 s2} s2] (shows-of (record (rh-run (play world s2) key-play)))) "playing from a key")
+      (is (false? (get-in (record (rh-run (play world s2) {:event/type :vibe/press :role :blackout})) [:playback :playing?]))
+          "in BLACKOUT it stays dark")))
   (testing "stopped, BLACKOUT on: it counts in and runs undrawn; Record never lights the output"
     (let [dark (rh-run (rh-world) {:event/type :vibe/press :role :blackout})
           s (record dark)]
@@ -283,13 +322,7 @@
         "a boolean")
     (is (empty? (pipeline/undo-labels s)) "no undo step")
     (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
-    (is (true? (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :automation-arm?]))
-        "New keeps it")
-    (let [files (persistent/project-files s)]
-      (is (not-any? #(str/includes? (str %) "automation-arm") (vals files)) "never saved in a project")
-      (is (true? (get-in (rh-run s {:event/type :file/project-loaded :file-path "x.zip" :contents files})
-                         [:recording :settings :automation-arm?]))
-          "Open keeps it"))))
+    (is (not-any? #(str/includes? (str %) "automation-arm") (vals (persistent/project-files s))) "never saved in a project")))
 
 (deftest record-toggles-flip-the-current-setting-test
   (doseq [k [:automation-arm? :overdub? :punch?]]
@@ -406,11 +439,7 @@
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
     (is (= #{t-vibe} (get-in s [:recording :armed s1])))
     (is (empty? (pipeline/undo-labels s)))
-    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
-    (is (= {} (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :armed])) "New clears it")
-    (testing "New keeps the options"
-      (let [s (rh-run s {:event/type :recording/set-option :key :count-in :value 4})]
-        (is (= 4 (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :count-in])))))))
+    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")))
 
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]

@@ -24,8 +24,8 @@
 (defn- ran
   [step]
   {:bodies (count (:ran step))
-   :lists (frequencies (map :component-id (harness/ran-of step list-view/list-editor)))
-   :sidebars (frequencies (map :component-id (harness/ran-of step @#'list-view/list-sidebar)))
+   :lists (frequencies (map :list (harness/ran-of step list-view/list-editor)))
+   :sidebars (frequencies (map :list (harness/ran-of step @#'list-view/list-sidebar)))
    :rows (set (map (comp :id :item) (harness/ran-of step @#'list-view/render-list-item)))
    :cards (set (map (comp :id :item) (harness/ran-of step @#'list-view/list-item-card)))
    :headers (set (map (comp :id :group) (harness/ran-of step @#'list-view/group-header)))})
@@ -41,7 +41,7 @@
 (defn- effects-editor-state
   [items]
   (-> (domains/build-initial-state)
-      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
+      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :cell-key (tg/fk 0 0) :active-bank-tab :shape :editing-name? false})
       (tg/with-fx [0 0] {:items items})
       (tg/with-fx [1 0] {:items [(fx-item (random-uuid) :intensity "Other")]})))
 
@@ -51,7 +51,7 @@
 (defn- cue-editor-state
   [items]
   (-> (domains/build-initial-state)
-      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
+      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue-key (tg/ck 0 0) :editing-name? false
                                                    :active-preset-tab :geometric :active-effect-tab :shape})
       (tg/with-cue [0 0] {:items items})
       (tg/with-cue [1 0] {:items [(preset :circle "Other")]})))
@@ -64,13 +64,10 @@
   [{:keys [fx/context]}]
   {:fx/type list-view/list-editor
    :items (:items (fx/sub-ctx context subs/effect-cell-chain 0 0) [])
-   :component-id [:effect-chain 0 0]
-   :items-path [:chains :effect-chains (tg/fid 0 0) :items]
+   :list (tg/fx-list 0 0)
    :item-id-key :effect-id
    :item-registry-fn effects/get-effect
    :fallback-label "Unknown Effect"
-   :on-change-event :chain/set-items
-   :on-change-params {:domain :effect-chains :entity-key (tg/fid 0 0)}
    :header-label "CHAIN"
    :empty-text "No effects"})
 
@@ -100,9 +97,9 @@
       (testing ": [1 0]'s name, then a new effect in it, run no body in it"
         (is (= [0 0] (map :bodies (subvec steps 1 3)))))
       (testing "; [0 0]'s second effect turned off runs its list and that row, no other"
-        (is (= {:lists {[:effect-chain 0 0] 1} :sidebars {[:effect-chain 0 0] 1} :rows #{b} :cards #{b} :headers #{}}
+        (is (= {:lists {(tg/fx-list 0 0) 1} :sidebars {(tg/fx-list 0 0) 1} :rows #{b} :cards #{b} :headers #{}}
                (dissoc (nth steps 3) :bodies)))
-        (is (= 7 (:bodies (nth steps 3))) "the editor, its side panel's two, its list editor and sidebar, and B's row and card"))))
+        (is (= 8 (:bodies (nth steps 3))) "the editor, its side panel's two, its list editor and sidebar, and B's row, card and box"))))
   (testing "the Cue Chain Editor on [0 0]"
     (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
           g (group (random-uuid) "G" [p3])
@@ -115,10 +112,10 @@
       (testing ": [1 0]'s name, then a new preset in it, run no body in it"
         (is (= [0 0] (map :bodies (subvec steps 1 3)))))
       (testing "; [0 0]'s second preset turned off runs its list and that row, no other"
-        (is (= {:lists {[:cue-chain 0 0] 1} :sidebars {[:cue-chain 0 0] 1} :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
+        (is (= {:lists {(tg/cue-list 0 0) 1} :sidebars {(tg/cue-list 0 0) 1} :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
                (dissoc (nth steps 3) :bodies)))
-        (is (= 9 (:bodies (nth steps 3)))
-            "the editor, its two side panels' four, its list editor and sidebar, and P2's row and card: no row's Target menu either")))))
+        (is (= 10 (:bodies (nth steps 3)))
+            "the editor, its two side panels' four, its list editor and sidebar, and P2's row, card and box: no row's Target menu either")))))
 
 (deftest the-editors-lists-take-equal-descriptions-test
   (testing "the Cue Chain Editor renders for its preset tab: its list doesn't"
@@ -132,10 +129,10 @@
             description stays the same, and the sidebar runs that row"
     (let [[p1 p2] [(preset :circle "P1") (preset :square "P2")]
           [_ sel] (harness/each-render (cue-editor-state [p1 p2]) harness/lru-512 cue-editor
-                                       [#(harness/selected % [:cue-chain 0 0] #{(:id p2)})]
+                                       [#(harness/selected % (tg/cue-list 0 0) #{(:id p2)})]
                                        ran)]
-      (is (= {:lists {[:item-effects 0 0] 1}
-              :sidebars {[:cue-chain 0 0] 1 [:item-effects 0 0] 1}
+      (is (= {:lists {(tg/cue-list 0 0 (:id p2)) 1}
+              :sidebars {(tg/cue-list 0 0) 1 (tg/cue-list 0 0 (:id p2)) 1}
               :rows #{(:id p2)} :cards #{(:id p2)} :headers #{}}
              (dissoc sel :bodies))
           "the preset's effects list is new"))))
@@ -153,18 +150,18 @@
                                      ran-for))]
     (testing "the name's edit and the bank's tab: no; its Numeric mode: once"
       (is (= [1 0 0 1]
-             (steps (effects-editor-state [(fx-item a :scale "A")]) effects-editor :effect-chain-editor [:effect-chain 0 0])))
+             (steps (effects-editor-state [(fx-item a :scale "A")]) effects-editor :effect-chain-editor (tg/fx-list 0 0))))
       (is (= [1 0 0 1]
              (steps (-> (cue-editor-state [(assoc (preset :circle "P") :id b :effects [(fx-item a :scale "A")])])
-                        (harness/selected [:cue-chain 0 0] #{b}))
-                    cue-editor :cue-chain-editor [:item-effects 0 0]))))))
+                        (harness/selected (tg/cue-list 0 0) #{b}))
+                    cue-editor :cue-chain-editor (tg/cue-list 0 0 b)))))))
 
 (deftest a-reorder-runs-no-target-menu-test
   (let [[p1 p2 p3] [(preset :circle "P1") (preset :square "P2") (preset :triangle "P3")]
         ran-for (fn [step]
                   {:menus (set (map :item-id (harness/ran-of step @#'cue-editor/item-target-menu)))
                    :fields (set (map :id (harness/ran-of step target-control/target-field)))})
-        [first-render reorder] (harness/each-render (harness/selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
+        [first-render reorder] (harness/each-render (harness/selected (cue-editor-state [p1 p2 p3]) (tg/cue-list 0 0) #{(:id p1)})
                                                     harness/lru-512 cue-editor
                                                     [#(tg/assoc-cue-in % [0 0] [:items] [p3 p1 p2])]
                                                     ran-for)]
@@ -176,10 +173,10 @@
   (let [[a b g c d x] (repeatedly 6 random-uuid)
         items [(fx-item a :intensity "A") (fx-item b :scale "B") (group g "G" [(fx-item c :rotation "C") (fx-item d :hue-shift "D")])]
         at [:chains :effect-chains (tg/fid 0 0) :items]
-        ui #(update-in %1 [:list-ui [:effect-chain 0 0]] merge %2)
+        ui #(update-in %1 [:list-ui (tg/fx-list 0 0)] merge %2)
         steps (harness/each-render (effects-editor-state items) harness/lru-512 {:fx/type cell-list}
-                                   [#(harness/selected % [:effect-chain 0 0] #{a})
-                                    #(harness/selected % [:effect-chain 0 0] #{c})
+                                   [#(harness/selected % (tg/fx-list 0 0) #{a})
+                                    #(harness/selected % (tg/fx-list 0 0) #{c})
                                     #(update-in % at (fn [[i & more]] (into [i (fx-item x :translate "X")] more)))
                                     #(update-in % at (fn [[i j k l]] [k i j l]))
                                     #(update-in % at (fn [v] (assoc-in v [0 :name] "B2")))
@@ -199,7 +196,7 @@
       (is (= [#{x} #{x}] ((juxt :rows :cards) insert)))
       (is (every? #(identical? (nodes select-c %) (nodes insert %)) ["A" "B" "G" "C" "D"])))
     (testing "a reorder runs no row; every row keeps its node"
-      (is (= [{[:effect-chain 0 0] 1} #{} #{} #{}] ((juxt :sidebars :rows :cards :headers) reorder)))
+      (is (= [{(tg/fx-list 0 0) 1} #{} #{} #{}] ((juxt :sidebars :rows :cards :headers) reorder)))
       (is (every? #(identical? (nodes insert %) (nodes reorder %)) ["A" "X" "B" "G" "C" "D"])))
     (testing "a rename, a drag over a row and a rename field run those rows"
       (is (= [#{b} #{b}] ((juxt :rows :cards) rename)))

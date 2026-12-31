@@ -70,6 +70,9 @@
         (is (= [] (kept (run again {:event/type :projectors/scan-complete :scan-id 8 :devices []}))) "a scan with nothing to say")))
     (let [again (assoc-in (failed 6) [:backend :input :osc :requests :server] 3)]
       (is (= [] (kept (run again {:event/type :input/osc-started :request-id 3 :server-running? true :port 9001})))))
+    (is (= [] (after 6 {:event/type :input/devices-checked :osc {:server-running? true :port 9000}})) "a check that got the port")
+    (let [stopping (assoc-in (failed 6) [:backend :input :osc :requests :server] 3)]
+      (is (= [] (kept (run stopping {:event/type :input/osc-stopped :request-id 3}))) "stopped"))
     (let [again (assoc-in (failed 7) [:backend :input :midi :requests :connections] 3)]
       (is (= [] (kept (run again {:event/type :input/midi-connected :request-id 3 :connected-devices ["Pad"]})))))
     (is (= [] (after 8 {:event/type :timing/carabiner-connected :connected? true})))))
@@ -82,8 +85,7 @@
     (is (= [[:osc]] (mapv :id (kept (run s {:event/type :problems/dismiss :id [:midi]})))))
     (is (= [] (kept (run s {:event/type :problems/clear-all}))))))
 
-(deftest new-and-open-keep-the-problems-test
+(deftest problems-are-never-saved-test
   (let [s (run s0 (second (first failures)))]
-    (is (= (kept s) (kept (persistent/default-show-state s nil))) "they are about this machine")
     (is (not (contains? (persistent/project-files s) :ui)))
-    (is (= (persistent/project-files s0) (persistent/project-files s)) "and nothing of them is saved")))
+    (is (= (persistent/project-files s0) (persistent/project-files s)) "nothing of them is saved")))

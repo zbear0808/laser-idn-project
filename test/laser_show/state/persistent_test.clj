@@ -30,7 +30,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]
-            [clojure.java.io :as io])
+            [clojure.java.io :as io]
+            [laser-show.common.files :as files])
   (:import [clojure.lang ExceptionInfo]
            [java.io File IOException]
            [java.nio.file AtomicMoveNotSupportedException Files]
@@ -238,26 +239,11 @@
       (doseq [[id show] (get-in loaded [:chains :shows])]
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
-(deftest session-reset-keeps-show-search-test
-  (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"
-    (let [busy (-> (test-state)
-                   (assoc-in [:chains :shows] library)
-                   (assoc-in [:ui :shows] {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
-                                           :selected #{u1} :editing {:show-id u1 :column :title :text "One"}
-                                           :manual u1})
-                   (assoc-in [:ui :timeline-editor] {u1 {:selection #{} :cursor-beat 4.0}}))
-          expected {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
-                    :selected #{} :editing nil :manual nil}]
-      (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
-             (get-in (domains/build-initial-state) [:ui :shows])) "the defaults")
-      (doseq [[label s] [["New" (persistent/default-show-state busy)]
-                         ["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]]]
-        (testing label
-          (is (= expected (get-in s [:ui :shows])))
-          (is (= {} (get-in s [:ui :timeline-editor])))))
-      (testing "nothing set yet: the defaults"
-        (is (= (get-in (domains/build-initial-state) [:ui :shows])
-               (get-in (persistent/default-show-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
+(deftest a-show-search-never-set-opens-at-its-defaults-test
+  (let [initial (domains/build-initial-state)]
+    (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
+           (get-in initial [:ui :shows])
+           (get-in (persistent/default-show-state (update initial :ui dissoc :shows)) [:ui :shows])))))
 
 (defn- with-starter-vibes []
   (vibe-starter/state))
@@ -267,17 +253,6 @@
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
     (is (= (get-in @persistent/default-show ["project-metadata.edn" :config :vibes]) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
-
-(deftest session-reset-clears-vibe-runtime-test
-  (let [busy (-> (with-starter-vibes)
-                 (assoc-in [:vibe-runtime :current] :vibe-2)
-                 (assoc-in [:vibe-runtime :blackout?] true)
-                 (assoc-in [:vibe-runtime :held :hit] {:at 1000 :src :input}))
-        initial (assoc (:vibe-runtime (domains/build-initial-state)) :blackout? true)]
-    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New: BLACKOUT stays on")
-    (is (= initial (:vibe-runtime (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")))
-        "File > Open")
-    (is (false? (:blackout? (:vibe-runtime (persistent/default-show-state (assoc-in busy [:vibe-runtime :blackout?] false))))))))
 
 (deftest vibe-switched-fx-cells-are-saved-off-test
   (let [fx {:items [{:effect-id :scale}] :active? false}
@@ -313,36 +288,92 @@
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
-(deftest session-reset-clears-transient-ui-and-pulses-test
-  (let [base (persistent/begin-document (with-starter-vibes))
-        rows [[[:ui :vibes] {:selected :vibe-2 :slot :fx} false]
-              [[:ui :projector-effect-ui-state] {:p1 {:ui-modes {:a :numeric} :selected-keyframes {:a 2}}} false]
-              [[:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
-                                            :owner :learn-all :capture :press
-                                            :target-action {:type :vibe :role :accent}
-                                            :wizard {:queue [:accent] :done [:hit]}}
-                                   :settings {:midi {:status :timeout}}} true]
-              [[:playback :pulses :zone-step] {:id 7} true]]]
-    (doseq [[path busy not-saved?] rows]
-      (let [initial (get-in (domains/build-initial-state) path)
-            s (assoc-in base path busy)]
-        (is (= initial (get-in (persistent/default-show-state s) path)) (str "New " path))
-        (is (= initial (get-in (persistent/apply-loaded-project s (persistent/project-files s) "x.zip") path))
-            (str "Open " path))
-        (when not-saved?
-          (is (not-any? #(= (last path) %) (tree-seq coll? seq (persistent/project-files s)))
-              (str "not saved " path)))))))
+(def ^:private on-new-and-open
+  [[:reset [[[:playback :playing?] true]
+            [[:playback :active-cues] {[:cue 1] {:run 1}}]
+            [[:playback :chase-stopped] {[:show 1] 2}]
+            [[:playback :requests] {:align {:id 1}}]
+            [[:playback :pulses] {:zone-step {:id 7}}]
+            [[:playback :undeclared] 1]
+            [[:trigger-runtime :activations] {{:source :pad :id [0 0]} {:type :trigger-cue}}]
+            [[:trigger-runtime :held-inputs] #{:a}]
+            [[:recording :armed] {1 #{2}}]
+            [[:recording :session] {:id 1}]
+            [[:recording :log] [{:seq 1}]]
+            [[:vibe-runtime :current] :vibe-2]
+            [[:vibe-runtime :auto?] true]
+            [[:vibe-runtime :held] {:hit {:at 1000 :src :input}}]
+            [[:list-ui :a-list] {:selected-ids #{1}}]
+            [[:history :undo-stack] [{:description "x"}]]
+            [[:project :last-saved] 5]
+            [[:zone-group-ui :selected-group] :crowd]
+            [[:effects :selected-cell] [1 2]]
+            [[:grid :selected-cell] [1 2]]
+            [[:projector-ui :active-projector] :p]
+            [[:projector-ui :active-virtual-projector] :v]
+            [[:projector-ui :calibrating-projector-id] :p]
+            [[:projector-ui :identify] {:p 12345}]
+            [[:ui :notice] {:id 1 :text "x" :level :info}]
+            [[:ui :dialogs :about :open?] true]
+            [[:ui :timeline-editor] {1 {:cursor-beat 4.0}}]
+            [[:ui :vibes] {:selected :vibe-2 :slot :fx}]
+            [[:ui :input-learn] {:active {:learn-id 1} :settings {:midi {:status :timeout}}}]
+            [[:ui :projector-effect-ui-state] {:p1 {:ui-modes {:a :numeric}}}]
+            [[:ui :preview-zone-selector-open] 2]
+            [[:ui :shows :selected] #{1}]
+            [[:ui :shows :editing] {:show-id 1}]
+            [[:ui :shows :manual] 1]
+            [[:ui :browser :playing] {:key 1}]
+            [[:ui :browser :live] {:key 1}]]]
+   [:keep [[[:vibe-runtime :estop?] true]
+           [[:vibe-runtime :blackout?] true]
+           [[:vibe-runtime :latch-gen] 3]
+           [[:recording :settings] {:count-in 2}]
+           [[:recording :next-seq] 9]
+           [[:timing :tap] {:taps [1000]}]
+           [[:projector-ui :calibration-brightness] 0.3]
+           [[:projector-ui :safety-versions] {:serial 4 :by-id {}}]
+           [[:projector-ui :discovered-devices] [{:address "10.0.0.9"}]]
+           [[:projector-ui :scanning?] true]
+           [[:projector-ui :scan-id] 7]
+           [[:projector-ui :broadcast-address] "10.0.0.255"]
+           [[:ui :clipboard] {:type :cue}]
+           [[:ui :active-tab] :shows]
+           [[:ui :problems] {:stored [{:id [:osc]}]}]
+           [[:ui :fullscreen?] true]
+           [[:ui :window-size] {:width 1300.0 :height 850.0}]
+           [[:ui :timeline-prefs] {:snap 0.5}]
+           [[:ui :show-lock?] true]
+           [[:ui :show-lock-notice] {:text "x"}]
+           [[:ui :shows :query] "daft"]
+           [[:ui :shows :scope] :artist]
+           [[:ui :shows :sort] {:column :bpm :dir :desc}]
+           [[:ui :browser :expanded] #{"/a"}]
+           [[:ui :browser :listings] {"/a" {:entries []}}]
+           [[:ui :browser :pending] {"/a" 3}]
+           [[:ui :browser :request] 3]
+           [[:backend :link :link-bpm] 128.0]
+           [[:backend :streaming :running?] true]
+           [[:rig-ui :looked-at] #{:p}]
+           [[:rig-file :requested] 4]
+           [[:recent :shows] [{:file-path "/a.zip"}]]
+           [[:settings-file :path] "/a/settings.edn"]
+           [[:config :osc :port] 9123]
+           [[:projectors] {:p {:name "P"}}]]]])
 
-(deftest open-and-new-stop-the-test-pattern-test
-  (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
-                            (assoc-in [:projector-ui :calibrating-projector-id] :p)
-                            (assoc-in [:projector-ui :identify :p] 12345))]
-    (doseq [[label after] [["New" (persistent/default-show-state testing-pattern)]
-                           ["Open" (persistent/apply-loaded-project testing-pattern
-                                                                    {"content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
-                                                                    "/tmp/show.zip")]]]
-      (is (nil? (get-in after [:projector-ui :calibrating-projector-id])) label)
-      (is (= {} (get-in after [:projector-ui :identify])) label))))
+(deftest new-and-open-keep-or-reset-each-field-test
+  (let [base (persistent/begin-document (with-starter-vibes))
+        busy (reduce (fn [s [path v]] (assoc-in s path v)) base (mapcat second on-new-and-open))
+        initial (domains/build-initial-state)]
+    (doseq [[how after] [["New" (persistent/default-show-state busy)]
+                         ["Open" (persistent/apply-loaded-project busy (persistent/project-files base) "x.zip")]]
+            [what rows] on-new-and-open
+            [path v] rows]
+      (is (= (if (= :keep what) v (get-in initial path)) (get-in after path)) (str how ", " (name what) " " path)))
+    (is (= (persistent/project-files base)
+           (persistent/project-files (reduce (fn [s [path v]] (assoc-in s path v)) base
+                                             [[[:ui :input-learn] {:active {:learn-id 1}}] [[:playback :pulses] {:zone-step {:id 7}}]])))
+        "neither a learn nor a press is saved")))
 
 (deftest safety-round-trips-test
   (let [zone {:limit [-0.9 -0.8 0.9 0.95] :blocked [[-0.2 -1.0 0.2 -0.4] [0.5 0.5 0.6 0.6]]}
@@ -658,7 +689,8 @@
   (let [^File dir (test-files/temp-dir! "checked-open")
         zip-of! (fn [file-name files]
                   (let [path (str (io/file dir file-name))]
-                    (ser/save-to-zip! path files {})
+                    (with-open [out (io/output-stream path)]
+                      (ser/save-to-zip! out files {}))
                     path))]
     (try
       (testing "the six rig shows"
@@ -711,12 +743,14 @@
         (testing "a member left out"
           (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
-        (testing "the move onto A.zip fails"
+        (testing "a file system that can't move a file in one step: refused, never a plain replace"
           (let [moves (atom 0)]
-            (with-redefs-fn {#'persistent/publish-project! (fn [& _]
+            (with-redefs-fn {#'files/move-atomically! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "A.zip.tmp" "A.zip" "can't replace it in one step")))}
-              #(is (false? (:saved? (persistent/write-project! path newer)))))
+              #(is (= {:saved? false
+                       :reason "its disk can't replace a file in one step, so it wasn't saved, and the old file is untouched"}
+                      (persistent/write-project! path newer))))
             (is (= 1 @moves) "written and read back: it got as far as the move"))
           (kept? "the move failed"))
         (testing "Save As to a new file, refused: there is still no file"
@@ -728,29 +762,6 @@
           (is (:saved? (persistent/write-project! path newer)))
           (is (= newer (persistent/read-project path)))
           (is (= #{"A.zip"} (names-in dir)))))
-      (finally
-        (test-files/delete-tree! dir)))))
-
-(deftest a-save-is-forced-to-disk-before-it-replaces-the-show-test
-  (let [^File dir (test-files/temp-dir! "forced-save")
-        path (str (io/file dir "A.zip"))
-        good (persistent/project-files (test-state))
-        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
-        staged #(first (remove #{"A.zip"} (names-in dir)))
-        calls (atom [])
-        force! @#'ser/force-to-disk!
-        publish! @#'persistent/publish-project!]
-    (try
-      (is (:saved? (persistent/write-project! path good)))
-      (testing "the whole zip is forced, then moved"
-        (with-redefs-fn {#'ser/force-to-disk! (fn [out]
-                                                (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
-                                                (force! out))
-                         #'persistent/publish-project! (fn [from to]
-                                                         (swap! calls conj [:move])
-                                                         (publish! from to))}
-          #(is (= {:saved? true} (persistent/write-project! path newer))))
-        (is (= [[:force newer] [:move]] @calls)))
       (finally
         (test-files/delete-tree! dir)))))
 
@@ -774,14 +785,10 @@
           (with-redefs [ser/save-to-zip! (fn [& _] (throw (IOException. "No space left on device")))]
             (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
           (kept? "disk full"))
-        (testing "a disk that can't be forced"
-          (with-redefs-fn {#'ser/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
-            #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path newer))))
-          (kept? "not forced"))
         (testing "a zip that doesn't read back as the show"
           (let [save-to-zip! ser/save-to-zip!]
-            (with-redefs [ser/save-to-zip! (fn [zip-path files & opts]
-                                             (apply save-to-zip! zip-path (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
+            (with-redefs [ser/save-to-zip! (fn [out files & opts]
+                                             (apply save-to-zip! out (assoc-in files ["content.edn" :chains :cue-chains] {}) opts))]
               (is (= {:saved? false :reason "what was written didn't read back the same, so the old file was kept"}
                      (persistent/write-project! path newer)))))
           (kept? "read back as another show")))

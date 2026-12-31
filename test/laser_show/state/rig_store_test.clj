@@ -6,6 +6,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.common.files :as files]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
@@ -115,18 +116,10 @@
 (deftest write-is-atomic-test
   (rig-store/write! (rig-path) (doc "Laser L"))
   (rig-store/write! (rig-path) (doc "Laser L 2"))
-  (let [good (slurp (rig-path))
-        backup (slurp (file "rig.edn.bak"))]
+  (let [good (slurp (rig-path))]
     (is (= (doc "Laser L") (:doc (rig-store/read! (str (file "rig.edn.bak"))))) "the previous good file is the backup")
-    (testing "the temp file can't be written: the file and its backup stay as they were"
-      (.mkdirs (file "rig.edn.tmp"))
-      (spit (file "rig.edn.tmp/x") "in the way")
-      (is (string? (:error (rig-store/write! (rig-path) (doc "Laser L 3")))))
-      (is (= good (slurp (rig-path))))
-      (is (= backup (slurp (file "rig.edn.bak"))))
-      (test-files/delete-tree! (file "rig.edn.tmp")))
     (testing "the move fails: the file stays the old one, which is also the backup now, and no temp file is left"
-      (with-redefs-fn {#'rig-store/move-into-place! (fn [& _] (throw (java.io.IOException. "No space left on device")))}
+      (with-redefs-fn {#'files/move-into-place! (fn [& _] (throw (java.io.IOException. "No space left on device")))}
         #(is (= {:error "No space left on device"} (rig-store/write! (rig-path) (doc "Laser L 4")))))
       (is (= good (slurp (rig-path))))
       (is (= good (slurp (file "rig.edn.bak"))))

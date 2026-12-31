@@ -6,34 +6,34 @@
   "Base state with Carabiner connected and Link enabled."
   {:backend {:link {:carabiner-connected? true
                     :link-enabled? true
-                    :sync-enabled? false
                     :link-bpm 120.0
-                    :link-peers 1
-                    :auto-connect? true}}
+                    :link-peers 1}}
+   :config {:link {:auto-connect? true}
+            :tempo-source :manual}
    :timing {:bpm 120.0}
    :playback {:accumulated-beats 4.5
               :phase-offset-target 0.0}})
 
 (deftest test-toggle-link-sync-disable
   (testing "Toggle Link sync from enabled to disabled"
-    (let [state (assoc-in base-state [:backend :link :sync-enabled?] true)
+    (let [state (assoc-in base-state [:config :tempo-source] :link)
           event {:state state
                  :event/type :timing/toggle-link-sync}
           result (timing/handle event)
           new-state (:state result)]
-      (is (false? (get-in new-state [:backend :link :sync-enabled?]))))))
+      (is (= :manual (get-in new-state [:config :tempo-source]))))))
 
 (deftest carabiner-connected-is-plain-status-test
   (let [before (assoc (get-in base-state [:backend :link])
-                      :carabiner-connected? false :link-peers 2 :auto-connect? true :sync-enabled? true
-                      :connecting nil)
+                      :carabiner-connected? false :link-peers 2 :connecting nil)
         state (assoc-in base-state [:backend :link] before)
         handled #(:state (timing/handle (assoc % :state state :event/type :timing/carabiner-connected)))
         link-after #(get-in (handled %) [:backend :link])]
     (testing "a connect: the flag, the other link keys kept"
       (is (= (assoc before :carabiner-connected? true) (link-after {:connected? true}))))
     (testing "not connected (a connect that failed, or the connection closed): Link is off, its tempo and peers forgotten"
-      (is (= (assoc before :link-enabled? false :link-bpm nil :link-peers 0) (link-after {:connected? false}))
+      (is (= (assoc before :link-enabled? false :link-bpm nil :link-peers 0) (link-after {:connected? false})))
+      (is (= (:config state) (:config (handled {:connected? false})))
           "following Link's tempo stays selected, for when Link is enabled again")
       (is (= (:timing state) (:timing (handled {:connected? false}))) "the app keeps its tempo"))
     (testing "no listener in app state, even from an event that has one: the connection is the Link owner's (input.link)"
@@ -45,15 +45,14 @@
     (is (= {} (:link/connect (auto-connect base-state)))
         "start-up connects: the Link owner does, off the event thread")
     (is (= :auto (get-in (auto-connect base-state) [:state :backend :link :connecting])) "until its answer comes")
-    (is (= {} (:link/connect (auto-connect (assoc-in base-state [:backend :link :auto-connect?] true)))))
-    (is (= {} (auto-connect (assoc-in base-state [:backend :link :auto-connect?] false)))
+    (is (= {} (auto-connect (assoc-in base-state [:config :link :auto-connect?] false)))
         "Auto-connect off: nothing connects")))
 
 (deftest carabiner-connect-connects-whatever-auto-connect-says-test
   (let [disconnected (assoc-in base-state [:backend :link :carabiner-connected?] false)]
     (doseq [auto [true false nil]]
       (let [result (timing/handle {:event/type :timing/carabiner-connect
-                                   :state (assoc-in disconnected [:backend :link :auto-connect?] auto)})]
+                                   :state (assoc-in disconnected [:config :link :auto-connect?] auto)})]
         (is (= {} (:link/connect result)) (str "Auto-connect " auto ": the Link owner connects"))
         (is (= :manual (get-in result [:state :backend :link :connecting])) "and the button says so until the answer")))))
 
@@ -80,7 +79,7 @@
       (is (= 3 (get-in new-state [:backend :link :link-peers]))))))
 
 (deftest align-to-link-beat-moves-the-phase-targets-while-aligning-test
-  (let [aligning (update-in base-state [:backend :link] assoc :sync-enabled? true :beat-sync? true)
+  (let [aligning (-> base-state (assoc-in [:config :tempo-source] :link) (assoc-in [:config :link :beat-sync?] true))
         align #(timing/handle {:state % :event/type :timing/align-to-link-beat :offset 0.3})
         shift (get-in (align aligning) [:state :playback :requests :shift])]
     (testing "the Link owner's correction: the show clock shifts its phase targets by it"
@@ -88,8 +87,8 @@
       (is (= 0.3 (:offset shift))))
     (testing "turned off since the check, or never on: nothing"
       (doseq [[why state] [["Link disabled" (assoc-in aligning [:backend :link :link-enabled?] false)]
-                           ["its tempo not followed" (assoc-in aligning [:backend :link :sync-enabled?] false)]
-                           ["Align beats with Link off" (assoc-in aligning [:backend :link :beat-sync?] false)]
+                           ["its tempo not followed" (assoc-in aligning [:config :tempo-source] :manual)]
+                           ["Align beats with Link off" (assoc-in aligning [:config :link :beat-sync?] false)]
                            ["Carabiner not connected" (assoc-in aligning [:backend :link :carabiner-connected?] false)]]]
         (is (= {} (align state)) why)))
     (is (= {} (timing/handle {:state aligning :event/type :timing/align-to-link-beat})) "no offset: nothing")
@@ -100,14 +99,14 @@
 
 (deftest steady-link-bpm-applies-on-sync-enable-test
   (let [ready (assoc-in base-state [:backend :link :link-bpm] 128.0)]
-    (doseq [enable [{:event/type :timing/link-set-sync-enabled :fx/event true}
+    (doseq [enable [{:event/type :timing/choose-tempo-source :source :link :fx/event true}
                     {:event/type :timing/toggle-link-sync}]]
       (let [following (handle ready enable)]
         (is (= 128.0 (get-in following [:timing :bpm])) "no new peer report required")
         (is (= 131.0 (get-in (handle following {:event/type :timing/link-bpm-changed :bpm 131.0})
                              [:timing :bpm])))))
     (let [off (assoc-in ready [:backend :link :link-enabled?] false)
-          armed (handle off {:event/type :timing/link-set-sync-enabled :fx/event true})]
+          armed (handle off {:event/type :timing/choose-tempo-source :source :link :fx/event true})]
       (is (= 120.0 (get-in armed [:timing :bpm])) "the preference alone cannot change tempo")
       (is (= 128.0 (get-in (handle armed {:event/type :timing/link-toggle}) [:timing :bpm]))
           "re-enabling Link resumes the saved sync preference"))

@@ -6,6 +6,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.status.words :as words]
             [laser-show.test-support.desc :as desc]
+            [laser-show.test-support.grid :as tg]
             [laser-show.views.components.rig-strip :as rig-strip]
             [laser-show.views.tabs.projectors]))
 
@@ -36,7 +37,7 @@
 (deftest card-status-text-test
   (is (= {:text "Driver not installed" :tone :fault
           :tooltip "Nova: its driver, :acme/nova, isn't installed. Put its add-on in the Add-ons folder. (Output driver :acme/nova is not installed)"}
-         (rig-strip/card-status-text {:state :error :error "Output driver :acme/nova is not installed"}
+         (rig-strip/card-status-text {:state :error :kind :not-installed :driver :acme/nova :error "Output driver :acme/nova is not installed"}
                                      (assoc nova :driver-installed? false)))
       "short on the card; the sentence, what to do and the raw text in its tooltip")
   (is (= {:text "Driver not responding" :tone :fault
@@ -48,7 +49,8 @@
          (rig-strip/card-status-text {:state :error :kind :safety :error "Safety error: output off" :detail "boom"} nova)))
   (is (= {:text "Can't find host" :tone :fault
           :tooltip "Nova: can't find nova.invalid on the network. Check its host name. (java.net.UnknownHostException: nova.invalid)"}
-         (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: nova.invalid"}
+         (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: nova.invalid"
+                                      :cause {:class "java.net.UnknownHostException" :message "nova.invalid"}}
                                      (assoc nova :host "nova.invalid" :port 7255)))
       "no Java class name on the card")
   (is (= {:text "Streaming · 60.0 fps" :tooltip "Streaming · 60.0 fps" :tone nil}
@@ -82,7 +84,8 @@
         "streaming, it says so, in amber, and never claims the laser gets nothing")
     (is (= "Streaming · 60.0 fps" (:text (rig-strip/card-status-text {:state :streaming :fps 60.0} (assoc truss :reach answering)))))
     (is (= "Can't find host"
-           (:text (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: x"} (assoc truss :reach silent))))
+           (:text (rig-strip/card-status-text {:state :error :error "java.net.UnknownHostException: x"
+                                               :cause {:class "java.net.UnknownHostException" :message "x"}} (assoc truss :reach silent))))
         "an error, as before")))
 
 (deftest rig-header-text-test
@@ -137,7 +140,7 @@
                  (assoc-in [:chains :projector-effects :a :items]
                            [{:id id :effect-id :axis-transform :enabled? true
                              :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                 (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})
+                 (assoc-in [:list-ui (tg/laser-list :a)] {:selected-ids #{id} :last-selected-id id})
                  (desc/main-window :projectors))
         mirror-x (desc/by-id tree "param-mirror-x-check")
         clamp (desc/by-id tree (str "clamp-after-transform-" id))]

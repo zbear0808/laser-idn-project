@@ -1,9 +1,8 @@
 (ns laser-show.events.handlers.timecode
   "The timecode settings ([:config :timecode], this machine's settings.edn):
-   the source (MTC, LTC or Art-Net), offset, freewheel, LTC's audio input and
-   channel, MTC's MIDI input. The LTC line is the device worker's: requests
-   carry a :request-id and only the latest's answer counts. :timecode/sync
-   (at start) opens the saved line when LTC is the source."
+   the source (MTC, LTC or Art-Net), offset, freewheel, LTC's audio input and channel, MTC's MIDI input.
+   The LTC line is the device worker's: requests carry a :request-id and only the latest's answer counts.
+   The worker's own checks (:input/devices-checked) open the saved line at start, or once it is back."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.input.status :as status]
@@ -62,19 +61,17 @@
     {}))
 
 (defn- handle-ltc-opened
-  [{:keys [state device channel error] :as event}]
+  [{:keys [state] :as event}]
   (if (h/latest-request? state :ltc :line event)
     {:state (-> state
                 (h/answered-request :ltc :line)
-                (update-in [:backend :input :ltc] assoc
-                           :open (when device {:device device :channel channel})
-                           :error error))}
+                (status/with-ltc-line event))}
     {}))
 
 (defn- handle-ltc-closed
   [{:keys [state] :as event}]
   (if (h/latest-request? state :ltc :line event)
-    {:state (-> state (h/answered-request :ltc :line) (update-in [:backend :input :ltc] assoc :open nil :error nil))}
+    {:state (-> state (h/answered-request :ltc :line) (status/with-ltc-line {}))}
     {}))
 
 (defn handle
@@ -97,11 +94,6 @@
                             (if (= :ltc (:source (config state)))
                               (merge listing (line-effects state))
                               listing))
-    :timecode/sync (if (or (= :ltc (:source (config state)))
-                           (get-in state [:backend :input :ltc :open])
-                           (get-in state [:backend :input :ltc :requests :line]))
-                     (line-effects state)
-                     {})
     :timecode/ltc-listed (handle-ltc-listed event)
     :timecode/ltc-opened (handle-ltc-opened event)
     :timecode/ltc-closed (handle-ltc-closed event)

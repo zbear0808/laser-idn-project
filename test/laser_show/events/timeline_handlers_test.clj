@@ -1,6 +1,7 @@
 (ns laser-show.events.timeline-handlers-test
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
@@ -30,6 +31,8 @@
 (def u #uuid "00000000-0000-0000-0000-00000000e001")
 (def u2 #uuid "00000000-0000-0000-0000-00000000e002")
 
+(def ^:private tracks-list (chain-paths/tracks-list u))
+
 (defn- show-state
   ([cue] (show-state base-state cue))
   ([state cue] (assoc-in state [:chains :shows u] cue)))
@@ -44,13 +47,13 @@
   (let [s0 (-> base-state
                (assoc-in [:chains :shows] {u (empty-show) u2 (empty-show)})
                (assoc-in [:ui :timeline-editor u] {:selection #{:x} :cursor-beat 8.0 :zoom-x 80.0})
-               (assoc-in [:list-ui [:timeline-tracks u]] {:selected-ids #{:t}}))
+               (assoc-in [:list-ui tracks-list] {:selected-ids #{:t}}))
         s1 (:state (timeline-handlers/handle {:event/type :timeline/set-cursor-beat :show-id u2 :beat 4.0 :state s0}))
         s2 (:state (timeline-handlers/handle {:event/type :timeline/select-items :show-id u2 :ids [:y] :state s1}))]
     (testing "editing another show's view leaves this one alone"
       (is (= {:selection #{:x} :cursor-beat 8.0 :zoom-x 80.0} (get-in s2 [:ui :timeline-editor u])))
       (is (= {:cursor-beat 4.0 :selection #{:y}} (get-in s2 [:ui :timeline-editor u2])))
-      (is (= {:selected-ids #{:t}} (get-in s2 [:list-ui [:timeline-tracks u]]))))))
+      (is (= {:selected-ids #{:t}} (get-in s2 [:list-ui tracks-list]))))))
 
 (deftest event-show-fallback-test
   (let [s0 (-> base-state
@@ -155,7 +158,7 @@
       (is (= 4.0 (:timeline/duration added)))
       (is (= 4.0 (get-in add-res [:state :ui :timeline-editor u :cursor-beat])))
       (is (= #{(:id added)} (get-in add-res [:state :ui :timeline-editor u :selection])))
-      (is (= #{(:track-id added)} (get-in add-res [:state :list-ui [:timeline-tracks u] :selected-ids])))))
+      (is (= #{(:track-id added)} (get-in add-res [:state :list-ui tracks-list :selected-ids])))))
 
   (testing "advances cursor beat for successive additions"
     (let [s1 (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle}))
@@ -170,7 +173,7 @@
   (testing "sets selected-ids and last-selected-id in canonical list-ui state"
     (let [track-id (random-uuid)
           result (run (show-state (empty-show)) {:event/type :timeline/select-track :track-id track-id})
-          ui-state (get-in result [:state :list-ui [:timeline-tracks u]])]
+          ui-state (get-in result [:state :list-ui tracks-list])]
       (is (= #{track-id} (:selected-ids ui-state)))
       (is (= track-id (:last-selected-id ui-state))))))
 
@@ -179,7 +182,7 @@
     (let [result (run (show-state (empty-show)) {:event/type :timeline/add-track})
           tracks (:tracks (show-of (:state result)))
           new-track (last tracks)
-          ui-state (get-in result [:state :list-ui [:timeline-tracks u]])]
+          ui-state (get-in result [:state :list-ui tracks-list])]
       (is (seq tracks))
       (is (= #{(:id new-track)} (:selected-ids ui-state)))
       (is (= (:id new-track) (:last-selected-id ui-state))))))
@@ -297,8 +300,11 @@
         (is (= {:enabled? true :start 4.0 :duration 4.0} (loop-of s)) "one that starts inside ends at 8")))
     (testing "a grid timeline (an older file's, in [:chains :cue-chains]) made shorter: its loop too"
       (let [cell (show-of s0)
-            s (-> s0 (tg/with-cue [0 0] cell) (history/mark-clean))
-            out (pipe s {:event/type :chain/set-items :domain :timeline-items :entity-key (tg/ck 0 0) :items [(clip :a 0.0)]})]
+            s (-> s0
+                  (tg/with-cue [0 0] cell)
+                  (assoc-in [:list-ui (tg/cue-list 0 0) :selected-ids] #{:b})
+                  (history/mark-clean))
+            out (pipe s {:event/type :list/delete-selected :list (tg/cue-list 0 0)})]
         (is (= {:enabled? false :start 8.0 :duration 6.0} (get-in out (tg/cue-path out [0 0] :loop))))))
     (testing "an edit that doesn't shorten the show leaves a loop inside it alone"
       (is (= (loop-of s0) (loop-of (op s0 {:op :set-length :beats 32.0})))))
@@ -381,26 +387,6 @@
       (is (= {:enabled? true :start 10.0 :duration 6.0}
              (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
 
-(deftest update-tracks-deleting-track-deletes-its-clips-test
-  (let [s0 (-> (show-state {:editor-type :timeline
-                            :tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}
-                                     {:id :t2 :type :track}]
-                            :items [{:id :a :track-id :t1 :timeline/start 0.0 :timeline/duration 4.0}
-                                    {:id :b :track-id :t2 :timeline/start 0.0 :timeline/duration 4.0}]})
-               (assoc-in [:ui :timeline-editor u :selection] #{:a :b}))
-        cue (fn [tracks]
-              (:state (run s0 {:event/type :timeline/update-tracks :items tracks})))]
-    (testing "deleting the folder deletes the clips of the track inside it"
-      (let [s1 (cue [{:id :t2 :type :track}])]
-        (is (= [:b] (mapv :id (:items (show-of s1)))))
-        (is (= #{:b} (get-in s1 [:ui :timeline-editor u :selection])))))
-    (testing "reordering or regrouping keeps every clip"
-      (let [s1 (cue [{:id :t2 :type :track} {:id :t1 :type :track}])]
-        (is (= [:a :b] (mapv :id (:items (show-of s1)))))))
-    (testing "a show that isn't there isn't made (it was a cleared cell's)"
-      (let [s (update-in s0 [:chains :shows] dissoc u)]
-        (is (= {:state s} (run s {:event/type :timeline/update-tracks :items [{:id :t9 :type :track}]})))))))
-
 (deftest apply-op-prunes-selection-test
   (let [s0 (-> (show-state {:editor-type :timeline
                             :tracks [{:id :t1 :type :track}]
@@ -427,7 +413,6 @@
    {:event/type :timeline/apply-op :op {:op :set-tempo :bpm 128.0}}
    {:event/type :timeline/quantize-selection}
    {:event/type :timeline/apply-quantize-settings}
-   {:event/type :timeline/update-tracks :items [{:id :t2 :type :track}] :history/description "Reorder Items"}
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
    {:event/type :timeline/set-track-target :track-id :t1 :target :auto/left}
@@ -501,9 +486,16 @@
     (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 16.0)
           s1 (:state (run s0 {:event/type :timeline/play}))]
       (is (= 0.0 (:start-beat (timing-at s1))))))
-  (testing ":from overrides the cursor"
-    (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 3.0}))]
-      (is (= 3.0 (:start-beat (timing-at s1)))))))
+  (testing ":from overrides the cursor, unless it is no number"
+    (doseq [[from beat] [[3.0 3.0] [##NaN 6.0] ["3" 6.0]]]
+      (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 6.0)
+            s1 (:state (run s0 {:event/type :timeline/play :from from}))]
+        (is (= beat (:start-beat (timing-at s1))) (pr-str from)))))
+  (testing "a start counts one \"any cue start\", a pause and a resume none"
+    (doseq [[type starts] [[:timeline/play-from-cursor [1 1 2]] [:timeline/continue-play [1 1 1]] [:timeline/toggle-play [1 1 1]]]]
+      (is (= starts (map #(get-in % [:playback :pulses :cue :id])
+                         (rest (reductions #(:state (run %1 {:event/type %2})) (transport-state) (repeat 3 type)))))
+          (str type)))))
 
 (deftest show-transport-uses-show-key-test
   (let [s0 (-> (transport-state)
@@ -538,6 +530,10 @@
   (let [s1 (:state (run (transport-state) {:event/type :timeline/seek :beat 5.0}))]
     (is (= 5.0 (get-in s1 [:ui :timeline-editor u :cursor-beat])))
     (is (nil? (timing-at s1))))
+  (testing "a beat that is no number moves neither the cursor nor a playing show"
+    (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 2.0}))]
+      (doseq [beat [nil ##NaN ##Inf "4"]]
+        (is (= s1 (:state (run s1 {:event/type :timeline/seek :beat beat}))) (pr-str beat)))))
   (testing "seeking a playing timeline asks the show clock to move it, once per seek"
     (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 0.0}))
           s2 (:state (run s1 {:event/type :timeline/seek :beat 9.0}))
@@ -585,8 +581,14 @@
 
 (deftest chasing-timeline-ignores-transport-test
   (let [s0 (assoc-in (transport-state) [:chains :shows u :timeline/chase] :mtc)]
-    (doseq [t [:timeline/play :timeline/toggle-play :timeline/stop]]
-      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))))
+    (doseq [t [:timeline/play :timeline/stop]]
+      (is (= s0 (:state (run s0 {:event/type t}))) (str t)))
+    (testing "a Play button says why"
+      (doseq [t [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+              :let [s (:state (run s0 {:event/type t}))]]
+        (is (= [(:playback s0) (get-in s0 [:ui :shows]) "Follows timecode. Set Sync to Off to play it by hand."]
+               [(:playback s) (get-in s [:ui :shows]) (get-in s [:ui :notice :text])])
+            (str t))))))
 
 (deftest seek-ignored-while-chasing-test
   (let [s0 (-> (transport-state)
@@ -666,10 +668,7 @@
                         :items [{:id :c :type :preset :preset-id :circle :track-id :t
                                  :timeline/start 0.0 :timeline/duration 4.0}]})
         raw (assoc-in s0 [:chains :shows u :items 0 :track-id] nil)
-        out (events/handle-event-pipeline {:event/type :chain/set-items :domain :timeline-items
-                                           :entity-key [:show u]
-                                           :items (:items (show-of raw))
-                                           :state s0})]
+        out (events/handle-event-pipeline {:event/type :timeline/apply-op :show-id u :op {:op :set-length :beats 8.0} :state raw})]
     (is (= :t (get-in (show-of (:state out)) [:items 0 :track-id]))
         "a clip without a track is put back on one, as a grid timeline's is")))
 
@@ -704,13 +703,13 @@
                                       {:id :e1 :effect-id :scale :params {} :enabled? true}]}]})
       (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u})
       (assoc-in [:ui :timeline-editor u :selection] #{})
-      (assoc-in [:list-ui [:timeline-tracks u]] {:selected-ids #{:t2} :last-selected-id :t2})))
+      (assoc-in [:list-ui tracks-list] {:selected-ids #{:t2} :last-selected-id :t2})))
 
 (defn- add-effect [s extra]
   (:state (run s (merge {:event/type :timeline/add-effect-to-item :item-id :rotation} extra))))
 
 (defn- selection-of [s] (get-in s [:ui :timeline-editor u :selection]))
-(defn- sidebar-of [s] (get-in s [:list-ui [:timeline-tracks u] :selected-ids]))
+(defn- sidebar-of [s] (get-in s [:list-ui tracks-list :selected-ids]))
 
 (deftest add-effect-with-index-and-select-target-test
   (testing "a clip: inserted at :index, the clip and its track get selected"
@@ -1921,12 +1920,12 @@
     (is (= [[pa-t1]] (->> (:state (run s0 {:event/type :timeline/group-selected-tracks :track-id pa-t1}))
                           show-of :tracks (filter model/track-group?) (mapv #(mapv :id (:items %)))))
         "Group names its track, with none selected")
-    (let [s2 (assoc-in s0 [:list-ui [:timeline-tracks u] :selected-ids] #{pa-t1})
+    (let [s2 (assoc-in s0 [:list-ui tracks-list :selected-ids] #{pa-t1})
           s3 (:state (run s2 {:event/type :timeline/group-selected-tracks}))
           folder (first (filter model/track-group? (:tracks (show-of s3))))]
       (is (some? folder))
       (is (= [pa-t1] (mapv :id (:items folder))))
-      (let [s4 (:state (run (assoc-in s3 [:list-ui [:timeline-tracks u] :selected-ids] #{(:id folder)})
+      (let [s4 (:state (run (assoc-in s3 [:list-ui tracks-list :selected-ids] #{(:id folder)})
                             {:event/type :timeline/ungroup-selected-track}))]
         (is (empty? (filter model/track-group? (:tracks (show-of s4)))))))))
 

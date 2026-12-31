@@ -6,6 +6,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers :as handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
             [laser-show.test-support.desc :as desc]
@@ -16,6 +17,7 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.text :as text]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
+            [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.reroute-editor :as reroute-dialog]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]))
@@ -29,9 +31,9 @@
 
 (defn- refused?
   [state event]
-  (let [result ((show-lock/wrap-show-lock (fn [_] {:state ::handled}))
-                (assoc event :state (assoc-in state [:ui :show-lock?] true)))]
-    (not= ::handled (:state result))))
+  (let [result ((show-lock/wrap-show-lock handlers/handle-event)
+                (assoc event :state (-> state (assoc-in [:ui :show-lock?] true) (assoc-in [:ui :show-lock-notice] nil))))]
+    (some? (get-in result [:state :ui :show-lock-notice]))))
 
 (defn- edit-event
   [{:keys [on-change desc]} v]
@@ -69,7 +71,10 @@
       (fn? handler) (let [out (atom [])]
                       (with-redefs [events/dispatch! (fn [e] (swap! out conj e) nil)]
                         (try (handler (probe d prop))
-                             (catch Exception _ nil)))
+                             (catch Exception e
+                               (when-not (= :text-field (:fx/type d))
+                                 (throw (ex-info "this control's handler can't be asked what it sends"
+                                                 (select-keys d [:fx/type :id]) e))))))
                       @out)
       :else [])))
 
@@ -146,12 +151,14 @@
   (check-view!
    {:view "the Projectors tab: the strip's On box, the inspector, the rig settings"
     :state (-> (desc/starter-state) lasers
+               (desc/run {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
                (assoc-in [:projectors :a :tags] #{:crowd-scanning})
                (assoc-in [:projector-ui :active-projector] :a))
     :tab :projectors
     :rows (into
-           [{:commit true :id "projector-host-field" :value "10.0.0.1" :edit "10.0.0.50" :event :projectors/update-settings}
-            {:commit true :id "projector-port-field" :value "7255" :edit "7300" :event :projectors/update-settings}
+           [{:commit true :id "projector-host-field" :value "10.0.0.1" :edit "10.0.0.50" :event :projectors/update-driver-config}
+            {:commit true :id "projector-port-field" :value "7255" :edit "7300" :event :projectors/update-driver-config}
+            {:commit true :id "projector-service-field" :value "1" :edit "2" :event :projectors/update-driver-config}
             {:commit true :id "projector-scan-rate-field" :value "25000" :edit "30000" :event :projectors/update-settings}]
            (row-maps
             [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]
@@ -238,13 +245,26 @@
                   (tg/assoc-cue-in [0 0] [:items 0 :target] :auto/left)
                   (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
         item (get-in state (tg/cue-path state [0 0] :items 0 :id))
-        set-target {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id item}]
+        set-target {:event/type :cue-chain/set-item-target :cue-key (tg/ck 0 0) :item-id item}]
     (check-view!
      {:view "an item's target chip, Combine too"
       :state state
       :desc {:fx/type cue-editor/cue-chain-editor-dialog}
       :rows (row-maps [[nil [set-target :auto/left] true false :cue-chain/set-item-target]
                       [nil [set-target :auto/right] false true :cue-chain/set-item-target]])})))
+
+(deftest effects-cell-list-test
+  (let [reroute {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
+        cell (tg/fx-list 4 2)]
+    (check-view!
+     {:view "an effects cell's list: a Reroute's Enabled box, and its group's"
+      :state (-> (desc/starter-state)
+                 (tg/with-fx [4 2] {:active? true :items [reroute {:id :g :type :group :items [(assoc reroute :id :in-group)]}]})
+                 (desc/run {:event/type :effect-chain/open-editor :col 4 :row 2}))
+      :desc {:fx/type effect-editor/effect-chain-editor-dialog}
+      :rows (row-maps [[nil [cell :rr :enabled?] true false :list/set-enabled]
+                       [nil [cell :g :enabled?] true false :list/set-enabled]
+                       [nil [cell :in-group :enabled?] true false :list/set-enabled]])})))
 
 (def ^:private show-id
   #uuid "00000000-0000-0000-0000-0000000000e1")

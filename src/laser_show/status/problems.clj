@@ -4,7 +4,6 @@
    condition does; a kept one (:at-ms, :count) stays until it is dismissed or put right.
    No row's event starts light. Pure."
   (:require [laser-show.common.text :as phrases]
-            [laser-show.input.status :as status]
             [laser-show.status.words :as words]))
 
 (defn- open-card
@@ -83,12 +82,12 @@
     (assoc (failure id group :warning text settings) :go go)))
 
 (defn midi-rows
-  "A row for each connected MIDI input that was pulled out ([:backend :input :midi],
-   while it is on), until it is back or Disconnect gives it up."
-  [{:keys [pulled-devices] :as midi}]
-  (if (status/midi-enabled? midi)
-    (mapv #(live-failure [:midi-pulled %] :input (str "MIDI input " % " is unplugged: it connects when it is back"))
-          (sort pulled-devices))
+  "A row for each saved MIDI input that isn't connected (:missing-devices), while
+   MIDI is on, until it is or Disconnect forgets it."
+  [{:keys [enabled? missing-devices]}]
+  (if enabled?
+    (mapv #(live-failure [:midi-missing %] :input (str "MIDI input " % " isn't connected: it connects when it is back"))
+          (sort missing-devices))
     []))
 
 (defn djlink-rows
