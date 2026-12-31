@@ -39,7 +39,7 @@
 - § 5's rows are in a `deftest` of their own beside `chain-run-says-how-it-ran-test`, since they share stubs. A hang fails after 10 s.
 - `effects.clj` grew by about 50 lines, not 40 changed.
 
-A NaN parameter on an effect that is made again is reported twice that tick: its count rises faster, and the log limit holds.
+A NaN parameter on an effect that is made again is reported twice that tick, and so is a show's effect that can never be made for the new count (by the chain's run, then by the one-by-one run). Its count, and the "still failing: N times" log line, read double; the log limit holds.
 
 ## Timing probe
 
@@ -94,3 +94,20 @@ It prints the median and p99 of `projector-frame` over `CALLS` calls (20,000, af
 ## The shared stash
 
 `git stash` is one list for every worktree. At 19:04 my `stash pop` took lane `inputs`' stash and theirs took mine. Both are recovered: their stash is intact at `029d6032`, and my worktree and commits hold none of their files. My next commit then made git's `rerere` record this branch's side as the resolution of seven of their files (the shared `rr-cache`); I deleted those seven entries. If a merge of `inputs` prints "Resolved … using previous resolution", check that file.
+
+## Fix round
+
+From `review-points-fail.md`, on `ee4da8581`. I reproduced both of its findings first.
+
+| Commit | What |
+|---|---|
+| `ab06b0d3f` | the fix and its tests (`Safety-reviewed:`) |
+| `0ab97b871` | the `Sync:` line |
+
+- **Made only for a count it meets.** After a count change `run-stages` remakes the effects up to and including the next frame-op (`remade-to-next-op`), and the rest once that op has run. When the count is back to the first one, the stages made at the start are used as they are.
+- **Tests:** `a-chain-makes-its-effects-for-the-count-they-meet-test` has 13 → 7 → 20 and 13 → 7 → 13 points before an effect that can't be made for 7: a show for three ticks, a calibration and the test pattern, with the counts it was made for, no errors and nothing logged. Red before the fix in all three. An effect that does meet 7 is dark and named, for a calibration and the test pattern.
+- **The name:** the "couldn't be made for n points" sentence uses the user's name for the effect. `effect-name` moved from `multi_engine.clj` to `effects.clj`, and the card's messages use it too.
+- **Scorecard:** `:chain-recount` 86,506 → 86,434; its baseline stays at 86,506. The other metrics of § 9 are unchanged or within 1 B.
+- **Checks:** the focused namespaces above but `open-sweep` green again (150 tests, 6,318 assertions), kondo and the reflection check clean. TLC exit 0, every result as recorded, model unchanged. The skill's `multi_engine.clj` line numbers were a line or two off already; they are right again.
+- **Unchanged (§ 5, row 3):** every effect is still made once for the chain's first count, before anything runs. One that can't be made for that count is skipped in a show and darkens a calibration, even if it would only have met another.
+- **Not this lane's:** `comments-test/short-docstrings` is red on `ee4da8581`, with six docstrings too long in `events/handlers/input.clj`, `events/handlers/timecode.clj`, `input/devices.clj` (two), `state/core.clj` and `state/domains.clj`.

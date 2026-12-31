@@ -21,7 +21,6 @@
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
-            [laser-show.common.text :as phrases]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
@@ -112,10 +111,6 @@
       zone-error (assoc [:safety id] {:message zone-error})
       chain-error (assoc [:projector-effects id] {:message chain-error}))))
 
-(defn- effect-name
-  [{:keys [effect-id] :as item}]
-  (or (phrases/own-name item) (:name (effects/get-effect effect-id)) (name effect-id)))
-
 (deftype ^:private ChainFailed [why unknown?])
 
 (defn- chain-failed?
@@ -133,7 +128,7 @@
     (cond
       (seq unknown) (ChainFailed. (unknown-calibration-message unknown) true)
       (seq failed) (ChainFailed. (str "Its calibration failed at "
-                                      (str/join ", " (distinct (map effect-name failed)))
+                                      (str/join ", " (distinct (map effects/effect-name failed)))
                                       ", so it stays dark")
                                  false)
       :else (chain-threw error))))
