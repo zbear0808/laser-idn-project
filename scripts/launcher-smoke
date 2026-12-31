@@ -15,8 +15,10 @@ Sets JAVA_TOOL_OPTIONS (which a jpackage launcher's JVM reads, where it ignores
 JDK_JAVA_OPTIONS) to the app folder and the headless JavaFX platform. Waits up to
 LAUNCHER_SMOKE_TIMEOUT seconds (default 120) for "Laser Show application
 started" in the log, then stops the launcher and prints the log. With
-LAUNCHER_SMOKE_VERSION set, the log's start line must name that version.
-Exit: 0 started, 1 it exited first, timed out or named another version, 2 usage.
+LAUNCHER_SMOKE_VERSION set, the log's start line must name that version. With
+LAUNCHER_SMOKE_EXPECT set, it also waits for that text in the log.
+Exit: 0 started, 1 it exited first, timed out, named another version or never
+logged the text, 2 usage.
 EOF
 }
 
@@ -68,6 +70,8 @@ while [ $SECONDS -lt $end ]; do
   sleep 1
 done
 [ $result = exited ] && [ -r "$log" ] && grep -q "$started" "$log" && result=started
+expect=${LAUNCHER_SMOKE_EXPECT:-}
+while [ $result = started ] && [ $SECONDS -lt $end ] && ! grep -qF "$expect" "$log" && kill -0 $pid 2>/dev/null; do sleep 1; done
 stop_launcher
 show_output
 
@@ -79,4 +83,8 @@ if [ -n "${LAUNCHER_SMOKE_VERSION:-}" ] && ! grep -qF "Laser Show $LAUNCHER_SMOK
   echo "launcher-smoke: the log's start line doesn't name version $LAUNCHER_SMOKE_VERSION" >&2
   exit 1
 fi
-echo "launcher-smoke: started"
+if ! grep -qF "$expect" "$log"; then
+  echo "launcher-smoke: the log never said \"$expect\"" >&2
+  exit 1
+fi
+echo "launcher-smoke: started${expect:+, and the log said \"$expect\"}"
