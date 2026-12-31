@@ -217,7 +217,7 @@
                                                (.write out piece))))))
                       (when-not @wrote?
                         (throw (ex-info (str name " wrote nothing.") {}))))
-                    {})
+                    {:no-atomic-move :replace})
     (let [warning (when (map? @answer) (:warning @answer))]
       (when (and (string? warning) (not (str/blank? warning))) warning))))
 

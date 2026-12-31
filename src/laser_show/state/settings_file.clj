@@ -61,7 +61,7 @@
    as it was."
   [path doc]
   (try
-    (files/replace! path (files/text-writer (str header (ser/serialize doc :pretty? true))) {})
+    (files/replace! path (files/text-writer (str header (ser/serialize doc :pretty? true))) {:no-atomic-move :replace})
     {:at (System/currentTimeMillis)}
     (catch Exception e
       (log/warn "Could not write" (str path) "-" (ex-message e))

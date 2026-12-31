@@ -621,7 +621,7 @@
         amount [:chains :effect-chains (tg/fid 1 1) :items 0 :params :amount]
         exits (atom [])
         during-write (atom ::not-written)
-        publish! @#'files/move-into-place!
+        publish! @#'files/move-atomically!
         exit-with-save! (fn []
                           (events/event-handler {:event/type :file/exit})
                           (events/event-handler {:event/type :file/confirm-save}))]
@@ -638,7 +638,7 @@
           (let [b-bytes (file-bytes b-path)
                 moves (atom 0)]
             (state/swap-state! (constantly dirty))
-            (with-redefs-fn {#'files/move-into-place! (fn [& _]
+            (with-redefs-fn {#'files/move-atomically! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "B.zip.tmp" "B.zip" "can't replace it in one step")))}
               #(events/event-handler {:event/type :file/save-as-result :file-path b-path
@@ -650,7 +650,7 @@
             (is (empty? @exits))))
         (testing "0.42 and the cue named \"#object\": A.zip is replaced, then marked saved, then Exit, once"
           (state/swap-state! (constantly (assoc-in dirty (conj amount :value) 0.42)))
-          (with-redefs-fn {#'files/move-into-place! (fn [staged target]
+          (with-redefs-fn {#'files/move-atomically! (fn [staged target]
                                                            (reset! during-write (:project (state/get-raw-state)))
                                                            (publish! staged target))}
             exit-with-save!)

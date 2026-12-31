@@ -66,7 +66,7 @@
    path as it was."
   [path projects]
   (try
-    (files/replace! path (files/text-writer (str header (ser/serialize {:projects projects} :pretty? true))) {})
+    (files/replace! path (files/text-writer (str header (ser/serialize {:projects projects} :pretty? true))) {:no-atomic-move :replace})
     {:at (System/currentTimeMillis)}
     (catch Exception e
       (log/warn "Could not write" (str path) "-" (ex-message e))

@@ -238,7 +238,7 @@
                       export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
                   (files/replace! path (fn [^OutputStream out]
                                          (vreset! why (export! (fn [^bytes piece] (.write out piece)))))
-                                  {})
+                                  {:no-atomic-move :replace})
                   (cond-> {:path path} @why (assoc :dark-reason @why)))
          :error #(files/failure :write (path-name path) %)
          :message (str "Couldn't export the ILDA file " path)}))

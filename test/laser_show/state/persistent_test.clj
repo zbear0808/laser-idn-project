@@ -713,12 +713,14 @@
         (testing "a member left out"
           (is (false? (:saved? (persistent/write-project! path (dissoc newer "hardware.edn")))))
           (kept? "without hardware.edn"))
-        (testing "the move onto A.zip fails"
+        (testing "a file system that can't move a file in one step: refused, never a plain replace"
           (let [moves (atom 0)]
-            (with-redefs-fn {#'files/move-into-place! (fn [& _]
+            (with-redefs-fn {#'files/move-atomically! (fn [& _]
                                                              (swap! moves inc)
                                                              (throw (AtomicMoveNotSupportedException. "A.zip.tmp" "A.zip" "can't replace it in one step")))}
-              #(is (false? (:saved? (persistent/write-project! path newer)))))
+              #(is (= {:saved? false
+                       :reason "its disk can't replace a file in one step, so it wasn't saved, and the old file is untouched"}
+                      (persistent/write-project! path newer))))
             (is (= 1 @moves) "written and read back: it got as far as the move"))
           (kept? "the move failed"))
         (testing "Save As to a new file, refused: there is still no file"
@@ -741,14 +743,14 @@
         staged #(first (remove #{"A.zip"} (names-in dir)))
         calls (atom [])
         force! @#'files/force-to-disk!
-        publish! @#'files/move-into-place!]
+        publish! @#'files/move-atomically!]
     (try
       (is (:saved? (persistent/write-project! path good)))
       (testing "the whole zip is forced, then moved"
         (with-redefs-fn {#'files/force-to-disk! (fn [out]
                                                 (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
                                                 (force! out))
-                         #'files/move-into-place! (fn [from to]
+                         #'files/move-atomically! (fn [from to]
                                                       (swap! calls conj [:move])
                                                       (publish! from to))}
           #(is (= {:saved? true} (persistent/write-project! path newer))))

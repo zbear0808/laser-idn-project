@@ -405,7 +405,7 @@
         (fail problem))
       (let [target (io/file dir (str n ".new"))
             replaced? (.exists (io/file dir n))]
-        (files/replace! target #(Files/copy (.toPath src) ^OutputStream %) {})
+        (files/replace! target #(Files/copy (.toPath src) ^OutputStream %) {:no-atomic-move :replace})
         (log/info "Add-on" (:id descriptor) (:version descriptor) "installed as" (.getAbsolutePath target))
         {:file target :replaced? replaced? :descriptor (descriptor-keys descriptor)}))))
 

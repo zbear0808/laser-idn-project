@@ -94,7 +94,8 @@
   (let [file (io/file path)]
     (try
       (files/replace! file (files/text-writer (str header (ser/serialize doc :pretty? true)))
-                      {:before-move! (fn [_]
+                      {:no-atomic-move :replace
+                       :before-move! (fn [_]
                                        (when (and (.exists file) (parse file))
                                          (Files/copy (.toPath file) (.toPath (sibling path ".bak"))
                                                      (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))})

@@ -511,11 +511,8 @@
   (when (not= (comparable files) (comparable (read-project (str staged))))
     (throw (ex-info "what was written didn't read back the same, so the old file was kept" {}))))
 
-(defn write-project!
-  "Write files (project-files) to zip-path, never half (files/replace!), read
-   back equal (a NaN equal to a NaN) before it takes zip-path's place. {:saved? true}, else {:saved? false
-   :reason} (logged once, in the notice's words) with zip-path as it was."
-  [zip-path files]
+(defn- write-zip!
+  [zip-path files no-atomic-move]
   (let [refuse (fn [why]
                  (log/error "Not saving" zip-path "-" why)
                  {:saved? false :reason why})]
@@ -531,11 +528,25 @@
         (let [binaries (ilda-store/bytes-of (keys (referenced-ilda files)))]
           (files/replace! zip-path
                           #(ser/save-to-zip! % files (update-keys binaries ilda-files/zip-member))
-                          {:before-move! #(check-read-back! files %)})
+                          {:no-atomic-move no-atomic-move
+                           :before-move! #(check-read-back! files %)})
           {:saved? true}))
       (catch Exception e
         (log/error e "Could not save project" zip-path)
         {:saved? false :reason (files/reason :write (.getName (io/file zip-path)) e)}))))
+
+(defn write-project!
+  "Write files (project-files) to zip-path, never half: read back equal (a NaN equal to a NaN), then moved on in
+   one step, refused where the file system can't. {:saved? true}, else {:saved? false :reason} (logged once, in
+   the notice's words) with zip-path as it was."
+  [zip-path files]
+  (write-zip! zip-path files :refuse))
+
+(defn write-recovery-zip!
+  "write-project! for the recovery copy, which is replaced in more than one
+   step where the file system can't do it in one."
+  [zip-path files]
+  (write-zip! zip-path files :replace))
 
 (defn get-default-project-filename
   "A default project file name, with no folder: project-yyyy-MM-dd-HHmmss.zip."

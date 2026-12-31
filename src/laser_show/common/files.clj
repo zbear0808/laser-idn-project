@@ -18,10 +18,9 @@
   (second (re-matches #"(?s).* \((.+)\)" (str message))))
 
 (defn reason
-  "Why throwable t stopped op (:read or :write) of the file the user knows as
-   file-name, for the end of a sentence: \"no permission to write friday.zip\",
-   \"A.zip is in the way\", a file system's reason, else u/error-text. Never a
-   temp file's path."
+  "Why throwable t stopped op (:read or :write) of the file the user knows as file-name,
+   for the end of a sentence: \"no permission to write friday.zip\", \"A.zip is in the way\",
+   a file system's reason, else u/error-text."
   [op file-name ^Throwable t]
   (let [fallback (u/error-text t)]
     (cond
@@ -48,12 +47,19 @@
   [^Path from ^Path to]
   (Files/move from to (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
+(defn- refusal
+  [^Path to]
+  (str "its disk can't replace a file in one step, so it wasn't saved"
+       (when (.exists (.toFile to)) ", and the old file is untouched")))
+
 (defn- move-into-place!
-  [^Path from ^Path to]
+  [^Path from ^Path to no-atomic-move]
   (try
     (move-atomically! from to)
-    (catch AtomicMoveNotSupportedException _
-      (Files/move from to (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))))
+    (catch AtomicMoveNotSupportedException e
+      (case no-atomic-move
+        :replace (Files/move from to (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
+        :refuse (throw (ex-info (refusal to) {} e))))))
 
 (defn- delete-temp!
   [^Path temp]
@@ -63,12 +69,10 @@
       (log/error "Could not remove the temporary file" (str temp) "-" (ex-message e)))))
 
 (defn replace!
-  "Writes path whole or leaves it as it was: (write! out), out a buffered
-   OutputStream on a new temp file beside path (its folder made), forced to
-   disk and closed; then (before-move! temp), a File it can read, whose throw
-   refuses the write; then moved onto path, in one step where the file system
-   can. A throw goes on, the temp file deleted. nil."
-  [path write! {:keys [before-move!]}]
+  "Writes path whole, or throws and leaves it as it was: (write! out) to a temp file beside it, forced to
+   disk; (before-move! temp), whose throw refuses it; then moved onto path in one step, or where the file
+   system can't, by :no-atomic-move, a plain :replace or :refuse (an ex-info that says so)."
+  [path write! {:keys [no-atomic-move before-move!]}]
   (let [target (.toAbsolutePath (.toPath (io/file path)))
         temp (.resolveSibling target (str "." (.getFileName target) "." (random-uuid) ".tmp"))]
     (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
@@ -81,7 +85,7 @@
         (force-to-disk! file-out))
       (when before-move!
         (before-move! (.toFile temp)))
-      (move-into-place! temp target)
+      (move-into-place! temp target no-atomic-move)
       nil
       (catch Throwable t
         (delete-temp! temp)

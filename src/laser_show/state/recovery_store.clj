@@ -73,8 +73,8 @@
     (log-once! problem)
     (let [edn (edn-file rig-path)]
       (try
-        (files/replace! edn (files/text-writer (pr-str {:source source})) {})
-        (let [{:keys [saved? reason]} (persistent/write-project! (str (zip-file rig-path)) files)]
+        (files/replace! edn (files/text-writer (pr-str {:source source})) {:no-atomic-move :replace})
+        (let [{:keys [saved? reason]} (persistent/write-recovery-zip! (str (zip-file rig-path)) files)]
           (if saved?
             (reset! !logged-reason nil)
             (log-once! reason)))
