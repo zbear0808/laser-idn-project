@@ -62,7 +62,7 @@ From `review-inputs.md` (`835d313d8`, `b5d4ada1a`) and `review-structure.md` (`3
 | Finding | What was done |
 |---|---|
 | inputs 1: a busy OSC port leaks | `open-server!` binds and closes a plain socket first, so a busy port starts no thread. It then makes osc-clj's peer and binds it itself, not through `osc-server`. **A port taken between the two is cleaned up, not only bounded:** the peer is stopped, bound to any free port so its listening thread ends, joined and closed. Its sending thread, which osc-clj polls every 10 s, ends within that: at most 4 at a 3 s try |
-| inputs 2: LTC that stops at once | A reader that ends before 200 chunks (about 1 s) is a failure, told once. The wait grows: 2, 4, 8, then 10 checks (30 s). "Works again" is told once it has read 200 chunks. A line opened again keeps the position heard before (`ltc/reopened!`) |
+| inputs 2: LTC that stops at once | A growing wait between tries, replaced in the second round (below). A line opened again keeps the position heard before (`ltc/reopened!`) |
 | inputs 3: Link's switch | The derived value is merged last. `clean-settings` drops the keys the defaults don't have, for the five inputs, the CDJ network and timecode |
 | inputs 4: a MIDI list that fails | `list-devices` throws: the check logs it once until it works. Refresh and Connect log it and get an answer |
 | docstrings | The six are within the cap, checked in a fresh JVM |
@@ -76,4 +76,18 @@ From `review-inputs.md` (`835d313d8`, `b5d4ada1a`) and `review-structure.md` (`3
 
 **On the merge with integration (`4671bc3db`):** 861 focused unit tests, 0 failures; `comments-test`, `docs-test`, `or-defaults-test` and four of the lane's namespaces in a fresh JVM, 101 tests, 0 failures; the six UI namespaces, 59 tests, 0 failures; kondo clean, reflection at its baseline. The merge had no conflict.
 
-**Known limits.** An input that reads for over a second and then dies, again and again, is still opened and told each time. The reader thread's own "stopped reading" warning is logged for the first death only, which no test counts.
+### Second round
+
+From `review-inputs-2.md` (`b904fcaf7`). All three findings held.
+
+| Finding | What was done |
+|---|---|
+| 1: a dying LTC input relights the show | After two short runs in a row the app stops trying and says once "keeps stopping: press Refresh". The first short run gets one more try, at the next check. This replaces the growing wait, `:quiet?` and "reads again" |
+| 2: Refresh | It sets the count to none, with a live reader too, and tries at once. An input that dies after it is told once its second try dies too: up to about 6 s after the first death, at 3 s checks |
+| 3: a bad `[:timecode :ltc]`, and one failure stopping the rest | `clean-settings` takes only a map. `status/wanted-device` reads one kind's settings, inside that kind's own `checked` |
+
+**A short run is under 30 s of audio read**, counted in samples, so a line that is open but silent of samples doesn't pass. 30 s is long enough to see the meter move, go back to the show and believe it, and longer than a loose plug usually holds. The price: pulling a good cable twice, each within 30 s of its coming back, also needs Refresh, and the message says so. A run that ends because the input went away counts the same, as a loose USB cable looks just like that.
+
+**Words:** the error line now says what happens next ("isn't there: it opens when it is back", "Could not open …: trying again", "keeps stopping: press Refresh"), and the signal label only "Input lost" or "Not open".
+
+**Tests.** Red first on the first round's `src`: `an-ltc-input-that-keeps-stopping-waits-for-refresh-test` (a reader dying at once, and after 300 chunks), `one-devices-failure-leaves-the-others-open-test`, `input-settings-contract-test`, and the lifecycle walk (3 of its 5 seeds), which now has readers dying after a short and a long run and compares the live line with a model after each step. Its 200-seed sweep is still the integrator's. On the committed code: 772 focused unit tests, 47 in a fresh JVM (`comments-test` and `docs-test` included) and 24 headless UI tests, 0 failures; kondo clean, reflection at its baseline.
