@@ -299,7 +299,7 @@
                                                        :children [(preset-settings show-id (settings-of opened))]})))))
                             (take rows-drawn rows))
                  (empty? rows) (conj (field-label (str "No " (name kind))))
-                 (pos? left) (conj (assoc (field-label (str "and " left " more, on the track")) :id "timeline-contents-more")))}))
+                 (pos? left) (conj (assoc (field-label (str "and " left " more" (when (= :clips kind) ", on the track"))) :id "timeline-contents-more")))}))
 
 (defn- contents-list
   [{:keys [entity] :as props}]

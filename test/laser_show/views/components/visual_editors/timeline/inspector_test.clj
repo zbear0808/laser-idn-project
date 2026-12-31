@@ -132,6 +132,9 @@
             :rows [{:id :left :name "Left" :holds (str main-left " clips")} {:id :middle :name "Middle" :holds "2 tracks"}]}
            (listed #{} :sides)) "a folder's own tracks and folders")
     (is (= {:kind :clips :total 0 :rows []} (listed #{} :empty)))
+    (doseq [[kind text] [[:clips "and 5 more, on the track"] [:cues "and 5 more"]]]
+      (is (= text (:text (field (#'inspector/contents-body {:held {:kind kind :total 105 :rows (mapv (fn [i] {:id i :name "Circle"}) (range 105))}})
+                                "timeline-contents-more")))))
     (doseq [selection [#{:early} #{:p} #{:early :late} #{}]]
       (is (nil? (listed selection nil)) (pr-str selection)))))
 
