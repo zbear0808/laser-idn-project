@@ -115,3 +115,10 @@ Reply "all ★", or name the ones you'd change.
 | 220 clips, 9 of them at the cursor | 1.4 ms | 3.1 ms | 3.9 ms | 5.2 ms |
 
 Under the 8 ms at p95, so `still` stays on the FX thread.
+
+**After wave 3's reviews, 2026-12-30, `763104e75` on `timeline-panel/picture-loop`.**
+- **The still follows a drag in a visual editor** (review-w3-rest 1). It draws `live-edits/render-state` of app state and the live edits, and both are in what it compares with the last picture. It leaves the clock's own `tick-state` alone. Red first: a Scale dragged to 0.25 and 0.5 drew full width both times. **NEW** `editor-picture-test/a-still-follows-a-drag-test`.
+- **What it adds to a draw:** with no drag, one read of the live edits and one identity check at every draw, and nothing to what is drawn. During a drag, each new position is a new still, up to 30 a second, where there was none before; each runs the drag's newest events (one a value or point moved) through the event handlers' inner pipeline first. *Unverified*: the timing above changed a setting in app state, so it holds the still but not that pipeline.
+- **A drag left still past its press's deadline** keeps its last picture until app state or the edits change, as the clock's own memo does.
+- `moment` reads the editor's view through `editor-defaults/view` (review-w3-structure 6).
+- Left as it is, by the answered table: a cursor at a clip's very end shows the clip's middle (rest 4).
