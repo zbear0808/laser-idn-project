@@ -267,7 +267,7 @@
           (doseq [selector menus
                   :let [^MenuButton button (in-window stage selector)]]
             (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage)))
-            (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isDisabled button)))))
+            (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (not (.isDisabled button))))))
             (ui/scroll-into-view! selector)
             (ui/on-fx-thread #(do (when (.isFocusTraversable button) (.requestFocus button)) (.show button)))
             (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing button))))
