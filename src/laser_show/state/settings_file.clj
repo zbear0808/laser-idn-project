@@ -7,7 +7,6 @@
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
-            [laser-show.common.files :as files]
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
            [java.nio.file CopyOption Files StandardCopyOption]))
@@ -57,12 +56,7 @@
           :else (unreadable file "it isn't a map"))))))
 
 (defn write!
-  "Writes doc to path (files/replace!). {:at ms}, or {:error reason} with path
+  "Writes doc to path (ser/write-file!). {:at ms}, or {:error reason} with path
    as it was."
   [path doc]
-  (try
-    (files/replace! path (files/text-writer (str header (ser/serialize doc :pretty? true))) {:no-atomic-move :replace})
-    {:at (System/currentTimeMillis)}
-    (catch Exception e
-      (log/warn "Could not write" (str path) "-" (ex-message e))
-      {:error (files/reason :write (.getName (io/file path)) e)})))
+  (ser/write-file! path header doc {:no-atomic-move :replace}))

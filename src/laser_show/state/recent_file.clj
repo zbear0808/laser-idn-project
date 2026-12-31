@@ -9,7 +9,6 @@
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.common.app-dirs :as app-dirs]
-            [laser-show.common.files :as files]
             [laser-show.state.serialization :as ser]))
 
 (def max-projects
@@ -62,15 +61,10 @@
     (into [p] (comp (remove #{p}) (take (dec max-projects))) projects)))
 
 (defn write!
-  "Writes projects to path (files/replace!). {:at ms}, or {:error reason} with
+  "Writes projects to path (ser/write-file!). {:at ms}, or {:error reason} with
    path as it was."
   [path projects]
-  (try
-    (files/replace! path (files/text-writer (str header (ser/serialize {:projects projects} :pretty? true))) {:no-atomic-move :replace})
-    {:at (System/currentTimeMillis)}
-    (catch Exception e
-      (log/warn "Could not write" (str path) "-" (ex-message e))
-      {:error (files/reason :write (.getName (io/file path)) e)})))
+  (ser/write-file! path header {:projects projects} {:no-atomic-move :replace}))
 
 (defn remember!
   "Put file-path first in recent.edn at path. The result of write!."
