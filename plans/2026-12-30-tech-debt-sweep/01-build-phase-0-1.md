@@ -82,9 +82,10 @@ Phases 2 and 3. Don't build the "full" version where a check named a smaller one
 - `ui_test/{rig_strip,toolbar,streaming_status}_test.clj` still start the fake DAC on the OS's own ports, and `cue_chain_list_test.clj` builds its own mouse events (`tools`). Wait for the test audit's deletions.
 - "Configuration sent after 260 ms, limit 250" went red once in each of two lanes, with the machine busy: `renders-once-per-tick-test` (`files`) and `output-lifecycle-test` (`tools`). Look at it in the full run.
 - The other plain sliders (calibration brightness, quantize amount, zoom, seek) change nothing Undo keeps, and Split width already coalesces: nothing to fix.
-- Open question for the owner: should the editor stay open when Undo takes back the first preset, name or trigger mode of a slot opened empty? ★ Yes.
+- **Answered by the owner (2026-12-30), built:** the editor stays open on the empty cell when Undo takes back the first item, name or trigger mode of a slot opened empty (`events/cell_editors.clj`). One opened on a cell that already held something still closes when Undo takes the cell.
 
 - A key whose release was lost, then pressed again and really held, keeps its first press's hold limit, so it can go off early. It fails dark, and While-held keys do the same (`review-holds-2.md`).
+- `hello-test/scan-finds-units-over-loopback-test` went red once in a full run (2026-12-30, another JVM busy): it found neither fake DAC in its real 500 ms. Green 5 of 5 alone, in the next full run and in CI. Likely timing, not proved; if it comes back, give the scan a longer window.
 - A second window says its settings aren't saved only on the Projectors tab, not in Settings (`files`; D10's wording is met).
 - `events/core.clj` is at 1,001 lines; its file effects are the part to move out (tech-debt 04).
 
