@@ -107,11 +107,11 @@
         piece (piece-over window a b 0)]
     (when-not (neg? piece)
       (aset ^booleans (.-shown p) i true)
-      (when (neg? (piece-over window a b (+ piece 2)))
-        (let [lo (Math/max a (aget window piece))
-              hi (Math/min b (aget window (inc piece)))]
-          (when (< (- hi lo) (- (- b a) eps))
-            (cut-line! p i lo hi)))))))
+      (let [lo (Math/max a (aget window piece))
+            hi (Math/min b (aget window (inc piece)))]
+        (when (and (< (- hi lo) (- (- b a) eps))
+                   (neg? (piece-over window a b (+ piece 2))))
+          (cut-line! p i lo hi))))))
 
 (defn- show-dot!
   [^Path p ^long i ^doubles window]
