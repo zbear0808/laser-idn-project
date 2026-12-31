@@ -23,7 +23,8 @@
 
 (deftest status-band-follows-state-test
   (let [live (streaming rig-state {:a {:state :streaming :fps 60.0} :b {:state :streaming :fps 60.0}})
-        failed {:state :error :error "java.net.UnknownHostException: 10.0.0.5"}]
+        failed {:state :error :error "java.net.UnknownHostException: 10.0.0.5"
+                :cause {:class "java.net.UnknownHostException" :message "10.0.0.5"}}]
     (is (= ["LASERS OFF" "No laser yet: Scan finds one, or Add Manual…"] (said (domains/build-initial-state))))
     (is (= ["LASERS OFF" "Stream is off"] (said (assoc-in rig-state [:playback :active-cues] {}))) "nothing plays")
     (is (= ["NO OUTPUT" "A cue plays, but Stream is off"] (said (assoc-in rig-state [:playback :playing?] true))))

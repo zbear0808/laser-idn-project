@@ -7,7 +7,11 @@
 
 (def ^:private balcony {:name "Balcony" :host "10.0.0.5" :port 7255})
 
-(defn- raw [^Throwable e] (output-errors/message e))
+(defn- failed
+  [e]
+  (let [{:keys [message cause]} (output-errors/failure e)]
+    (cond-> {:state :error :error message}
+      cause (assoc :cause cause))))
 
 (deftest laser-error-sentences-test
   (testing "the exceptions the IDN driver meets, as the status words them"
@@ -15,43 +19,47 @@
             :text "Balcony: can't find balcony-laser.invalid on the network"
             :fix "Check its host name."
             :raw "java.net.UnknownHostException: balcony-laser.invalid"}
-           (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "balcony-laser.invalid"))}
+           (words/laser-error (failed (java.net.UnknownHostException. "balcony-laser.invalid"))
                               (assoc balcony :host "balcony-laser.invalid"))))
     (is (= "Balcony: can't find truss.local on the network"
-           (:text (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "truss.local: unknown host"))}
+           (:text (words/laser-error (failed (java.net.UnknownHostException. "truss.local: unknown host"))
                                      (assoc balcony :host "truss.local"))))
         "the host the card has, not the JDK's \"x: unknown host\"")
     (is (= "Balcony: can't find truss.local on the network"
-           (:text (words/laser-error {:state :error :error (raw (java.net.UnknownHostException. "truss.local: unknown host"))}
+           (:text (words/laser-error (failed (java.net.UnknownHostException. "truss.local: unknown host"))
                                      (dissoc balcony :host)))))
     (is (= {:short "Can't reach it" :text "Balcony: no network on this computer reaches 10.0.0.5"
             :fix "Check the cable or Wi-Fi." :raw "java.net.SocketException: Network is unreachable"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Network is unreachable"))} balcony)))
+           (words/laser-error (failed (java.net.SocketException. "Network is unreachable")) balcony)))
     (is (= "No answer"
-           (:short (words/laser-error {:state :error :error (raw (java.net.NoRouteToHostException. "No route to host"))} balcony))
-           (:short (words/laser-error {:state :error :error (raw (java.net.SocketException. "Host is down"))} balcony))))
+           (:short (words/laser-error (failed (java.net.NoRouteToHostException. "No route to host")) balcony))
+           (:short (words/laser-error (failed (java.net.SocketException. "Host is down")) balcony))))
     (is (= "Balcony: 10.0.0.5 doesn't answer"
-           (:text (words/laser-error {:state :error :error (raw (java.net.NoRouteToHostException. "No route to host"))} balcony))))
+           (:text (words/laser-error (failed (java.net.NoRouteToHostException. "No route to host")) balcony))))
     (is (= {:short "Port refused" :text "Balcony: 10.0.0.5 refuses port 7255" :fix "Check its port and IDN input."
             :raw "java.net.PortUnreachableException: ICMP Port Unreachable"}
-           (words/laser-error {:state :error :error (raw (java.net.PortUnreachableException. "ICMP Port Unreachable"))} balcony)))
+           (words/laser-error (failed (java.net.PortUnreachableException. "ICMP Port Unreachable")) balcony)))
     (is (= {:short "Not allowed" :text "Balcony: this computer won't send to 10.0.0.5"
             :fix "A firewall may block UDP port 7255." :raw "java.net.SocketException: Permission denied"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Permission denied"))} balcony)))
+           (words/laser-error (failed (java.net.SocketException. "Permission denied")) balcony)))
     (is (= "Not allowed"
-           (:short (words/laser-error {:state :error :error (raw (java.net.BindException. "Permission denied"))} balcony)))
+           (:short (words/laser-error (failed (java.net.BindException. "Permission denied")) balcony)))
         "how the JDK reports a send the OS refuses")
     (is (= {:short "Frame too big" :text "Balcony: a frame is too big to send to 10.0.0.255 in one packet"
             :fix "Draw fewer points. A broadcast address takes smaller packets than the laser's own."
             :raw "java.net.SocketException: Message too long"}
-           (words/laser-error {:state :error :error (raw (java.net.SocketException. "Message too long"))}
-                              (assoc balcony :host "10.0.0.255")))))
+           (words/laser-error (failed (java.net.SocketException. "Message too long"))
+                              (assoc balcony :host "10.0.0.255"))))
+    (is (= {:short "Can't find host" :text "Balcony: can't find truss.local on the network" :fix "Check its host name."
+            :raw "LSPS can't find host truss.local"}
+           (words/laser-error (failed (ex-info "LSPS can't find host truss.local" {} (java.net.UnknownHostException. "truss.local")))
+                              {:name "Balcony"}))
+        "a driver that words the exception itself keeps the advice"))
   (testing "the runtime's own messages"
-    (is (= {:short "No host" :text "Balcony has no host address" :fix "Set its host on its card." :raw "No host"}
-           (words/laser-error {:state :error :error "No host"} balcony)))
     (is (= {:short "Driver not installed" :text "Balcony: its driver, :acme/nova, isn't installed"
             :fix "Put its add-on in the Add-ons folder." :raw "Output driver :acme/nova is not installed"}
-           (words/laser-error {:state :error :error "Output driver :acme/nova is not installed"} balcony)))
+           (words/laser-error {:state :error :kind :not-installed :driver :acme/nova
+                               :error "Output driver :acme/nova is not installed"} balcony)))
     (is (= {:short "Driver not responding" :text "Balcony: its driver isn't responding" :fix "Turn it off."
             :raw "The output driver is not responding"}
            (words/laser-error {:state :error :kind :stuck :error "The output driver is not responding"} balcony)))
@@ -63,7 +71,7 @@
            (words/laser-error {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true} balcony)))
     (is (= {:short "Output stopped" :text "Balcony's output stopped unexpectedly" :fix "Turn it off and on."
             :raw "The streaming thread ended"}
-           (words/laser-error {:state :error :error "The streaming thread ended"} balcony))))
+           (words/laser-error {:state :error :kind :ended :error "The streaming thread ended"} balcony))))
   (testing "nil unless the status is an error"
     (is (nil? (words/laser-error {:state :streaming :fps 60.0} balcony)))
     (is (nil? (words/laser-error nil balcony)))))

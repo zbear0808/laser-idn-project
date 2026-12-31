@@ -17,7 +17,22 @@
     (is (= "java.net.SocketException: Network is unreachable"
            (output-errors/message (java.net.SocketException. "Network is unreachable"))))
     (is (= "java.lang.NullPointerException" (output-errors/message (NullPointerException.)))))
-  (is (= "No host" (output-errors/message "No host")) "a string as it is"))
+  (testing "failure adds the java.net exception under it, whose message says which failure of the network it is"
+    (doseq [[e expected]
+            [[(java.net.SocketException. "Host is down")
+              {:message "java.net.SocketException: Host is down" :cause {:class "java.net.SocketException" :message "Host is down"}}]
+             [(ex-info "LSPS can't find host x" {} (java.net.UnknownHostException. "x"))
+              {:message "LSPS can't find host x" :cause {:class "java.net.UnknownHostException" :message "x"}}]
+             [(ex-info "gone" {} (java.net.SocketException.))
+              {:message "gone" :cause {:class "java.net.SocketException" :message ""}}]
+             [(ex-info "E-stop active" {}) {:message "E-stop active"}]
+             ["In use by ShowCtl" {:message "In use by ShowCtl"}]]]
+      (is (= expected (output-errors/failure e)))))
+  (testing "a later failure of a key replaces both"
+    (output-errors/report! [:engine :a] (java.net.SocketException. "Host is down"))
+    (is (= {:class "java.net.SocketException" :message "Host is down"} (get-in (output-errors/snapshot) [[:engine :a] :cause])))
+    (output-errors/report! [:engine :a] "In use by ShowCtl")
+    (is (= {:message "In use by ShowCtl" :count 2} (dissoc (get (output-errors/snapshot) [:engine :a]) :first-ms :last-ms :logged-ms)))))
 
 (deftest logs-once-then-throttled-test
   (let [now (atom 1000)

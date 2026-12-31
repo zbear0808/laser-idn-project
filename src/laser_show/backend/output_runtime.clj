@@ -122,6 +122,14 @@
       (se/start! (:engine entry) open-after-ms)
       true)))
 
+(defn- not-built
+  [t]
+  (let [{:keys [message cause]} (output-errors/failure t)
+        {:keys [kind driver]} (ex-data t)]
+    (cond-> {:state :error :error message}
+      cause (assoc :cause cause)
+      (= :not-installed kind) (assoc :kind kind :driver driver))))
+
 (defn- create-engine
   [id projector]
   (try
@@ -130,7 +138,7 @@
       (if (contains? (ex-data t) :driver)
         (log/warn "Output: can't start" id "-" (ex-message t))
         (log/error t "Output: can't build the engine of" id))
-      (swap! !intent assoc-in [:failed id] (output-errors/message t))
+      (swap! !intent assoc-in [:failed id] (not-built t))
       nil)))
 
 (defn- start-engine! [id projector fp open-after-ms]
@@ -211,7 +219,7 @@
   [{:keys [stats driver-status busy? running? thread] :as observation} errors id now-ns]
   (let [safety-error (:message (get errors [:safety id]))
         engine-error (:message (get errors [:engine id]))
-        error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
+        {:keys [cause] error :message} (some #(get errors [% id]) [:engine :provider :projector-effects])
         {:keys [frames-sent draw-fps scan-limited? fit]} stats
         {driver-level :level driver-message :message driver-info :info} driver-status]
     (cond->
@@ -219,9 +227,10 @@
        safety-error {:state :error :kind :safety :error "Safety error: output off" :detail safety-error}
        (stuck? observation now-ns) {:state :error :kind :stuck :error "The output driver is not responding"}
        error (cond-> {:state :error :error error}
+               cause (assoc :cause cause)
                (and engine-error busy?) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       (and running? (= :ended thread)) {:state :error :error "The streaming thread ended"}
+       (and running? (= :ended thread)) {:state :error :kind :ended :error "The streaming thread ended"}
        (zero? (long frames-sent)) {:state :starting}
        :else (cond-> {:state :streaming :fps (/ (Math/round (* 10.0 (double draw-fps))) 10.0)}
                scan-limited? (assoc :scan-limited? true)
@@ -262,8 +271,9 @@
 
 (defn status
   "Pure-data status, or nil when stopped with nothing running: {:engines :wanted :pending?
-   :projectors {id {:state :fps :scan-limited? :warning :error :kind :busy? :low? :load
-   :driver-info}}}; :fps counts frames drawn, not sent; :kind :safety|:stuck; :busy? device in use."
+   :projectors {id {:state :fps :scan-limited? :warning :error :cause :kind :driver :busy? :low? :load
+   :driver-info}}}; :fps counts frames drawn, not sent; :cause output-errors/failure's; :kind :safety,
+   :stuck, :ended or :not-installed (then :driver names it); :busy? device in use."
   []
   (let [registry @!registry
         {:keys [wanted failed busy?]} @!intent
@@ -278,9 +288,7 @@
                            (map (fn [id]
                                   [id (if-let [e (get-in registry [id :engine])]
                                         (engine-status e (status-errors state errors id) id)
-                                        (if-let [message (get failed id)]
-                                          {:state :error :error message}
-                                          {:state :starting}))]))
+                                        (get failed id {:state :starting}))]))
                            (distinct (concat (keys wanted) (keys registry))))}))))
 
 (defn- poll-driver-statuses!

@@ -630,7 +630,7 @@
     (dispatch! {:event/type :idn/start-multi-streaming})
     (is (wait-for-senders! 1))
     (is (wait-settled!))
-    (is (= {:state :error :error "Output driver :acme/nova is not installed"}
+    (is (= {:state :error :kind :not-installed :driver :acme/nova :error "Output driver :acme/nova is not installed"}
            (get-in (output-runtime/status) [:projectors :nova])))
     (is (= #{:a} (set (keys (output-runtime/registry)))) "the other projector streams")
     (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "the projector is kept as it is (OD-10)")

@@ -9,11 +9,6 @@
            [java.time.format DateTimeFormatter]
            [java.util Locale]))
 
-(defn- class-and-message
-  [raw]
-  (let [[_ cls msg] (re-matches #"(?s)((?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_$]*)(?::\s*(.*))?" (str raw))]
-    (when cls {:class cls :message (str msg)})))
-
 (defn- named
   [card-name text]
   (str card-name ": " text))
@@ -62,22 +57,20 @@
   "{:short :text :fix :raw} for a projector's :error status on card {:name :host
    :port}: :short for the card, :text the sentence, :fix what to do (or nil),
    :raw the status's own text. nil for any other status."
-  [{:keys [state kind error detail busy?]} {card-name :name :as card}]
+  [{:keys [state kind driver error cause detail busy?]} {card-name :name :as card}]
   (when (= :error state)
     (let [raw (str error)
-          [_ driver-id] (re-matches #"Output driver (\S+) is not installed" raw)
           words (cond
                   (= :safety kind) {:short "Safety: dark" :text (named card-name "its safety check failed, so it is dark")
                                     :fix "Open its card."}
                   (= :stuck kind) {:short "Driver not responding" :text (named card-name "its driver isn't responding")
                                    :fix "Turn it off."}
                   busy? {:short raw :text (named card-name (str (str/lower-case (subs raw 0 1)) (subs raw 1))) :fix nil}
-                  (= "No host" raw) {:short "No host" :text (str card-name " has no host address") :fix "Set its host on its card."}
-                  driver-id {:short "Driver not installed" :text (named card-name (str "its driver, " driver-id ", isn't installed"))
-                             :fix "Put its add-on in the Add-ons folder."}
-                  (= "The streaming thread ended" raw) {:short "Output stopped" :text (str card-name "'s output stopped unexpectedly")
-                                                        :fix "Turn it off and on."}
-                  :else (or (some-> (class-and-message raw) (network-error card))
+                  (= :not-installed kind) {:short "Driver not installed" :text (named card-name (str "its driver, " driver ", isn't installed"))
+                                           :fix "Put its add-on in the Add-ons folder."}
+                  (= :ended kind) {:short "Output stopped" :text (str card-name "'s output stopped unexpectedly")
+                                   :fix "Turn it off and on."}
+                  :else (or (some-> cause (network-error card))
                             {:short raw
                              :text (if (str/starts-with? raw (str card-name ":")) raw (named card-name raw))
                              :fix nil}))]

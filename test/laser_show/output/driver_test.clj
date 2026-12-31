@@ -182,7 +182,7 @@
   (let [error (try (driver/projector-config {:driver :acme/nova :driver-config {:serial "NV-00123"}}) nil
                    (catch clojure.lang.ExceptionInfo e e))]
     (is (= "Output driver :acme/nova is not installed" (ex-message error)))
-    (is (= {:driver :acme/nova} (ex-data error)))))
+    (is (= {:kind :not-installed :driver :acme/nova} (ex-data error)))))
 
 (deftest config-that-cant-be-built-says-why-test
   (let [error-of #(try (driver/projector-config %) nil (catch clojure.lang.ExceptionInfo e e))]

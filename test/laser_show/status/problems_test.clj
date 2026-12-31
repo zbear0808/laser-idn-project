@@ -20,7 +20,8 @@
                :go open
                :actions [{:label "Open card" :event open}
                          {:label "Turn off" :event {:event/type :projectors/set-enabled :projector-id :a :enabled? false}}]}]
-             (rows {:a {:state :error :error "java.net.NoRouteToHostException: No route to host"} :b {:state :streaming}}))))
+             (rows {:a {:state :error :error "java.net.NoRouteToHostException: No route to host"
+                        :cause {:class "java.net.NoRouteToHostException" :message "No route to host"}} :b {:state :streaming}}))))
     (is (= [["Laser L: Corner Pin skipped" :warning] ["Laser L draws 14 fps (its minimum is 20)" :warning]]
            (mapv (juxt :text :level)
                  (rows {:a {:state :streaming :warning "Corner Pin skipped" :low? true :load {:guard-fps 14 :min-fps 20}}}))))
