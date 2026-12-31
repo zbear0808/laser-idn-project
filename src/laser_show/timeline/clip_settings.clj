@@ -2,7 +2,7 @@
   "What several clips of a timeline share, for the panel that edits them together: their
    length, target, colour and, when they are one preset, its settings. Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.presets :as presets]
+            [laser-show.animation.param-specs :as param-specs]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.takes :as takes]))
@@ -15,15 +15,6 @@
 
 (def ^:private content-types
   #{:text :ilda-file})
-
-(defn- parameters
-  [clip]
-  (when (= :preset (:type clip))
-    (:parameters (presets/presets-by-id (:preset-id clip)))))
-
-(defn- has-color?
-  [clip]
-  (boolean (some #(and (= :red (:key %)) (:color-group? %)) (parameters clip))))
 
 (defn- held
   [{k :key :keys [default]} clip]
@@ -56,7 +47,7 @@
 
 (defn- shared-color
   [clips]
-  (let [specs (filterv (comp (set color-keys) :key) (parameters (first clips)))]
+  (let [specs (filterv (comp (set color-keys) :key) (param-specs/item-parameters (first clips)))]
     {:ids (ids-of clips)
      :values (into {} (map (juxt :key #(held % (first clips)))) specs)
      :mixed? (boolean (seq (mixed-keys specs clips)))}))
@@ -64,7 +55,7 @@
 (defn- shared-params
   [clips]
   (let [clip (first clips)
-        specs (into [] (remove #(or (contains? content-types (:type %)) (:color-group? %))) (parameters clip))]
+        specs (into [] (remove #(or (contains? content-types (:type %)) (:color-group? %))) (param-specs/item-parameters clip))]
     (when (and (seq specs) (apply = (map :preset-id clips)))
       {:ids (ids-of clips) :preset-id (:preset-id clip) :parameters specs
        :values (:params clip) :mixed (mixed-keys specs clips)})))
@@ -77,7 +68,7 @@
   (let [clips (filterv #(contains? ids (:id %)) (:items cue))
         timed (into [] (remove takes/mark?) clips)
         lights (filterv takes/makes-light? clips)
-        colored (filterv has-color? lights)]
+        colored (filterv param-specs/has-color? lights)]
     (u/assoc-some {:count (count clips)}
                   :length (when (seq timed) (shared-length timed))
                   :target (when (seq lights) (shared-target lights explain))

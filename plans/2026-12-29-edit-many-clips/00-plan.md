@@ -221,6 +221,13 @@ Reply "★", or name the letter you'd rather have.
   - `:timeline/apply-clip-look` keeps its one `:clip-id`: Looks are left out for several.
 - **Escape** with several clips selected clears the selection first (from a number box: leaves the box, then clears), and the next press is BLACKOUT. The dark-controls test has a row for it (`:cancels`).
 
+**Phase 1, after its review** (2026-12-30, `brief-fixes3.md`, lane A). Each was red first.
+- A clip's whole-number setting stays one from its slider: the NaN check above had made 64 into 64.0.
+- The panel and the edit ask one `has-color?`, in NEW `animation/param_specs.clj`, where `item-param-spec` now is.
+- **Custom Color from "Mixed"** was worse than a hidden swatch: the whole dialog was a checkerboard at 0 % opacity (seen headless). A mixed picker now holds an opaque near-white that no palette has, with its swatch hidden, and the dialog opens on it.
+- **Master** (`cadfeb796`) brought one current selection (`tc/select-clips`): adding an effect to several clips, and revealing one, use it. Its test cuts are kept.
+- **Tests,** focused, after merging master: 404 unit tests and TestFX `timeline-editor-test`, `timeline-record-test`, `color-picker-test`, `dark-controls-test` (88), all green; kondo and reflection clean. The full suites haven't run.
+
 **Phase 5** (2026-12-30, `58d1216d5`, same branch). As written.
 - **Red first:** 2 failures in `gesture-test`; `model-test` had no `model/landing-track`.
 - **Tests,** focused, all green: `model-test`, `take-edits-test`, `takes-walk-test` (default seeds), `automation-test`, `region-test`, `gesture-test`, `canvas-input-test`, `timeline-handlers-test`, `open-sweep-test`, `comments-test`, and TestFX `timeline-editor-test`. kondo and reflection clean.

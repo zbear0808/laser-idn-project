@@ -103,4 +103,5 @@ Branch `timeline-panel/clips`, 2026-12-30. The faults were as written.
   - The README image wasn't taken again for P2: it shows a clip, which P2 doesn't change.
 - **The cost, tried once** on a track of about 230 clips: an edit of the show to its render was 30 ms (median) with the list showing, and 22 ms with one clip selected. *Unverified*: 60 edits each, on a machine that other lanes were using.
 - **Master** (Linux's real-time priority, `4008c8f59`) changed nothing for this plan.
+- **After its review** (`brief-fixes3.md`, lane A), each red first: a clip recorded onto two tracks shares no id with its copy, so a listed preset's setting changes one take only (`recording_takes.clj`; older than this plan); "on the track" is said only of a track's clips; "nothing to undo" waits for the event.
 - **Left:** the gate; the walks P2 and P1 again.

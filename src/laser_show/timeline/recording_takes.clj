@@ -207,9 +207,6 @@
             name (str "Take " n)]
         (into {} (map (fn [t] [t {:id (random-uuid) :name name}])) track-ids)))))
 
-(defn- refresh-ids [item]
-  (assoc item :id (random-uuid)))
-
 (defn- pressed?
   [item]
   (and (takes/mark? item) (not (get-in item [:press :continued?]))))
@@ -229,7 +226,7 @@
         per-track (reduce (fn [acc [role items]]
                             (let [ts (filter leaf-ids (get routes role))]
                               (reduce (fn [acc [i t]]
-                                        (update acc t (fnil into []) (if (zero? (long i)) items (mapv refresh-ids items))))
+                                        (update acc t (fnil into []) (if (zero? (long i)) items (mapv chains/deep-copy-item items))))
                                       acc
                                       (map-indexed vector (sort-by #(get track-index %) ts)))))
                           {}
