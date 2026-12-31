@@ -14,9 +14,9 @@
       (do (is (some? title) (str (pr-str id) " has no size, so it hides"))
           (is (nil? (panels/saved-size id 300.0)) (pr-str id))))
     (is (or (nil? inside) (contains? panels/specs inside)) (pr-str id)))
-  (is (= (set (keep (fn [[id {:keys [title]}]] (when title id)) panels/specs))
+  (is (= (set (keep (fn [[id {:keys [title unit]}]] (when (and title unit) id)) panels/specs))
          (set (mapcat vals (vals panels/places))))
-      "every panel that can be hidden has a window and side whose button and keys show it, and no other"))
+      "every panel that can be hidden has a window and side whose button and keys show it, and no other; one that only folds has its button in place"))
 
 (deftest drag-test
   (doseq [[why px start delta total] [["bigger" 310.0 230 80 1200]

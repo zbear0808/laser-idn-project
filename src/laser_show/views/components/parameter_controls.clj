@@ -10,6 +10,7 @@
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
+            [laser-show.css.canvas :as canvas-colors]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]
@@ -205,9 +206,6 @@
     (when c
       (events/dispatch! (assoc event :color [(.getRed c) (.getGreen c) (.getBlue c)])))))
 
-(def ^:private mixed-color
-  (Color/color 1.0 1.0 0.999))
-
 (def ^:private mixed-picker-style
   "-fx-color-label-visible: false; -fx-color-rect-width: 0; -fx-color-rect-height: 0;")
 
@@ -220,7 +218,7 @@
     {:fx/type applied-value/applied-control
      :property :value
      :address [event :color]
-     :value (if mixed? mixed-color (normalized-color red green blue))
+     :value (if mixed? canvas-colors/mixed-picker (normalized-color red green blue))
      :desc (cond-> (-> props
                        (dissoc :current-params :event :mixed? :fx/context)
                        (assoc :fx/type :color-picker

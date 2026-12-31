@@ -125,7 +125,11 @@
   (def safety-blocked-fill (web (:safety-blocked-fill c)))
   (def safety-blocked-hatch (web (:safety-blocked-hatch c)))
   (def safety-blocked-label (web (:safety-blocked-label c)))
-  (def safety-stored (web (:safety-stored c))))
+  (def safety-stored (web (:safety-stored c)))
+  (def mixed-picker
+    "What a colour picker holds for several colours at once: opaque, so its Custom Color
+     window starts visible, and a white no palette has, so none looks picked."
+    (web (:mixed-picker c))))
 
 (def tl-font-ruler (Font/font "System" FontWeight/BOLD 11.0))
 (def tl-font-clip (Font/font "System" FontWeight/BOLD 11.0))
