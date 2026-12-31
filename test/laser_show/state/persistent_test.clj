@@ -313,25 +313,92 @@
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
 
-(deftest session-reset-clears-transient-ui-and-pulses-test
+(def ^:private on-new-and-open
+  [[:reset [[[:playback :playing?] true]
+            [[:playback :active-cues] {[:cue 1] {:run 1}}]
+            [[:playback :chase-stopped] {[:show 1] 2}]
+            [[:playback :requests] {:align {:id 1}}]
+            [[:playback :pulses] {:zone-step {:id 7}}]
+            [[:playback :undeclared] 1]
+            [[:trigger-runtime :activations] {{:source :pad :id [0 0]} {:type :trigger-cue}}]
+            [[:trigger-runtime :held-inputs] #{:a}]
+            [[:recording :armed] {1 #{2}}]
+            [[:recording :session] {:id 1}]
+            [[:recording :log] [{:seq 1}]]
+            [[:vibe-runtime :current] :vibe-2]
+            [[:vibe-runtime :auto?] true]
+            [[:vibe-runtime :held] {:hit {:at 1000 :src :input}}]
+            [[:list-ui :a-list] {:selected-ids #{1}}]
+            [[:history :undo-stack] [{:description "x"}]]
+            [[:project :last-saved] 5]
+            [[:zone-group-ui :selected-group] :crowd]
+            [[:effects :selected-cell] [1 2]]
+            [[:grid :selected-cell] [1 2]]
+            [[:projector-ui :active-projector] :p]
+            [[:projector-ui :active-virtual-projector] :v]
+            [[:projector-ui :calibrating-projector-id] :p]
+            [[:projector-ui :identify] {:p 12345}]
+            [[:ui :notice] {:id 1 :text "x" :level :info}]
+            [[:ui :dialogs :about :open?] true]
+            [[:ui :timeline-editor] {1 {:cursor-beat 4.0}}]
+            [[:ui :vibes] {:selected :vibe-2 :slot :fx}]
+            [[:ui :input-learn] {:active {:learn-id 1} :settings {:midi {:status :timeout}}}]
+            [[:ui :projector-effect-ui-state] {:p1 {:ui-modes {:a :numeric}}}]
+            [[:ui :preview-zone-selector-open] 2]
+            [[:ui :shows :selected] #{1}]
+            [[:ui :shows :editing] {:show-id 1}]
+            [[:ui :shows :manual] 1]
+            [[:ui :browser :playing] {:key 1}]
+            [[:ui :browser :live] {:key 1}]]]
+   [:keep [[[:vibe-runtime :estop?] true]
+           [[:vibe-runtime :blackout?] true]
+           [[:vibe-runtime :latch-gen] 3]
+           [[:recording :settings] {:count-in 2}]
+           [[:recording :next-seq] 9]
+           [[:timing :tap] {:taps [1000]}]
+           [[:projector-ui :calibration-brightness] 0.3]
+           [[:projector-ui :safety-versions] {:serial 4 :by-id {}}]
+           [[:projector-ui :discovered-devices] [{:address "10.0.0.9"}]]
+           [[:projector-ui :scanning?] true]
+           [[:projector-ui :scan-id] 7]
+           [[:projector-ui :broadcast-address] "10.0.0.255"]
+           [[:ui :clipboard] {:type :cue}]
+           [[:ui :active-tab] :shows]
+           [[:ui :problems] {:stored [{:id [:osc]}]}]
+           [[:ui :fullscreen?] true]
+           [[:ui :window-size] {:width 1300.0 :height 850.0}]
+           [[:ui :timeline-prefs] {:snap 0.5}]
+           [[:ui :show-lock?] true]
+           [[:ui :show-lock-notice] {:text "x"}]
+           [[:ui :shows :query] "daft"]
+           [[:ui :shows :scope] :artist]
+           [[:ui :shows :sort] {:column :bpm :dir :desc}]
+           [[:ui :browser :expanded] #{"/a"}]
+           [[:ui :browser :listings] {"/a" {:entries []}}]
+           [[:ui :browser :pending] {"/a" 3}]
+           [[:ui :browser :request] 3]
+           [[:backend :link :link-bpm] 128.0]
+           [[:backend :streaming :running?] true]
+           [[:rig-ui :looked-at] #{:p}]
+           [[:rig-file :requested] 4]
+           [[:recent :shows] [{:file-path "/a.zip"}]]
+           [[:settings-file :path] "/a/settings.edn"]
+           [[:config :osc :port] 9123]
+           [[:projectors] {:p {:name "P"}}]]]])
+
+(deftest new-and-open-keep-or-reset-each-field-test
   (let [base (persistent/begin-document (with-starter-vibes))
-        rows [[[:ui :vibes] {:selected :vibe-2 :slot :fx} false]
-              [[:ui :projector-effect-ui-state] {:p1 {:ui-modes {:a :numeric} :selected-keyframes {:a 2}}} false]
-              [[:ui :input-learn] {:active {:learn-id #uuid "00000000-0000-0000-0000-0000000024f1"
-                                            :owner :learn-all :capture :press
-                                            :target-action {:type :vibe :role :accent}
-                                            :wizard {:queue [:accent] :done [:hit]}}
-                                   :settings {:midi {:status :timeout}}} true]
-              [[:playback :pulses :zone-step] {:id 7} true]]]
-    (doseq [[path busy not-saved?] rows]
-      (let [initial (get-in (domains/build-initial-state) path)
-            s (assoc-in base path busy)]
-        (is (= initial (get-in (persistent/default-show-state s) path)) (str "New " path))
-        (is (= initial (get-in (persistent/apply-loaded-project s (persistent/project-files s) "x.zip") path))
-            (str "Open " path))
-        (when not-saved?
-          (is (not-any? #(= (last path) %) (tree-seq coll? seq (persistent/project-files s)))
-              (str "not saved " path)))))))
+        busy (reduce (fn [s [path v]] (assoc-in s path v)) base (mapcat second on-new-and-open))
+        initial (domains/build-initial-state)]
+    (doseq [[how after] [["New" (persistent/default-show-state busy)]
+                         ["Open" (persistent/apply-loaded-project busy (persistent/project-files base) "x.zip")]]
+            [what rows] on-new-and-open
+            [path v] rows]
+      (is (= (if (= :keep what) v (get-in initial path)) (get-in after path)) (str how ", " (name what) " " path)))
+    (is (= (persistent/project-files base)
+           (persistent/project-files (reduce (fn [s [path v]] (assoc-in s path v)) base
+                                             [[[:ui :input-learn] {:active {:learn-id 1}}] [[:playback :pulses] {:zone-step {:id 7}}]])))
+        "neither a learn nor a press is saved")))
 
 (deftest open-and-new-stop-the-test-pattern-test
   (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
