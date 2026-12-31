@@ -384,6 +384,19 @@
         (is (empty? (get-in state [:recording :log])))
         (is (nil? (recording-takes/write-pass state report)) "handled again: nothing")))))
 
+(deftest a-role-on-two-tracks-shares-no-id-test
+  (let [{:keys [world report]} (section-7-2)
+        inner #uuid "00000000-0000-4000-8000-000000000b01"
+        with-ids (fn [entry] (cond-> entry (:cue entry) (assoc-in [:cue :items 0 :id] inner)))
+        world (-> world
+                  (update-in [:recording :log] (partial mapv with-ids))
+                  (assoc-in [:recording :session :routes :hit] #{t-hit t-intro}))
+        items (get-in (:state (recording-takes/write-pass world report)) [:chains :shows s1 :items])
+        ids (keep :id (tree-seq coll? seq (filter #(or (:take-id %) (:take/source %)) items)))]
+    (is (= #{t-hit t-intro} (into #{} (comp (filter #(and (:take-id %) (seq (:items %)) (= :hit (get-in % [:recorded :role])))) (map :track-id)) items))
+        "the clip is on a take of each")
+    (is (= [] (into [] (keep (fn [[id n]] (when (< 1 n) id))) (frequencies ids))))))
+
 (deftest pass-takes-make-fx-items-test
   (testing "the look's cells become :fx items, from their switch-on's stamp to their switch-off's, or the pass's end"
     (let [chain (fn [name effect-id] {:name name :active? true :items [{:id (keyword name) :effect-id effect-id :enabled? true :params {}}]})
