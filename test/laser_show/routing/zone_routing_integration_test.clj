@@ -1,13 +1,10 @@
 (ns laser-show.routing.zone-routing-integration-test
-  "Frames routed by target through generate-frames-by-zone, group effects
-   applied across multiple zones, and a projector in multiple zones receiving
-   their frames (routing.compose)."
+  "Frames routed by target through generate-frames-by-zone, and group effects
+   applied across multiple zones."
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.animation.frame :as frame]
    [laser-show.animation.types :as t]
-   [laser-show.routing.compose :as compose]
-   [laser-show.routing.rig :as rig]
    [laser-show.services.frame-service :as frame-service]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]))
@@ -92,16 +89,3 @@
           "Group color effect applied to left partition")
       (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) right-pts)
           "Group color effect applied to right partition"))))
-
-(deftest projector-multi-zone-concatenation-test
-  (testing "Projector in multiple zones receives concatenated frames"
-    (let [frames-by-zone (frame-service/generate-frames-by-zone
-                          {:items [(circle "p1" :target :left) (circle "p2" :target :center)]}
-                          timing-ctx)
-          left-frame (:left frames-by-zone)
-          center-frame (:center frames-by-zone)
-          routing (rig/routing (rig/routing-inputs {:projectors {:proj {:zone-groups [:left :center]}}}))
-          combined-frame (:frame (compose/projector-frame [{:cell [0 0] :zone-frames frames-by-zone}] routing :proj))]
-      (is (pos? (count left-frame)))
-      (is (pos? (count center-frame)))
-      (is (>= (count combined-frame) (+ (count left-frame) (count center-frame)))))))

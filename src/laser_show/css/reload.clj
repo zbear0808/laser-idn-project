@@ -1,36 +1,29 @@
 (ns laser-show.css.reload
   "Reloads the CSS namespaces at runtime (the dev menu, hot reload), found from the src
    directory, so a new CSS file needs no list."
-  (:require [clojure.tools.namespace.find :as ns-find]
-            [clojure.java.io :as io]
-            [clojure.string :as str]))
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.tools.logging :as log]
+            [laser-show.dev.reload :as reload]))
 
-(defn- discover-css-namespaces
+(defn css-namespaces
+  "The laser-show.css namespaces under src, each after those it requires."
   []
-  (let [src-dir (io/file "src")
-        css-ns? #(str/starts-with? (str %) "laser-show.css.")
-        core-ns 'laser-show.css.core
-        namespaces (->> (ns-find/find-namespaces-in-dir src-dir)
-                        (filter css-ns?)
-                        (remove #{core-ns})
-                        sort
-                        vec)]
-    (conj namespaces core-ns)))
+  (let [src-dir (io/file "src")]
+    (reload/in-dependency-order (reload/dependency-graph src-dir)
+                                (filter #(str/starts-with? (str %) "laser-show.css.")
+                                        (keys (reload/source-files src-dir))))))
 
 (defn reload-all-styles!
-  "Reloads every CSS namespace and dispatches :dev/reloaded {:kind :styles}, which
-   re-renders with the new URLs. {:success? true :reloaded-count n}, or {:success? false
-   :error msg}."
+  "Reloads every CSS namespace, a colour before the styles made from it, and dispatches
+   :dev/reloaded {:kind :styles}, which re-renders with the new URLs. reload/load-all!'s
+   result, or {:success? false :error msg}."
   []
   (try
-    (let [namespaces (discover-css-namespaces)]
-      (doseq [ns-sym namespaces]
-        (require ns-sym :reload))
-      
+    (let [result (reload/load-all! (css-namespaces))]
       ((requiring-resolve 'laser-show.events.core/dispatch!)
        {:event/type :dev/reloaded :kind :styles})
-      
-      {:success? true :reloaded-count (count namespaces)})
+      result)
     (catch Exception e
-      {:success? false
-       :error (.getMessage e)})))
+      (log/error e "Style reload failed")
+      {:success? false :error (ex-message e)})))

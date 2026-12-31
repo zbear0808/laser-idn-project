@@ -58,10 +58,9 @@
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cell context)
         {:keys [col row active-bank-tab] cell-key :key} dialog-data
-        list-state (fx/sub-ctx context subs/list-ui-state [:effect-chain col row])
-        selected-ids (:selected-ids list-state #{})
         cell-data (fx/sub-ctx context subs/effect-cell-chain col row)
         effect-chain (:items cell-data [])
+        {:keys [selected-ids]} (subs/list-ui context [:effect-chain col row] effect-chain)
         active? (:active? cell-data false)
         [first-selected-path selected-effect] (chains/sole-selected effect-chain selected-ids)
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)

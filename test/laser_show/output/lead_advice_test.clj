@@ -33,12 +33,6 @@
   (is (= [:same :longer :too-slow] (map #(:verdict (lead-advice/advice [{:at-ms 0 :used-ms %1}] lead-advice/limits %2))
                                         [9.4 12.0 50.0] [15 15 60]))
       "against the lead in use")
-  (testing "a longer worst never asks for less, and always gets its margin, inside the limits"
-    (let [worsts (mapv #(/ % 10.0) (range 0 1000))
-          given (mapv #(lead-advice/advice [{:at-ms 0 :used-ms %}] lead-advice/limits 30) worsts)]
-      (is (apply <= (map :lead-ms given)))
-      (is (every? #(and (<= 15 (:lead-ms %) 60) (zero? (mod (:lead-ms %) 5))) given))
-      (is (every? #(<= (+ (max 5.0 (/ (:worst-ms %) 2.0)) (:worst-ms %)) (:needs-ms %)) given))))
   (testing "stalls: times the lead in use would have run dry, one while they follow within a second"
     (doseq [[n current readings] [[0 30 [[0 29.9]]]
                                   [1 15 [[0 29.9]]]

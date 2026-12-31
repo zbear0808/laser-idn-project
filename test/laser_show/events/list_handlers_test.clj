@@ -24,7 +24,7 @@
 (deftest select-item-shift-state-items-range-test
   (let [items [{:id :item-1} {:id :item-2} {:id :item-3} {:id :item-4}
                {:id :item-5} {:id :item-6} {:id :item-7} {:id :item-8}
-               {:id :item-9} {:id :item-10}]
+               {:id :item-9} {:id :item-10} {:id :extra}]
         base-state {:chains {:cue-chains {(tg/cid 0 0) {:items items}}}
                     :list-ui {[:cue-chain 0 0] {:selected-ids #{:item-10}
                                                 :last-selected-id :item-10}}}]
@@ -327,6 +327,19 @@
     (is (not (contains? result :clipboard/read)))
     (is (= [:circle :triangle :square] (pasted-presets result)) "after the selection")
     (is (= "Paste Item(s)" (get-in result [:dispatch :history/description])))))
+
+(deftest a-selection-of-items-that-are-gone-is-none-test
+  (let [gone #uuid "00000000-0000-0000-0000-0000000000dd"
+        with-gone (fn [ids] (assoc-in (cue-state triangle-clip) [:list-ui [:cue-chain 0 0]] {:selected-ids ids :last-selected-id gone}))
+        run (fn [type ids] (list-handlers/handle (assoc (paste-event (with-gone ids)) :event/type type)))]
+    (is (= [:circle :square :triangle] (pasted-presets (run :list/paste-items #{gone}))) "a paste goes to the end")
+    (doseq [type [:list/copy-selected :list/cut-selected :list/delete-selected :list/group-selected]]
+      (is (= {:state (with-gone #{gone})} (run type #{gone})) (str type " has nothing to act on")))
+    (is (= [[id-a id-b]] (mapv #(mapv :id (:items %)) (get-in (run :list/group-selected #{id-a id-b gone}) [:dispatch :items])))
+        "a group takes those still there")
+    (is (= #{id-a id-b} (get-in (list-handlers/handle (assoc (paste-event (with-gone #{id-a gone})) :event/type :list/select-item :item-id id-b :mode :ctrl))
+                                [:state :list-ui [:cue-chain 0 0] :selected-ids]))
+        "and so does a Ctrl+click")))
 
 (deftest paste-with-an-empty-slot-asks-for-the-system-clipboard-test
   (let [event (paste-event (cue-state nil))

@@ -5,26 +5,39 @@
             [clojure.tools.namespace.dependency :as ns-dep]
             [clojure.tools.namespace.find :as ns-find]
             [clojure.tools.namespace.parse :as ns-parse]
+            [laser-show.css.reload :as css-reload]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
             [laser-show.test-support.files :as test-files]))
 
 (defn- src-graph []
-  (#'reload/dependency-graph (io/file "src")))
+  (reload/dependency-graph (io/file "src")))
 
-(deftest every-namespace-comes-after-what-it-requires-test
-  (let [graph (src-graph)
-        order (:namespaces (reload/reload-plan graph (ns-dep/nodes graph)))
-        position (zipmap order (range))
+(defn- loaded-too-early
+  [order]
+  (let [position (zipmap order (range))
         edges (for [decl (ns-find/find-ns-decls-in-dir (io/file "src"))
                     dep (ns-parse/deps-from-ns-decl decl)
                     :let [ns-sym (ns-parse/name-from-ns-decl decl)]
                     :when (and (position ns-sym) (position dep))]
                 [ns-sym dep])]
-    (is (< 100 (count edges)) "the app's namespaces require each other")
-    (is (= (count order) (count position)) "each once")
-    (is (empty? (remove (fn [[ns-sym dep]] (< (position dep) (position ns-sym))) edges)))
-    (is (not-any? #(str/starts-with? (str %) "laser-show.state") order) "app state survives")))
+    {:edges (count edges)
+     :early (remove (fn [[ns-sym dep]] (< (position dep) (position ns-sym))) edges)}))
+
+(deftest every-namespace-comes-after-what-it-requires-test
+  (let [graph (src-graph)
+        order (:namespaces (reload/reload-plan graph (ns-dep/nodes graph)))
+        {:keys [edges early]} (loaded-too-early order)]
+    (is (< 100 edges) "the app's namespaces require each other")
+    (is (= (count order) (count (set order))) "each once")
+    (is (empty? early))
+    (is (not-any? #(str/starts-with? (str %) "laser-show.state") order) "app state survives"))
+  (testing "Reload Styles: a colour before the styles made from it"
+    (let [order (css-reload/css-namespaces)
+          {:keys [edges early]} (loaded-too-early order)]
+      (is (some #{'laser-show.css.theme} order))
+      (is (< 10 edges))
+      (is (empty? early)))))
 
 (deftest a-namespace-that-does-not-load-fails-the-reload-test
   (let [sent (atom [])
@@ -51,6 +64,20 @@
       (is (not-any? '#{laser-show.animation.frame laser-show.idn.stream} namespaces)))
     (doseq [core '[laser-show.animation.frame laser-show.idn.stream laser-show.animation.types laser-show.state.core]]
       (is (= [core] (:restart-for (plan #{core 'laser-show.views.status-bar}))) (str core)))))
+
+(deftest a-style-reload-leaves-the-views-that-use-it-to-reload-app-test
+  (test-files/with-temp-dir "reload-styles"
+    (fn [dir]
+      (let [edited (doto (io/file dir "theme.clj") (spit ""))
+            planned? #(boolean (some #{'laser-show.views.status-bar} (:namespaces (reload/current-plan))))]
+        (with-redefs [reload/source-files (constantly {'laser-show.css.theme edited})
+                      events/dispatch! (constantly nil)]
+          (is (planned?) "it copies a colour as it loads")
+          (is (= {:success? true :reloaded-count 1} (css-reload/reload-all-styles!)))
+          (is (planned?) "still, after Reload Styles")
+          (with-redefs [reload/current-plan (constantly {:namespaces '[laser-show.css.theme]})]
+            (reload/reload-app-code!))
+          (is (not (planned?)) "until Reload App Code loads it"))))))
 
 (deftest a-restart-reloads-nothing-test
   (let [sent (atom [])]

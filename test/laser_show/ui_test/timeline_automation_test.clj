@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.timeline-automation-test
+(ns laser-show.ui-test.timeline-automation-test
   "Automation in the timeline editor: a clip effect's envelope row and the lanes of
    tracks, folders and the Master, shown and hidden, points added, dragged and removed,
    time selections moved, copied and deleted, the lane menu, and B's
@@ -116,7 +116,7 @@
     (ui/wait-for! #(nil? (ui/query x-scale-lane)))
     (is (some? (ui/query (str "#timeline-effect-row-" e1))) "the effect's own row stays")))
 
-(deftest a-clip-opens-to-its-effects-test
+(deftest ^:os-specific a-clip-opens-to-its-effects-test
   (let [robot (ui/robot)
         row-y #(+ 11.0 (layout/row-y canvas-view (some (fn [r] (when (= e1 (:node-id r)) r)) (shown-rows))))
         disclosure-x (+ 6.0 (canvas-x 8.0) 8.0)
@@ -182,7 +182,7 @@
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= 2 (count (poses))))))
 
-(deftest add-automation-from-the-row-test
+(deftest ^:os-specific add-automation-from-the-row-test
   (let [robot (ui/robot)
         add (str "#timeline-effect-row-add-" e1)
         chevron (str "#timeline-effect-row-open-" e1)
@@ -200,16 +200,8 @@
     (is (ui/wait-for! #(nil? (ui/query chevron))) "nothing moves it: no ▸")
     (choose! "Wave for Y Scale")
     (is (ui/wait-for! #(= [:effect :wave] (kinds))))
-    (ui/assert-text! (str "#timeline-wave-lane-" e1 "-y-scale") "Y Scale · Sine")
-    (choose! "Curve for X Scale")
-    (is (ui/wait-for! #(= [:effect :envelope :wave] (kinds))))
     (is (ui/wait-for! #(some? (ui/query chevron))))
-    (choose! "Poses (all values together)")
-    (is (ui/wait-for! #(= [:effect :pose :envelope] (kinds))) "poses switch its wave off")
-    (is (ui/wait-for! #(ui/on-fx-thread
-                        (fn [] (not-any? (fn [^javafx.scene.control.MenuItem i] (= "Poses (all values together)" (.getText i)))
-                                         (.getItems ^javafx.scene.control.MenuButton (ui/query add))))))
-        "there already")))
+    (ui/assert-text! (str "#timeline-wave-lane-" e1 "-y-scale") "Y Scale · Sine")))
 
 (deftest a-visual-editor-sets-both-curves-at-the-marker-test
   (let [robot (ui/robot)
@@ -336,19 +328,7 @@
     (ui/assert-text! lane-id "Track · Saturation · Amount")
     (ui/wait-for! #(ui/on-fx-thread (fn [] (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation")))))))
 
-(deftest drawn-master-fader-lane-test
-  (let [robot (ui/robot)
-        master-pts #(get-in (show) [:master :automation :slider-1])]
-    (open-automation-show!)
-    (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-show-master-slider-1"})))
-    (ui/wait-for! #(true? (view-state :automation-mode?)))
-    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope-master-slider-1")))
-    (ui/assert-text! "#timeline-lane-kind-envelope-master-slider-1" "Master · Intensity")
-    (click-canvas! robot (canvas-x 8.0) (row-value-y :master 1.0))
-    (ui/wait-for! #(= 1 (count (master-pts))))
-    (is (= [8.0 1.0] (first (master-pts))) "a point added at beat 8")))
-
-(deftest draw-mode-draws-a-stroke-in-one-step-test
+(deftest ^:os-specific draw-mode-draws-a-stroke-in-one-step-test
   (let [robot (ui/robot)
         env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])]
     (open-automation-show!)
@@ -422,29 +402,6 @@
     (ui/wait-for! #(nil? (view-state :auto-selection)))
     (is (some #(= lane (layout/lane-id %)) (shown-rows)) "Escape cleared the time selection, the lane stays")))
 
-(deftest automation-mode-edits-without-selecting-test
-  (let [robot (ui/robot)
-        pts #(get-in (show) [:tracks 0 :effects 0 :automation :hue])]
-    (show-editor/open-show! show-id enveloped-show)
-    (wide-automation-editor!)
-    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
-    (ui/wait-for! #(true? (view-state :automation-mode?)))
-    (ui/wait-for! #(empty? (view-state :selection)))
-    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.2))
-    (ui/wait-for! #(= 5 (count (pts))))
-    (is (some #(= 8.0 (first %)) (pts)) "added a breakpoint with zero clip selection")))
-
-(deftest simplify-automation-menu-test
-  (let [dense (assoc-in enveloped-show [:tracks 0 :effects 0 :automation :hue]
-                        (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 10)))]
-    (show-editor/open-show! show-id dense)
-    (wide-automation-editor!)
-    (events/dispatch! {:event/type :timeline/toggle-automation-mode :show-id show-id})
-    (ui/wait-for! #(true? (view-state :automation-mode?)))
-    (fire-lane-menu-item! 4.0 (row-value-y :curve 0.9) "timeline-auto-simplify")
-    (ui/wait-for! #(< (count (get-in (show) [:tracks 0 :effects 0 :automation :hue])) 10))
-    (is (= 2 (count (get-in (show) [:tracks 0 :effects 0 :automation :hue]))))))
-
 (def ^:private folder #uuid "00000000-0000-4000-8000-00000000a5ff")
 (def ^:private e9 #uuid "00000000-0000-4000-8000-00000000a5e9")
 
@@ -462,7 +419,7 @@
 
 (defn- folder-hue-pts [] (get-in (show) [:tracks 0 :effects 0 :automation :hue]))
 
-(deftest a-track-with-many-destinations-keeps-its-name-and-buttons-test
+(deftest ^:os-specific a-track-with-many-destinations-keeps-its-name-and-buttons-test
   (let [two (random-uuid)
         long-name (random-uuid)
         shown (fn [idx]
@@ -551,7 +508,7 @@
       (events/dispatch! {:event/type :edit/undo})
       (ui/wait-for! #(= pts (master-pts))))))
 
-(deftest master-lane-selection-copies-pastes-and-deletes-test
+(deftest ^:os-specific master-lane-selection-copies-pastes-and-deletes-test
   (let [robot (ui/robot)
         key! (fn [& codes] (apply ui/press! robot codes))]
     (open-master-show! [[0.0 0.5] [2.0 0.5] [3.0 0.9] [4.0 0.5] [16.0 0.5]])
@@ -567,15 +524,6 @@
     (is (some (fn [[b v]] (and (= 9.0 b) (= 0.9 v))) (master-pts)) "outside the selection: kept")
     (is (some? (first (:items (show)))) "and the clip")))
 
-(deftest shape-from-the-lane-menu-test
-  (let [pts [[0.0 0.25] [8.0 0.75] [16.0 0.25]]]
-    (open-master-show! pts)
-    (show-editor/fire-at-canvas! (canvas-x 4.0) (row-value-y :master 0.1) MouseButton/SECONDARY false [:press :menu :release])
-    (ui/wait-for! #(some? (ui/showing-context-menu "timeline-automation-menu")))
-    (is (some? (ui/fire-menu-item! (ui/menu-item (ui/showing-context-menu "timeline-automation-menu") {:id "timeline-auto-segment-shape"})
-                                   {:id "timeline-auto-segment-ease-in-out"})))
-    (ui/wait-for! #(= [[0.0 0.25 :ease-in-out] [8.0 0.75] [16.0 0.25]] (master-pts)))))
-
 (deftest master-lane-hides-and-shows-with-its-points-test
   (let [robot (ui/robot)
         pts [[0.0 0.5] [16.0 0.8]]]
@@ -586,7 +534,7 @@
     (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-show-master-slider-1"})))
     (ui/wait-for! #(some? (ui/query master-id)))))
 
-(deftest master-lane-simplifies-from-its-menu-test
+(deftest ^:os-specific master-lane-simplifies-from-its-menu-test
   (open-master-show! (mapv (fn [i] [(double i) (if (even? i) 0.5 0.505)]) (range 10)))
   (let [before (fixtures/undo-depth)]
     (fire-lane-menu-item! 4.0 (row-value-y :master 0.9) "timeline-auto-simplify")

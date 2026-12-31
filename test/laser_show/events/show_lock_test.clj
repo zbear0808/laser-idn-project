@@ -264,7 +264,7 @@
                                             :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]
                                             :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (assoc-in [:backend :output :drivers] (driver/descriptors))
-               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :host "10.0.0.9"})
+               (assoc-in [:ui :dialogs :add-projector-manual] {:open? true :name "Late" :driver-config {:host "10.0.0.9"}})
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (tg/with-cue [7 3] {:items [] :target :auto.laser/p9})
                (tg/assoc-cue-in [0 0] [:items 0 :id] a1-item)
@@ -715,9 +715,7 @@
                (tg/with-fx [4 2] {:active? false :items [rr]})
                (tg/assoc-cue-in [0 0] [:reroutes] [rr])
                (history/mark-clean))]
-    (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 4 2) :effect-path [0]
-                    :param-key :table :value {:auto/left :auto/odd}}
-                   {:event/type :chain/update-param :domain :cue-reroutes :entity-key (tg/ck 0 0) :effect-path [0]
+    (doseq [event [{:event/type :chain/update-param :domain :cue-reroutes :entity-key (tg/ck 0 0) :effect-path [0]
                     :param-key :table :value {}}
                    {:event/type :reroute/add-to-cue :cue-key (tg/ck 1 0)}
                    {:event/type :reroute/remove-from-cue :cue-key (tg/ck 0 0)}
@@ -727,18 +725,34 @@
         (let [s (run (lock s0) event)]
           (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
           (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
-    (doseq [event [{:event/type :chain/set-items :domain :cue-reroutes :entity-key (tg/ck 0 0) :items []}
-                   {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 4 2) :effect-path [0]
-                    :param-key :table :value {:auto/right :auto/left}}]]
-      (testing (str (:event/type event) " on a Reroute: its own notice")
-        (let [s (run (lock s0) event)]
-          (is (= (lock s0) (without-notices s)) "locked, only the notice")
-          (is (= {:text "Reroute edit refused" :event (:event/type event)} (get-in s [:ui :show-lock-notice]))))))
-    (testing "a point effect's edit in a cell goes through, as before"
-      (let [s (run (lock s0) {:event/type :chain/update-param :domain :effect-chains :entity-key (tg/fid 0 3) :effect-path [0]
-                              :param-key :amount :value 0.5})]
-        (is (nil? (get-in s [:ui :show-lock-notice])))
-        (is (= 0.5 (get-in s (tg/fx-path s [0 3] :items 0 :params :amount))))))
+    (testing "a cue's whole list of Reroutes: its own notice"
+      (let [s (run (lock s0) {:event/type :chain/set-items :domain :cue-reroutes :entity-key (tg/ck 0 0) :items []})]
+        (is (= (lock s0) (without-notices s)) "locked, only the notice")
+        (is (= {:text "Reroute edit refused" :event :chain/set-items} (get-in s [:ui :show-lock-notice])))))
+    (testing "a cell's items: refused when a Reroute, stored or running, is another"
+      (let [in-group {:id :in-group :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/even}}}
+            scale {:id :scale :effect-id :scale :enabled? true :params {}}
+            group {:id :g :type :group :enabled? true :collapsed? false :items [in-group]}
+            items [rr scale group]
+            s1 (-> (starter) (tg/with-fx [4 2] {:active? true :items items}) (history/mark-clean))
+            set-items (fn [items] {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 4 2) :items items})
+            add (fn [col id] {:event/type :effect-chain/add-effect-from-bank :col col :row 2 :item-id id})]
+        (doseq [[what event refused?] [["delete a Reroute" (set-items [scale group]) true]
+                                       ["delete its group" (set-items [rr scale]) true]
+                                       ["paste one" (set-items (conj items (assoc rr :id :pasted))) true]
+                                       ["switch one off" (set-items [(assoc rr :enabled? false) scale group]) true]
+                                       ["switch its group off" (set-items [rr scale (assoc group :enabled? false)]) true]
+                                       ["add one from the bank" (add 4 :reroute) true]
+                                       ["add one from the bank to an empty cell" (add 5 :reroute) true]
+                                       ["collapse the group" (set-items [rr scale (assoc group :collapsed? true)]) false]
+                                       ["delete another effect" (set-items [rr group]) false]
+                                       ["switch another effect off" (set-items [rr (assoc scale :enabled? false) group]) false]
+                                       ["add another from the bank" (add 4 :scale) false]
+                                       ["add another from the bank to an empty cell" (add 5 :scale) false]]]
+          (testing what
+            (let [s (run (lock s1) event)]
+              (is (= (when refused? "Reroute edit refused") (get-in s [:ui :show-lock-notice :text])))
+              (is (= refused? (= (:chains s1) (:chains s)))))))))
     (testing "switching a Reroute cell on is a performer's"
       (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) (tg/fx-path (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [4 2] :active?)))))))
 

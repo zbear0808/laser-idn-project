@@ -1,4 +1,4 @@
-(ns laser-show.output.addons-test
+(ns ^:os-specific laser-show.output.addons-test
   "Loading output drivers from add-on jars: the
    descriptor checks and statuses, all or nothing per add-on, classloaders,
    installing over a loaded jar, and the cross-platform rules. Jars are

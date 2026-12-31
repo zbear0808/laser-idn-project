@@ -268,7 +268,7 @@
 
 (defn- with-world
   [timing? setup f]
-  (let [dacs [(dac/start!) (dac/start!)]
+  (let [dacs [(fake-dac/start!) (fake-dac/start!)]
         world {:dacs dacs
                :faults (atom {})
                :blocked (atom 0)
@@ -620,7 +620,7 @@
   (for [[n fake] (map-indexed vector (:dacs world))
         :let [found (dac/violations fake :commands fake-dac/app-and-check-commands)]
         :when (seq found)]
-    (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
+    (str "the stream to fake DAC " n " (port " (:port fake) ") breaks IDN rules: " (pr-str (take 5 found)))))
 
 (defn- calls-summary
   [rec]
@@ -639,7 +639,7 @@
    :status (output-runtime/status)
    :faults-left @(:faults world)
    :calls (update-vals (:recs world) calls-summary)
-   :idn (mapv (fn [fake] {:senders (dac/senders fake) :closed (dac/closed-senders fake)}) (:dacs world))})
+   :idn (mapv (fn [fake] {:port (:port fake) :senders (dac/senders fake) :closed (dac/closed-senders fake)}) (:dacs world))})
 
 (defn- taken-problems! [world]
   (first (reset-vals! (:problems world) [])))

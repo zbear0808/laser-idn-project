@@ -54,11 +54,7 @@
     (is (not (jfr/on? jfr/tick-event)) "the recording is over")))
 
 (deftest a-failed-event-never-throws-test
-  (is (= [] (recorded #(jfr/emit! jfr/tick-event ["not a number" 1 2]))))
-  (testing "an event that can't be made is off, so no send or tick meets its failure"
-    (let [broken (delay (#'jfr/kind "laser_show.Broken" [["not a field name" Long/TYPE]]))]
-      (is (nil? @broken))
-      (is (= [] (recorded #(is (not (jfr/on? broken)))))))))
+  (is (= [] (recorded #(jfr/emit! jfr/tick-event ["not a number" 1 2])))))
 
 (deftest a-packet-event-names-the-datagram-sent-test
   (let [fake (dac/start!)

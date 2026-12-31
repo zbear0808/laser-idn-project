@@ -1,9 +1,9 @@
 (ns laser-show.common.app-dirs
-  "Every folder the app keeps files in, per OS: the app folder (the rig,
-   recent shows, settings, add-ons, Save State Debug), the logs and the
-   shows' first folder. dirs is the pure table; app-dir, logs-dir and
-   shows-dir read this machine's properties and environment at each call
-   (laser-show.app-dir moves the app folder and its logs)."
+  "Every folder the app keeps files in, per OS: the app folder (the rig, recent
+   shows, settings, add-ons, Save State Debug), the logs and the shows' first folder.
+   dirs is the pure table; app-dir, logs-dir and shows-dir read this machine at each
+   call. The JVM property laser-show.app-dir moves the app folder and the logs, all the
+   app reads or writes unasked; the shows' folder stays."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]))
 

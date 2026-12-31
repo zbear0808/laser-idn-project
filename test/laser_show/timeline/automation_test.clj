@@ -491,7 +491,9 @@
         cleared (automation/edit-points sine {:edit :clear} [0.0 8.0])]
     (is (= 0.6 (nth (first curved) 2)))
     (is (= 2 (count (first straight))))
-    (is (> (count sine) 10))
+    (is (= [[0.0 0.0] [1.0 0.5] [2.0 1.0] [3.0 0.5] [4.0 0.0]]
+           (mapv (fn [[b v]] [b (/ (Math/round (* 1e6 (double v))) 1e6)]) (filter (fn [[b]] (== (double b) (Math/rint b))) sine)))
+        "up from its low end and back")
     (is (= [] cleared))))
 
 (deftest shape-edit-test

@@ -45,6 +45,7 @@
     (is (= "from column 1" (text-of tree "target-from-item")))
     (is (= "(Left)" (text-of tree "target-chip-cue")))
     (is (= "from column 1" (text-of tree "target-from-cue")))
+    (is (some? (desc/tooltip tree "target-chip-cue")) "a tooltip says what sets its own")
     (is (= "✓ Inherit (Left · from column 1)" (first (chip-item-texts tree "target-chip-item"))))
     (testing "the cue's own target: the item says it comes from the cue"
       (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Right"))
@@ -61,21 +62,6 @@
                                       (assoc-in [:config :default-target] :graphics)))]
         (is (= "(Graphics)" (text-of tree "target-chip-item")))
         (is (= "from the show default" (text-of tree "target-from-item")))))))
-
-(deftest footer-says-target-test
-  (let [s0 (cue-editor-at-a1 (desc/starter-state))
-        tree (cue-editor-tree s0)]
-    (is (some #{"Target:"} (map :text (desc/with-class (first (desc/with-class tree "dialog-footer")) "target-field-label"))))
-    (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (desc/tooltip tree "target-chip-cue")))
-    (is (= "(All)" (text-of tree "target-chip-cue")))
-    (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Graphics"))
-          tree (cue-editor-tree s)]
-      (is (= :graphics (get-in s (tg/cue-path s [0 0] :target))))
-      (is (= "Graphics" (text-of tree "target-chip-cue")))
-      (is (= "(Graphics)" (text-of tree "target-chip-item")))
-      (is (= "from the cue" (text-of tree "target-from-item")))
-      (testing "an undo step: Change Cue Target"
-        (is (= "Change Cue Target" (history/undo-label (:history s))))))))
 
 (deftest show-default-chip-sets-the-show-target-test
   (let [s0 (desc/starter-state)

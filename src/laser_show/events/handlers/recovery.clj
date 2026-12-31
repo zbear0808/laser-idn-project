@@ -1,8 +1,8 @@
 (ns laser-show.events.handlers.recovery
   "The show's recovery copy as events: wrap-recovery (outside wrap-dirty, beside
-   rig autosave) writes it while the show is dirty and its document changes, and
-   clears it when the show turns clean, in a window that may write its rig file
-   and isn't offering a copy; handle answers the start offer."
+   rig autosave) writes it while the show is dirty and what counts as unsaved
+   changes (no live press, no BPM), and clears it when the show turns clean, in a
+   window that may write its rig file and isn't offering a copy; handle answers it."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.menu :as menu]
@@ -24,12 +24,18 @@
   [state]
   (true? (get-in state [:project :dirty?])))
 
+(defn- unsaved-changed?
+  [old new]
+  (and (not (history/document-roots-identical? old new))
+       (history/persisted-changed? (history/extract-document-state old)
+                                   (history/extract-document-state new))))
+
 (defn- recovery-effects
   [old new]
   (when (and (rig-autosave/writable? new) (not (offer-open? new)))
     (let [rig-path (get-in new [:rig-file :path])]
       (cond
-        (and (dirty? new) (or (not (dirty? old)) (not (history/document-roots-identical? old new))))
+        (and (dirty? new) (or (not (dirty? old)) (unsaved-changed? old new)))
         {:recovery/write {:rig-path rig-path
                           :files (persistent/project-files new)
                           :source (get-in new [:project :current-file])}}

@@ -199,7 +199,7 @@
 
 (defn- clip-px
   [[wx wy]]
-  [(* 280.0 (/ (+ wx 2.0) 4.0)) (* 280.0 (/ (- 2.0 wy) 4.0))])
+  (spatial-canvas/world-to-canvas wx wy 280.0 280.0 {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0}))
 
 (defn- clip-chip
   [state id]

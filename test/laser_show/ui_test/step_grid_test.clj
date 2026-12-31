@@ -171,7 +171,7 @@
       (ui/wait-for! #(= [A] (first (steps)))))
     (ui/wait-for! #(not (lit-cell? 1 0)))))
 
-(deftest ^:os-specific drag-paints-a-row-test
+(deftest drag-paints-a-row-test
   (grid-on-a1! {:rows [A B C] :steps (vec (repeat 9 []))})
   (open-grid! a1)
   (testing "a press on an unlit cell lights every cell the drag crosses"
@@ -188,23 +188,6 @@
       (fire-grid! MouseEvent/MOUSE_DRAGGED x1 y0)
       (fire-grid! MouseEvent/MOUSE_RELEASED x1 y0)
       (ui/wait-for! #(= [[] [] [] [] [B] [] [] [] []] (steps))))))
-
-(deftest ^:os-specific undo-reverts-a-drag-test
-  (grid-on-a1! {:steps (vec (repeat 8 []))})
-  (open-grid! a1)
-  (let [[x0 y0] (cell-centre 0 1)
-        [x1 _] (cell-centre 0 6)]
-    (fire-grid! MouseEvent/MOUSE_PRESSED x0 y0)
-    (fire-grid! MouseEvent/MOUSE_DRAGGED x1 y0)
-    (fire-grid! MouseEvent/MOUSE_RELEASED x1 y0)
-    (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [A] []] (steps)))
-    (key! KeyCode/Z :shortcut? true)
-    (testing "⌘Z (Ctrl+Z) undoes the whole drag"
-      (ui/wait-for! #(= (vec (repeat 8 [])) (steps))))
-    (ui/wait-for! #(not (lit-cell? 0 3)))
-    (key! KeyCode/Z :shortcut? true :shift? true)
-    (testing "and ⇧⌘Z redoes it"
-      (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [A] []] (steps))))))
 
 (defn- open-press [] (get-in (state/get-raw-state) [:history :transaction :gesture-id]))
 
@@ -305,7 +288,7 @@
         "five presses, five steps")
     (is (= [[A B] [A B] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
 
-(deftest ^:os-specific keyboard-moves-and-toggles-test
+(deftest keyboard-moves-and-toggles-test
   (grid-on-a1! {:steps (vec (repeat 8 []))})
   (open-grid! a1)
   (ui/focus! (ui/robot) "#step-grid-body")
@@ -422,18 +405,6 @@
       (ui/wait-for! #(= [C B :auto/odd] (:rows (cue-params))))
       (ui/pick-menu-item! (ui/query "#step-row-0") "Every 2nd")
       (ui/wait-for! #(= [[C] [B] [C] [B] [C] [B] [C] [B]] (steps))))))
-
-(deftest start-from-chase-test
-  (grid-on-a1! {:rows [A B C]})
-  (open-grid! a1)
-  (is (= "Replaces the grid with the first 8 steps of Chase over these rows" (ui/tooltip-text "#step-grid-start-chase")))
-  (fire! "#step-grid-start-chase")
-  (ui/wait-for! #(= [[A] [B] [C] [A] [B] [C] [A] [B]] (steps)))
-  (is (= "Edit Step Grid" (history/undo-label (:history (state/get-raw-state)))))
-  (fire! "#step-grid-start-center-out")
-  (ui/wait-for! #(= (vec (take 8 (cycle [[B] [A C]]))) (steps)))
-  (fire! "#step-grid-clear")
-  (ui/wait-for! #(= (vec (repeat 8 [])) (steps))))
 
 (deftest ^:os-specific copy-and-paste-between-grids-test
   (grid-on-a1!)

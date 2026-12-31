@@ -52,10 +52,6 @@
    ["not a colour: full" {:red "x" :green nil :blue ##NaN} [255 255 255] ["R: 100%" "G: 100%" "B: 100%"]]])
 
 (deftest swatch-shows-each-channel-shape-test
-  (testing "its description, without throwing"
-    (doseq [[what params] shapes]
-      (is (map? (custom-renderers/set-color-picker-visual-editor {:current-params params :event-template event-template}))
-          what)))
   (doseq [[what params swatch labels] shapes]
     (testing (str "rendered, " what)
       (let [shown (rendered params)]

@@ -1,14 +1,12 @@
 (ns laser-show.views.dialogs.add-projector-manual
-  "Dialog for adding a projector by hand: its Type (the installed output
-   drivers, IDN first), then IDN's own Host and Port, or the chosen driver's
-   fields (views/components/driver_fields). Add stays off until they can be
-   used (projector-subs/add-manual-form). Add sends no values: its handler
+  "Dialog for adding a projector by hand: its Type (the installed output drivers, IDN first), then
+   its fields (views/components/driver_fields), kept as typed in the form's :driver-config. Add
+   stays off until they can be used (projector-subs/add-manual-form). Add sends no values: its handler
    (:projectors/submit-manual-form) adds what the form holds when it runs."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.idn.stream :as stream]
             [laser-show.subs :as subs]
             [laser-show.subs.projectors :as projector-subs]
             [laser-show.views.components.driver-fields :as driver-fields]
@@ -27,47 +25,25 @@
                :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}
               (u/map-into :id :name types)))
 
-(defn- idn-cells
-  [row host-value host-warning port-value]
-  (cond->
-   [(driver-fields/label-cell row "Host:")
-    {:fx/type :text-field
-     :id "add-projector-host-field"
-     :fx/key :idn-host
-     :grid-pane/row row
-     :grid-pane/column 1
-     :text host-value
-     :prompt-text "192.168.1.100"
-     :pref-width 180
-     :max-width 180
-     :style-class ["text-input" "text-field"]
-     :on-text-changed {:event/type :ui/update-dialog-data
-                       :dialog-id :add-projector-manual
-                       :updates {:host :fx/event}}}
-    (driver-fields/label-cell (+ 2 row) "Port:")
-    {:fx/type :text-field
-     :id "add-projector-port-field"
-     :fx/key :idn-port
-     :grid-pane/row (+ 2 row)
-     :grid-pane/column 1
-     :text port-value
-     :prompt-text (str stream/IDN_PORT)
-     :pref-width 80
-     :max-width 80
-     :style-class ["text-input" "text-field"]
-     :on-text-changed {:event/type :ui/update-dialog-data
-                       :dialog-id :add-projector-manual
-                       :updates {:port :fx/event}}}]
-    host-warning
-    (conj {:fx/type :label
-           :id "add-projector-host-warning"
-           :fx/key :idn-host-warning
-           :grid-pane/row (inc row)
-           :grid-pane/column 1
-           :text host-warning
-           :wrap-text true
-           :max-width 280
-           :style-class ["label-warning"]})))
+(def ^:private fields-row
+  4)
+
+(def ^:private idn-field-ids
+  {:host "add-projector-host-field"
+   :port "add-projector-port-field"
+   :service-id "add-projector-service-field"})
+
+(defn- host-warning-label
+  [row text]
+  {:fx/type :label
+   :id "add-projector-host-warning"
+   :fx/key :host-warning
+   :grid-pane/row row
+   :grid-pane/column 1
+   :text text
+   :wrap-text true
+   :max-width 280
+   :style-class ["label-warning"]})
 
 (defn- shown-values
   [fields inputs]
@@ -80,10 +56,7 @@
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :add-projector-manual)
         types (fx/sub-ctx context projector-subs/add-manual-types)
         {:keys [driver fields inputs errors host-warning can-add? default-name]} (fx/sub-ctx context projector-subs/add-manual-form)
-        idn? (= :idn driver)
-        name-value (or (:name dialog-data) "")
-        host-value (or (:host dialog-data) "")
-        port-value (or (:port dialog-data) (str stream/IDN_PORT))]
+        name-value (or (:name dialog-data) "")]
     {:fx/type :v-box
      :spacing 16
      :padding 20
@@ -116,16 +89,16 @@
                                  :on-text-changed {:event/type :ui/update-dialog-data
                                                    :dialog-id :add-projector-manual
                                                    :updates {:name :fx/event}}}]
-                               (into (if idn?
-                                       (idn-cells 4 host-value host-warning port-value)
-                                       (driver-fields/grid-cells
-                                        {:start-row 4
-                                         :key driver
-                                         :fields fields
-                                         :values (shown-values fields inputs)
-                                         :errors (select-keys errors (keep (fn [[k v]] (when-not (str/blank? (str v)) k)) inputs))
-                                         :mode :live
-                                         :event {:event/type :projectors/set-manual-field}}))))}
+                               (into (driver-fields/grid-cells
+                                      {:start-row fields-row
+                                       :key driver
+                                       :fields fields
+                                       :ids (when (= :idn driver) idn-field-ids)
+                                       :values (shown-values fields inputs)
+                                       :errors (select-keys errors (keep (fn [[k v]] (when-not (str/blank? (str v)) k)) inputs))
+                                       :mode :live
+                                       :event {:event/type :projectors/set-manual-field}}))
+                               (cond-> host-warning (conj (host-warning-label (inc fields-row) host-warning))))}
                 {:fx/type :h-box
                  :spacing 8
                  :alignment :center-right

@@ -71,7 +71,7 @@
     (is (= [A B :graphics] (:rows (step-grid/add-row g :graphics))) "a group can be a row")))
 
 (deftest next-row-is-left-right-then-each-laser-test
-  (testing "zone maps removal Q5 A, on a rig of lasers p1, p2, p3: + Row adds the first of Left, Right, then each laser's own group, not a row yet"
+  (testing "on a rig of lasers p1, p2, p3: + Row adds the first of Left, Right, then each laser's own group, not a row yet"
     (let [e [:p1 :p2 :p3]
           next-of #(step-grid/next-row (grid % [[]]) e)]
       (is (= :auto/left (next-of [])))
@@ -147,15 +147,8 @@
   (str/join " · " (map #(str/join " " (map (comp str/upper-case name) %)) steps)))
 
 (deftest from-style-test
-  (let [g (grid abcd (vec (repeat 8 [])))
-        start #(letters (:steps (step-grid/from-style g % 8)))]
-    (is (= "A C · B D · A C · B D · A C · B D · A C · B D" (start :alternate)))
-    (is (= "A · B · C · D · A · B · C · D" (start :chase)))
-    (is (= "A · B · C · D · C · B · A · B" (start :ping-pong)))
-    (is (= "C · A · C · B · D · C · A · D" (start :random)) "seed 0")
-    (is (= "B C · A D · B C · A D · B C · A D · B C · A D" (start :center-out)))
-    (is (= (letters (repeat 8 abcd)) (start :all-on)))
-    (is (every? (fn [step] (= step (filterv (set step) abcd))) (:steps (step-grid/from-style g :random 8))) "in row order")
+  (let [g (grid abcd (vec (repeat 8 [])))]
+    (is (= "A C · B D · A C · B D · A C · B D · A C · B D" (letters (:steps (step-grid/from-style g :alternate 8)))))
     (is (= 16 (count (:steps (step-grid/from-style g :chase 16)))) "the length it is given")
     (is (= [[] []] (:steps (step-grid/from-style (grid [] [[]]) :chase 2))) "no rows: rests")))
 

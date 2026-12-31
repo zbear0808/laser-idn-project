@@ -1,10 +1,11 @@
 (ns laser-show.events.show-lock
-  "The show lock, Perform's session switch ([:ui :show-lock?]): while on, events that would move or
-   remove what the show is built from (cells, controls, vibes, the rig, targets, a show's timing, undo,
-   the file) or show the test pattern are refused with a notice; what a performer plays, learning an
-   unused control and hiding the pattern never are. A learn that would take another's control is
-   refused; a safety zone edit is only when it makes a zone larger. Inside it only timing/wrap-dark."
-  (:require [laser-show.animation.safety :as safety]
+  "The show lock, Perform's session switch ([:ui :show-lock?]): while on, events that would move or remove what the show is
+   built from (cells, controls, vibes, the rig, targets, a show's timing, undo, the file) or show the test pattern are refused
+   with a notice; what a performer plays, learning an unused control and hiding the pattern never are. A learn that would take
+   another's control is refused; a safety zone edit is only when it makes a zone larger, and an edit of an effects cell's items
+   only when it changes a Reroute there. Inside it only timing/wrap-dark."
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.input :as input-handlers]
@@ -72,6 +73,22 @@
                                 (contains? reroute/zone-stage-ids
                                            (:effect-id (get-in state (into [:chains :effect-chains entity-key :items] path))))))
           false))))
+
+(defn- reroutes-in
+  [state]
+  (let [zone-stage #(filterv (comp reroute/zone-stage-ids :effect-id) %)]
+    (into {}
+          (keep (fn [[id {:keys [items]}]]
+                  (when-let [stored (not-empty (zone-stage (:leaves (chains/stored-effect-content items))))]
+                    [id {:stored stored :running (zone-stage (chains/flatten-chain items))}])))
+          (get-in state [:chains :effect-chains]))))
+
+(defn- changes-a-reroute?
+  [handler {:keys [event/type domain state] :as event}]
+  (when (or (= :effect-chain/add-effect-from-bank type)
+            (and (= :chain/set-items type) (= :effect-chains domain)))
+    (let [after (:state (handler event))]
+      (and (some? after) (not= (reroutes-in after) (reroutes-in state))))))
 
 (def ^:private reroute-edit-refused "Reroute edit refused")
 
@@ -169,7 +186,7 @@
     (cond
       (not (locked? state)) (handler event)
       (contains? blocked-events type) (refuse (answered state event) type (refused-text type))
-      (reroute-edit? event) (refuse state type reroute-edit-refused)
+      (or (reroute-edit? event) (changes-a-reroute? handler event)) (refuse state type reroute-edit-refused)
       (show-timing-edit? event) (refuse state type show-timing-refused)
       (shows-test-pattern? handler event) (refuse state type test-pattern-refused)
       (changes-a-control? handler event) (refuse state type (refused-text type))

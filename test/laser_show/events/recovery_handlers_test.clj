@@ -38,10 +38,24 @@
   (let [effects (pipeline/event-effects (rec-dirty) (assoc rec-edit :name "Again"))]
     (is (= "Again" (tg/file-cue-in (:files (:recovery/write effects)) [2 0] :name)))))
 
-(deftest a-dirty-show-whose-document-is-unchanged-writes-nothing-test
-  (let [effects (pipeline/event-effects (rec-dirty) {:event/type :ui/set-active-tab :tab-id :projectors})]
-    (is (some? (:state effects)))
-    (is (= {} (rec-keys effects)))))
+(deftest a-dirty-show-with-nothing-more-unsaved-writes-nothing-test
+  (let [dirty (-> (rec-clean)
+                  (tg/with-fx [0 0] {:active? false :items [{:effect-id :rotation :id (random-uuid) :enabled? true :params {}}]})
+                  history/mark-clean
+                  (pipeline/run-event rec-edit))
+        live [{:event/type :ui/set-active-tab :tab-id :projectors}
+              {:event/type :timing/set-bpm :bpm 131.0}
+              {:event/type :grid/trigger-cell :col 2 :row 0}
+              {:event/type :effects/toggle-cell :col 0 :row 0}
+              {:event/type :input/osc-set-port :port 9123}]]
+    (doseq [event live]
+      (let [effects (pipeline/event-effects dirty event)]
+        (is (not= dirty (:state effects)) (str (:event/type event) " does something"))
+        (is (= {} (rec-keys effects)) (str (:event/type event)))))
+    (testing "an edit after a run of them is written, with the document as it is now"
+      (let [played (reduce pipeline/run-event dirty (take 60 (cycle live)))
+            files (get-in (pipeline/event-effects played (assoc rec-edit :name "Again")) [:recovery/write :files])]
+        (is (= "Again" (tg/file-cue-in files [2 0] :name)))))))
 
 (deftest a-clean-show-that-stays-clean-writes-nothing-test
   (is (= {} (rec-keys (pipeline/event-effects (rec-clean) {:event/type :ui/set-active-tab :tab-id :projectors})))))

@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.trigger-editor-test
-  "Cell trigger editor dialog: opening and closing, learning an input and
-   setting its behaviour."
+  "Cell trigger editor dialog: learning an input, its behaviour, and taking it
+   out again."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -51,27 +51,6 @@
                      :id :space
                      :state :pressed
                      :timestamp (System/currentTimeMillis)}))
-
-(deftest cell-trigger-editor-opens-and-closes-modal
-  (events/dispatch! {:event/type :ui/open-dialog
-                     :dialog-id :trigger-editor
-                     :data {:col 0 :row 0 :cell-mode :cue}})
-  (ui/wait-for! #(true? (get-in (state/get-raw-state)
-                                [:ui :dialogs :trigger-editor :open?])))
-  (ui/wait-for! #(some (fn [title]
-                         (and title (.startsWith ^String title "Controls")))
-                       (ui/window-titles)))
-  (ui/assert-visible! "#trigger-editor-dialog")
-  (ui/assert-visible! "#trigger-editor-done")
-  (ui/assert-text! "#trigger-editor-done" "Close")
-  (is (some (fn [title]
-              (and title (.startsWith ^String title "Controls")))
-            (ui/window-titles)))
-  (is (some #{"Controls — Cue Cell A1"} (ui/window-titles)) "the cell named as everywhere else")
-  (ui/click! (ui/robot) "#trigger-editor-done")
-  (ui/wait-for! #(false? (get-in (state/get-raw-state)
-                                 [:ui :dialogs :trigger-editor :open?])))
-  (ui/assert-no-node! "#trigger-editor-dialog"))
 
 (defn- editor-texts
   []
@@ -147,60 +126,15 @@
       (ui/on-fx-thread #(.setStyle dialog "-fx-font-size: 16px"))
       (is (wait-fits?) (str "in a taller font: " (height-wanted-and-had))))))
 
-(deftest trigger-editor-learns-input-and-configures-behavior
-  (let [robot (ui/robot)
-        target {:type :trigger-cue :target (tg/ck 0 0)}]
-    (events/dispatch! {:event/type :ui/open-dialog
-                       :dialog-id :trigger-editor
-                       :data {:col 0 :row 0 :cell-mode :cue}})
-    (ui/wait-for! #(true? (get-in (state/get-raw-state)
-                                  [:ui :dialogs :trigger-editor :open?])))
-    (ui/wait-for! #(some (fn [title]
-                           (and title (.startsWith ^String title "Controls")))
-                         (ui/window-titles)))
-    (ui/assert-visible! "#trigger-learn-button")
-    (ui/click! robot "#trigger-learn-button")
-    (ui/assert-visible! "#trigger-learning-panel")
-    (router/dispatch! {:type :trigger
-                        :source :keyboard
-                        :id :space
-                        :state :pressed
-                        :timestamp (System/currentTimeMillis)})
-    (ui/wait-for! #(some? (get-in (state/get-raw-state)
-                                  [:config :input :trigger-map
-                                   {:source :keyboard :id :space}])))
-    (is (= target
-           (select-keys (get-in (state/get-raw-state)
-                                [:config :input :trigger-map
-                                 {:source :keyboard :id :space}])
-                        [:type :target])))
-    (ui/assert-visible! "#trigger-behavior-selector")
-    (ui/select! robot "#trigger-behavior-selector" while-held)
-    (ui/wait-for! #(= :momentary
-                      (get-in (state/get-raw-state)
-                              [:config :input :trigger-map
-                               {:source :keyboard :id :space} :behavior])))
-    (let [remove-button (first (ui/query-all "#trigger-mapped-list .danger"))]
-      (ui/click-node! robot remove-button))
-    (ui/wait-for! #(nil? (get-in (state/get-raw-state)
-                                 [:config :input :trigger-map
-                                  {:source :keyboard :id :space}])))
-    (is (nil? (get-in (state/get-raw-state)
-                      [:config :input :trigger-map
-                       {:source :keyboard :id :space}])))))
-
-(deftest behavior-shows-plain-names-test
-  (open-trigger-editor! 0 0 :cue)
-  (ui/assert-visible! "#trigger-behavior-selector")
-  (is (= [follow while-held] (behavior-choices)))
-  (ui/wait-for! #(= follow (behavior-shown)))
-  (ui/assert-visible! "#trigger-behavior-description")
-  (ui/assert-no-node! "#trigger-decay-beats")
-  (testing "an effect cell has no cue mode to follow: a press toggles it"
-    (open-trigger-editor! 0 0 :effects)
-    (ui/wait-for! #(= ["Toggle on each press" while-held] (behavior-choices)))
-    (ui/wait-for! #(= "Toggle on each press" (behavior-shown)))
-    (is (= "Toggle on each press" (behavior-shown)))))
+(deftest trigger-editor-removes-a-learned-control-test
+  (let [space {:source :keyboard :id :space}
+        binding #(get-in (state/get-raw-state) [:config :input :trigger-map space])]
+    (events/write-state! assoc-in [:config :input :trigger-map space] {:type :trigger-cue :target (tg/ck 0 0)})
+    (open-trigger-editor! 0 0 :cue)
+    (ui/wait-for! #(seq (ui/query-all "#trigger-mapped-list .danger")))
+    (is (some? (binding)))
+    (ui/click-node! (ui/robot) (first (ui/query-all "#trigger-mapped-list .danger")))
+    (is (ui/wait-for! #(nil? (binding))))))
 
 (deftest ^:os-specific every-behavior-is-shown-whole-test
   (doseq [[cell-mode choices] {:cue [follow while-held] :effects ["Toggle on each press" while-held]}

@@ -265,7 +265,7 @@
 (deftest idn-driver-is-valid-test
   (is (= [] (driver/validate idn-driver/driver)))
   (is (= [:host :port :service-id] (mapv :key (:fields idn-driver/driver))))
-  (is (= {:port 7255 :service-id 0} (driver/field-defaults (:fields idn-driver/driver)))))
+  (is (= {:port 7255} (driver/field-defaults (:fields idn-driver/driver)))))
 
 (deftest idn-driver-is-registered-test
   (is (identical? idn-driver/driver (driver/lookup :idn)) "registered when laser-show.output.driver loads")

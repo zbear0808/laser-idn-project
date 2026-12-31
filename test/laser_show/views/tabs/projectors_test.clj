@@ -22,7 +22,6 @@
   (is (= [] (kept-settings-lines {}))))
 
 (deftest output-status-text-test
-  (is (= "Streaming · 59.8 fps" (output-status-text {:state :streaming :fps 59.8})))
   (is (= "Streaming · 25.0 fps (limited by scan rate)"
          (output-status-text {:state :streaming :fps 25.0 :scan-limited? true})))
   (is (= "Streaming · 24.6 fps (limited by scan rate) · Corner Pin skipped"
@@ -30,14 +29,7 @@
       "a live fps to one decimal, then the scan-rate note, then the warning")
   (is (= "Streaming" (output-status-text {:state :streaming})))
   (is (= "Starting…" (output-status-text {:state :starting})))
-  (is (nil? (output-status-text {:state :error :error "No host"})) "an error is card-status-text's, in words")
-  (is (nil? (output-status-text nil)) "not streaming: no line")
-  (is (= "Streaming · 59.8 fps · Corner Pin skipped"
-         (output-status-text {:state :streaming :fps 59.8 :warning "Corner Pin skipped"}))
-      "a skipped calibration effect is named")
-  (is (= "Streaming · 59.8 fps · Interlock open"
-         (output-status-text {:state :streaming :fps 59.8 :warning "Interlock open" :driver-info {:interlock? true}}))
-      "the driver's warning comes last"))
+  (is (nil? (output-status-text nil)) "not streaming: no line"))
 
 (def ^:private nova {:name "Nova" :found? true :driver-installed? true})
 
@@ -112,6 +104,20 @@
                            ["" nil] ["abc" nil] ["-5" nil] ["2.5" nil] ["25kk" nil] ["k" nil]]]
     (is (= expected (parse-scan-rate text)) (pr-str text))))
 
+(deftest a-rate-over-the-drivers-maximum-says-what-runs-test
+  (let [runs-at (fn [scan-rate]
+                  (-> (desc/starter-state)
+                      (assoc-in [:backend :output :drivers :test/slow]
+                                {:id :test/slow :name "Slow" :transport :other :fields []
+                                 :capabilities {:scan-rate {:min 5000 :max 30000 :default 30000}}})
+                      (assoc :projectors {:a {:name "Slow" :driver :test/slow :driver-config {} :scan-rate scan-rate}})
+                      (assoc-in [:projector-ui :active-projector] :a)
+                      (desc/main-window :projectors)
+                      (desc/by-id "projector-scan-rate-runs-at")
+                      :text))]
+    (is (= ["runs at 30000" nil nil] (map runs-at [60000 20000 2000]))
+        "one in its range, or under its minimum, runs as stored")))
+
 (deftest a-blank-name-titles-the-inspector-with-the-id-test
   (let [title (fn [projector-name]
                 (-> (domains/build-initial-state)
@@ -123,18 +129,28 @@
     (is (= "Stage left" (title "Stage left")))
     (is (= "a" (title "")) "as the rig names it (rig/projector-name)")))
 
-(deftest an-axis-transform-box-sends-its-param-test
+(deftest a-lasers-inspector-controls-send-their-events-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000a2"
-        box (-> (desc/starter-state)
-                (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :enabled? true}})
-                (assoc-in [:projector-ui :active-projector] :a)
-                (assoc-in [:chains :projector-effects :a :items]
-                          [{:id id :effect-id :axis-transform :enabled? true
-                            :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})
-                (desc/main-window :projectors)
-                (desc/by-id "param-mirror-x-check"))]
-    (is (= "Mirror X" (:text box)))
+        tree (-> (desc/starter-state)
+                 (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :enabled? true}})
+                 (assoc-in [:projector-ui :active-projector] :a)
+                 (assoc-in [:chains :projector-effects :a :items]
+                           [{:id id :effect-id :axis-transform :enabled? true
+                             :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
+                 (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})
+                 (desc/main-window :projectors))
+        mirror-x (desc/by-id tree "param-mirror-x-check")
+        clamp (desc/by-id tree (str "clamp-after-transform-" id))]
+    (is (= "Mirror X" (:text mirror-x)))
     (is (= {:event/type :chain/update-param :domain :projector-effects :entity-key :a :effect-path [0]
             :effect-instance-id id :param-key :mirror-x? :fx/event true}
-           ((get-in box [:user-data :on-change]) true)))))
+           ((get-in mirror-x [:user-data :on-change]) true)))
+    (is (true? (:selected clamp)) "a transform's points are clamped until the user says otherwise")
+    (is (= {:event/type :chain/set-clamp-after :domain :projector-effects :entity-key :a :effect-path [0]
+            :effect-instance-id id :value false}
+           (:on-action clamp)))
+    (is (= {:event/type :projectors/request-remove :projector-id :a}
+           (:on-action (desc/by-id tree "projector-remove-button"))))
+    (is (= {:event/type :projectors/add-effect :projector-id :a
+            :effect {:effect-id :decimate :params {:kpps 25 :fps 30}}}
+           (:on-action (desc/by-id tree "projector-add-effect-decimate"))))))

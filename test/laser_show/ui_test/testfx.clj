@@ -393,29 +393,35 @@
 (defn- resolve-modifier ^KeyCode [^KeyCode modifier]
   (if (= modifier KeyCode/SHORTCUT) (shortcut-key-code) modifier))
 
-(defn- fire-modified-click!
-  [^Node node ^KeyCode modifier]
-  (let [shift? (= modifier KeyCode/SHIFT)
-        ctrl? (= modifier KeyCode/CONTROL)
-        alt? (= modifier KeyCode/ALT)
-        meta? (contains? #{KeyCode/META KeyCode/COMMAND} modifier)]
-    (run-on-fx-thread!
-     (fn []
-       (let [bounds (.localToScreen node (.getBoundsInLocal node))
-             local-x (/ (.getWidth (.getBoundsInLocal node)) 2)
-             local-y (/ (.getHeight (.getBoundsInLocal node)) 2)
-             screen-x (+ (.getMinX bounds) local-x)
-             screen-y (+ (.getMinY bounds) local-y)]
-         (doseq [[event-type click-count] [[MouseEvent/MOUSE_PRESSED 1]
-                                           [MouseEvent/MOUSE_RELEASED 1]
-                                           [MouseEvent/MOUSE_CLICKED 1]]]
-           (Event/fireEvent
-            node
-            (MouseEvent. event-type local-x local-y screen-x screen-y
-                         MouseButton/PRIMARY click-count
-                         shift? ctrl? alt? meta?
-                         (= event-type MouseEvent/MOUSE_PRESSED) false false
-                         false false true nil))))))))
+(defn- mouse-event
+  [^Node node event-type x y clicks modifiers]
+  (let [scene (.localToScene node (double x) (double y))
+        screen (.localToScreen node (double x) (double y))
+        down? (contains? #{MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_DRAGGED MouseEvent/DRAG_DETECTED} event-type)
+        still? (not (contains? #{MouseEvent/MOUSE_DRAGGED MouseEvent/DRAG_DETECTED} event-type))]
+    (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
+                 MouseButton/PRIMARY clicks
+                 (contains? modifiers KeyCode/SHIFT)
+                 (contains? modifiers KeyCode/CONTROL)
+                 (contains? modifiers KeyCode/ALT)
+                 (boolean (some modifiers [KeyCode/META KeyCode/COMMAND]))
+                 down? false false
+                 false false still? nil)))
+
+(defn- centre
+  [^Node node]
+  (let [b (.getBoundsInLocal node)]
+    [(.getCenterX b) (.getCenterY b)]))
+
+(defn- fire-at-centre!
+  [^Node node event-types clicks modifiers]
+  (run-on-fx-thread!
+   #(let [[x y] (centre node)]
+      (doseq [event (mapv (fn [event-type] (mouse-event node event-type x y clicks modifiers)) event-types)]
+        (Event/fireEvent node event)))))
+
+(def ^:private click-events
+  [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED MouseEvent/MOUSE_CLICKED])
 
 (defn modifier-click-node!
   "Click a specific node while holding a keyboard modifier. Pass
@@ -424,7 +430,7 @@
   [^FxRobot robot-instance ^Node node ^KeyCode modifier]
   (let [modifier (resolve-modifier modifier)]
     (if (headless?)
-      (fire-modified-click! node modifier)
+      (fire-at-centre! node click-events 1 #{modifier})
       (do
         (.press ^FxRobotInterface robot-instance
                 (into-array KeyCode [modifier]))
@@ -435,34 +441,13 @@
   (sync-fx!)
   robot-instance)
 
-(defn- fire-mouse!
-  [^Node node event-type]
-  (run-on-fx-thread!
-   (fn []
-     (let [bounds (.localToScreen node (.getBoundsInLocal node))
-           local-x (/ (.getWidth (.getBoundsInLocal node)) 2)
-           local-y (/ (.getHeight (.getBoundsInLocal node)) 2)]
-       (Event/fireEvent
-        node
-        (MouseEvent. event-type local-x local-y (+ (.getMinX bounds) local-x) (+ (.getMinY bounds) local-y)
-                     MouseButton/PRIMARY 1
-                     false false false false
-                     (= event-type MouseEvent/MOUSE_PRESSED) false false
-                     false false true nil))))))
-
 (defn fire-mouse-at!
   "Fire a primary-button MouseEvent of event-type at node-local (x, y) of
-   node, the button down on all but a release. Runs on the FX thread, inline
+   node, the button down on a press or a drag. Runs on the FX thread, inline
    when called from it, and doesn't sync."
   [^Node node event-type x y]
   (run-on-fx-thread!
-   #(let [scene (.localToScene node (double x) (double y))
-          screen (.localToScreen node (double x) (double y))]
-      (Event/fireEvent node
-                       (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                    MouseButton/PRIMARY 1 false false false false
-                                    (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                    false false false nil)))))
+   #(Event/fireEvent node (mouse-event node event-type x y 1 #{}))))
 
 (defn fire-slider-track!
   "Fire a primary-button MouseEvent of event-type on slider's track at
@@ -489,7 +474,7 @@
   (wait-for! #(some? (query selector)))
   (let [node (query selector)]
     (if (headless?)
-      (fire-mouse! node MouseEvent/MOUSE_PRESSED)
+      (fire-at-centre! node [MouseEvent/MOUSE_PRESSED] 1 #{})
       (do (.moveTo ^FxRobotInterface robot-instance node)
           (.press robot-instance (into-array MouseButton [MouseButton/PRIMARY])))))
   (sync-fx!)
@@ -500,9 +485,7 @@
    (press-node!)."
   [^FxRobot robot-instance ^String selector]
   (if (headless?)
-    (let [node (query selector)]
-      (fire-mouse! node MouseEvent/MOUSE_RELEASED)
-      (fire-mouse! node MouseEvent/MOUSE_CLICKED))
+    (fire-at-centre! (query selector) [MouseEvent/MOUSE_RELEASED MouseEvent/MOUSE_CLICKED] 1 #{})
     (.release robot-instance (into-array MouseButton [MouseButton/PRIMARY])))
   (sync-fx!)
   robot-instance)
@@ -583,15 +566,7 @@
   "A drag gesture detected at the centre of node, as the mouse starts one:
    the node's drag-detected handlers run (a drag source starts its drag)."
   [^Node node]
-  (run-on-fx-thread!
-   #(let [b (.getBoundsInLocal node)
-          x (/ (+ (.getMinX b) (.getMaxX b)) 2)
-          y (/ (+ (.getMinY b) (.getMaxY b)) 2)
-          scene (.localToScene node (double x) (double y))
-          screen (.localToScreen node (double x) (double y))]
-      (Event/fireEvent node (MouseEvent. MouseEvent/DRAG_DETECTED (.getX scene) (.getY scene)
-                                         (.getX screen) (.getY screen) MouseButton/PRIMARY 1
-                                         false false false false true false false false false false nil))))
+  (fire-at-centre! node [MouseEvent/DRAG_DETECTED] 1 #{})
   (sync-fx!))
 
 (defn fire-drag-done!
@@ -629,23 +604,16 @@
   "Double-clicks node with mouse events fired at its middle."
   [^Node node]
   (run-on-fx-thread!
-   #(let [b (.localToScene node (.getBoundsInLocal node))
-          x (double (/ (+ (.getMinX b) (.getMaxX b)) 2))
-          y (double (/ (+ (.getMinY b) (.getMaxY b)) 2))
-          at (.localToScreen node (.sceneToLocal node x y))]
-      (doseq [[type n] [[MouseEvent/MOUSE_PRESSED 1] [MouseEvent/MOUSE_RELEASED 1] [MouseEvent/MOUSE_CLICKED 1]
-                        [MouseEvent/MOUSE_PRESSED 2] [MouseEvent/MOUSE_RELEASED 2] [MouseEvent/MOUSE_CLICKED 2]]
-              :let [down? (= MouseEvent/MOUSE_PRESSED type)]]
-        (Event/fireEvent node (MouseEvent. type x y (.getX at) (.getY at) MouseButton/PRIMARY n
-                                           false false false false down? false false true false true nil))))))
+   #(doseq [clicks [1 2]]
+      (fire-at-centre! node click-events clicks #{}))))
 
 (defn fire-drag!
   "Drags node by dx, dy with mouse events fired at it (:hold? returns before the
    release, as a fn), for a small handle a headless robot drag would leave."
   [^Node node dx dy & {:keys [hold? steps] :or {steps drag-steps}}]
-  (let [[x0 y0] (run-on-fx-thread! #(let [b (.localToScene node (.getBoundsInLocal node))]
-                                      [(/ (+ (.getMinX b) (.getMaxX b)) 2)
-                                       (/ (+ (.getMinY b) (.getMaxY b)) 2)]))
+  (let [[x0 y0] (run-on-fx-thread! #(let [[x y] (centre node)
+                                          scene (.localToScene node (double x) (double y))]
+                                      [(.getX scene) (.getY scene)]))
         fire! (fn [event-type x y]
                 (run-on-fx-thread!
                  #(let [local (.sceneToLocal node (double x) (double y))]
@@ -971,16 +939,6 @@
   "region's first background fill as #RRGGBB (color-hex), or nil."
   [region]
   (some-> (background-fill region) color-hex))
-
-(defn face-hex
-  "region's last background fill, the face drawn over any edge or focus ring, as
-   #RRGGBB (color-hex), or nil."
-  [^Region region]
-  (some-> (run-on-fx-thread!
-           #(do (.applyCss region)
-                (when-let [^BackgroundFill fill (some-> region .getBackground .getFills last)]
-                  (.getFill fill))))
-          color-hex))
 
 (defn node-pixels
   "The pixels of the first node matching selector, from a snapshot on the FX

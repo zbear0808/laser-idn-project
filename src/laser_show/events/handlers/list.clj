@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.list
   "Hierarchical list events: selection, drag and drop, rename and item
    operations, in [:list-ui component-id]. Item operations read the items from
-   state by :items-path (an item effects list names its item by id)."
+   state by :items-path (an item effects list names its item by id), and the
+   selection without the ids that are gone from them (list-ui)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.item-tree :as item-tree]
@@ -14,9 +15,14 @@
   [{:keys [items-path]} state]
   (chains/collect-all-ids (get-in state items-path [])))
 
+(defn- list-ui
+  [state {:keys [component-id items-path]}]
+  (cond-> (get-in state [:list-ui component-id])
+    items-path (item-tree/live-selection (get-in state items-path))))
+
 (defn- handle-select-item
   [{:keys [component-id item-id mode selected-ids-override last-id-override state] :as event}]
-  (let [current-state (get-in state [:list-ui component-id] {})
+  (let [current-state (list-ui state event)
         new-state (cond
                     selected-ids-override
                     {:selected-ids selected-ids-override
@@ -40,8 +46,8 @@
     {:state state-final}))
 
 (defn- handle-select-for-menu
-  [{:keys [component-id item-id state] :as event}]
-  (if (contains? (get-in state [:list-ui component-id :selected-ids]) item-id)
+  [{:keys [item-id state] :as event}]
+  (if (contains? (:selected-ids (list-ui state event)) item-id)
     {:state state}
     (handle-select-item (assoc event :mode :single))))
 
@@ -60,9 +66,8 @@
                             :renaming-id nil})})
 
 (defn- handle-start-drag
-  [{:keys [component-id item-id items-path state]}]
-  (let [current-state (get-in state [:list-ui component-id] {})
-        selected-ids (:selected-ids current-state #{})
+  [{:keys [component-id item-id items-path state] :as event}]
+  (let [{:keys [selected-ids]} (list-ui state event)
         items (when items-path (get-in state items-path []))
         initial-dragging (if (contains? selected-ids item-id)
                            selected-ids
@@ -129,9 +134,9 @@
       {:state state})))
 
 (defn- handle-delete-selected
-  [{:keys [component-id items-path on-change-event on-change-params state]}]
+  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
   (let [items (get-in state items-path [])
-        selected-ids (get-in state [:list-ui component-id :selected-ids] #{})]
+        {:keys [selected-ids]} (list-ui state event)]
     (if (seq selected-ids)
       (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
             new-items (item-tree/remove-by-ids items normalized-ids)
@@ -149,7 +154,7 @@
 (defn- handle-copy-selected
   [{:keys [component-id items-path state] :as event}]
   (let [items (get-in state items-path [])
-        selected-ids (get-in state [:list-ui component-id :selected-ids] #{})
+        {:keys [selected-ids]} (list-ui state event)
         clip (when (seq selected-ids)
                (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
                      selected-items (item-tree/collect-by-ids items normalized-ids)]
@@ -164,7 +169,7 @@
 (defn- handle-cut-selected
   [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
   (let [items (get-in state items-path [])
-        selected-ids (get-in state [:list-ui component-id :selected-ids] #{})
+        {:keys [selected-ids]} (list-ui state event)
         normalized-ids (when (seq selected-ids) (item-tree/normalize-selected-ids selected-ids items))
         clip (when (seq normalized-ids)
                (clipboard/list-clip (clipboard/list-type component-id)
@@ -191,11 +196,9 @@
      (fn [state clip]
        (when-let [clipboard-items (not-empty (clipboard/payload clip list-type))]
          (let [items (get-in state items-path [])
-               last-selected-id (get-in state [:list-ui component-id :last-selected-id])
+               {:keys [last-selected-id]} (list-ui state event)
                items-to-paste (chains/deep-copy-items clipboard-items)
-               new-items (if last-selected-id
-                           (item-tree/insert-after-id items last-selected-id items-to-paste)
-                           (into (vec items) items-to-paste))
+               new-items (item-tree/insert-after-id items last-selected-id items-to-paste)
                pasted-ids (set (map :id items-to-paste))
                last-pasted-id (:id (last items-to-paste))
                new-state (assoc-in state [:list-ui component-id]
@@ -210,9 +213,9 @@
     {:state state}))
 
 (defn- handle-group-selected
-  [{:keys [component-id items-path on-change-event on-change-params state]}]
+  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
   (let [items (get-in state items-path [])
-        selected-ids (get-in state [:list-ui component-id :selected-ids] #{})]
+        {:keys [selected-ids]} (list-ui state event)]
     (if (and (seq items) (seq selected-ids))
       (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)]
         (if-let [{:keys [items group-id]} (item-tree/group-items-by-ids items normalized-ids)]

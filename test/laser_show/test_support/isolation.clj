@@ -1,9 +1,8 @@
 (ns laser-show.test-support.isolation
-  "Keeps tests and probes off the user's files: the app folder (with the
-   logs), the rig file, the add-ons folder, the recent shows and the
-   settings go to fresh
-   temp folders, each unless its JVM property is set already. The runner and the probe isolate for good
-   (isolate!); ui-test.fixtures each test, then clears it (isolated)."
+  "Keeps tests and probes off the user's files: the app folder (the rig, the recent
+   shows, the settings, the add-ons and the logs) goes to a fresh temp folder, unless
+   the JVM property laser-show.app-dir is set already. The runner and the probe isolate
+   for good (isolate!); ui-test.fixtures each test, then clears it (isolated)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.test-support.files :as test-files]))
@@ -18,37 +17,23 @@
     (put! props)
     (try (f) (finally (put! old)))))
 
-(defn- temp-dir
-  ^java.io.File [prefix]
-  (doto (test-files/temp-dir! prefix)
-    (.deleteOnExit)))
-
-(def ^:private isolated-properties
-  [["laser-show.app-dir" "laser-show-test-app" "app"]
-   ["laser-show.rig-file" "laser-show-test-rig" "rig.edn"]
-   ["laser-show.addons-dir" "laser-show-test-addons" "addons"]
-   ["laser-show.recent-file" "laser-show-test-recent" "recent.edn"]
-   ["laser-show.settings-file" "laser-show-test-settings" "settings.edn"]])
+(def ^:private app-dir-property "laser-show.app-dir")
 
 (defn isolate!
-  "Point each isolated property (the app folder, rig, add-ons, recent shows and
-   settings) not set already at a file or folder (never made) in a fresh temp
-   folder. {property path} of those it set."
+  "Points the app folder at a folder (not made) in a fresh temp folder, unless it is set
+   already. The path it set, or nil."
   []
-  (into {}
-        (keep (fn [[property prefix file-name]]
-                (when (str/blank? (System/getProperty property))
-                  (let [path (str (io/file (temp-dir prefix) file-name))]
-                    (System/setProperty property path)
-                    [property path]))))
-        isolated-properties))
+  (when (str/blank? (System/getProperty app-dir-property))
+    (let [path (str (io/file (doto (test-files/temp-dir! "laser-show-test-app") (.deleteOnExit)) "app"))]
+      (System/setProperty app-dir-property path)
+      path)))
 
 (defn isolated
-  "(f) with the app's files isolated (isolate!), then
-   the properties that set cleared again."
+  "(f) with the app's files isolated (isolate!), then the property cleared again if that
+   set it."
   [f]
   (let [set-here (isolate!)]
     (try
       (f)
       (finally
-        (run! #(System/clearProperty %) (keys set-here))))))
+        (when set-here (System/clearProperty app-dir-property))))))

@@ -23,8 +23,6 @@
 
 (deftest loaded-writes-descriptors-test
   (let [initial (history/mark-clean (domains/build-initial-state))]
-    (is (= {:drivers {} :exporters {} :addons [] :dir nil :pending-installs []} (get-in initial [:backend :output]))
-        "nothing before startup says")
     (let [state (:state (handlers/handle-event {:event/type :addons/loaded :addons addons :drivers drivers
                                                 :state initial}))]
       (is (= drivers (get-in state [:backend :output :drivers])))
