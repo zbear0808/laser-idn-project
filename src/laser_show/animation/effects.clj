@@ -642,18 +642,15 @@
   [clamp?]
   (when clamp? kr/clamp-xy-kernel))
 
-(defmacro at
-  "The value resolver r gives at the point x y (doubles) of index idx as a
-   primitive double, unboxed for a number's or a compiled modulator's; x and
-   y are read only when r needs them."
-  [r x y idx]
-  (let [rs (gensym "r") is (gensym "idx")]
-    `(let [~rs ~r ~is (long ~idx)]
-       (if (instance? ConstantNumber ~rs)
-         (.-d ~(with-meta rs {:tag `ConstantNumber}))
-         (if (instance? IFn$DDLD ~rs)
-           (.invokePrim ~(with-meta rs {:tag `IFn$DDLD}) (double ~x) (double ~y) ~is)
-           (double (~rs (double ~x) (double ~y) ~is)))))))
+(defn at
+  "The value resolver r gives at the point x y of index idx as a primitive
+   double, unboxed for a number's or a compiled modulator's."
+  ^double [r ^double x ^double y ^long idx]
+  (if (instance? ConstantNumber r)
+    (.-d ^ConstantNumber r)
+    (if (instance? IFn$DDLD r)
+      (.invokePrim ^IFn$DDLD r x y idx)
+      (double (r x y idx)))))
 
 (defn make-param-resolver
   "(fn [x y idx] value) for param-key of params in ctx, a frame context: a
@@ -684,16 +681,6 @@
     (if (frame/any-points? frame)
       (op frame)
       frame)))
-
-(defmacro with-params
-  "Run body with each symbol of syms bound to the resolver
-   (make-param-resolver) of the param keyed by its name, from params in ctx."
-  [[params ctx :as args] syms & body]
-  (assert (= 2 (count args)) (str "effects/with-params: takes [params ctx], not " args))
-  (let [[p c] (repeatedly gensym)]
-    `(let [~p ~params ~c ~ctx
-           ~@(mapcat (fn [sym] [sym `(make-param-resolver ~(keyword (name sym)) ~p ~c)]) syms)]
-       ~@body)))
 
 (defmacro kernel
   "A PointKernel running body over the point at a[base], index idx, with :xy
