@@ -2,8 +2,9 @@
   "Owns the MIDI inputs, the OSC server and the LTC audio line; app state holds only their status, which
    comes back as events through the asking effect's dispatch fn. One worker thread (input-devices) runs
    submit!'s requests one at a time, and every plug-check-ms opens what [:config] names and isn't open
-   (input.status/wanted-devices); only a request, or an input that went, closes one. The registry holds what is open, and whoever takes an entry out closes it. release! closes all and
-   drops requests until open!."
+   (input.status/wanted-devices); only a request, or an input that went, closes one. The registry holds
+   what is open, and whoever takes an entry out closes it. release! closes all and drops requests until
+   open!."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
