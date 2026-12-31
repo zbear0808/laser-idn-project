@@ -120,11 +120,6 @@
     (aset shown i (boolean (or (in-window? window at)
                                (and (pos? i) (aget shown (dec i)) (at-window-end? window at)))))))
 
-(defn- line-to?
-  [^Path p ^long i]
-  (let [^doubles length-to (.-length-to p)]
-    (and (pos? i) (> (- (aget length-to i) (aget length-to (dec i))) eps))))
-
 (defn- lit-count
   ^long [^booleans lit ^long from ^long to]
   (loop [i from n 0]
@@ -144,14 +139,15 @@
 (defn- show-range!
   [^Path p ^long from ^long to ^doubles window]
   (let [^doubles length-to (.-length-to p)
+        ^booleans lit (.-lit p)
         start (if (zero? from) 0.0 (aget length-to (dec from)))
         length (- (aget length-to (dec to)) start)]
     (if (<= length eps)
       (show-dots-by-count! p from to window)
       (let [window (along-path window start length)]
         (frame/do-points [i _ from to]
-          (when (aget ^booleans (.-lit p) i)
-            (if (line-to? p i)
+          (when (aget lit i)
+            (if (and (pos? i) (> (- (aget length-to i) (aget length-to (dec i))) eps))
               (show-line! p i window)
               (show-dot! p i window))))))))
 
@@ -170,12 +166,14 @@
   [f window along]
   (let [p (measured f)
         ^doubles out (.-out p)
+        ^booleans lit (.-lit p)
+        ^booleans shown (.-shown p)
         n (frame/n f)]
     (if (= :stroke along)
       (show-strokes! p window)
       (show-range! p 0 n window))
     (frame/do-points [i at 0 n]
-      (when (and (aget ^booleans (.-lit p) i) (not (aget ^booleans (.-shown p) i)))
+      (when (and (aget lit i) (not (aget shown i)))
         (k/zero-rgb! out at)))
     (frame/of-doubles out n)))
 
