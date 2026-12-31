@@ -232,17 +232,6 @@
     :tc-start (model/op-label {:op :set-tc-start})
     "Edit Show Info"))
 
-(defn- apply-edit
-  [state id column text]
-  (if-let [show (shows/show-at state id)]
-    (let [{show' :show problem :problem} (edited show column text)]
-      (cond
-        problem (notice/show-notice state problem :warning)
-        (= show show') {:state state}
-        :else {:state (assoc-in state (shows/show-path id) show')
-               :history/description (edit-label column)}))
-    {:state state}))
-
 (defn- editing [state] (get-in state [:ui :shows :editing]))
 
 (defn- current-edit?
@@ -258,10 +247,20 @@
 (defn- commit-current
   [state]
   (if-let [{:keys [show-id column draft]} (editing state)]
-    (let [effects (apply-edit state show-id column draft)]
-      (if (:dispatch-later effects)
-        (update effects :state update-in [:ui :shows :editing] #(-> % (assoc :invalid? true) (update :refused (fnil inc 0))))
-        (update effects :state assoc-in [:ui :shows :editing] nil)))
+    (let [show (shows/show-at state show-id)
+          {show' :show problem :problem} (when show (edited show column draft))
+          closed (assoc-in state [:ui :shows :editing] nil)]
+      (cond
+        problem
+        (update (notice/show-notice state problem :warning)
+                :state update-in [:ui :shows :editing] #(-> % (assoc :invalid? true) (update :refused (fnil inc 0))))
+
+        (= show show')
+        {:state closed}
+
+        :else
+        {:state (assoc-in closed (shows/show-path show-id) show')
+         :history/description (edit-label column)}))
     {:state state}))
 
 (defn- start-edit
@@ -270,7 +269,7 @@
     (not (and (shows/show-at state id) (some #{column} edit-columns))) {:state state}
     (current-edit? state {:show-id id :column column}) {:state state}
     :else (let [effects (commit-current state)]
-            (if (:dispatch-later effects)
+            (if (editing (:state effects))
               effects
               (update effects :state start-editing id column)))))
 
@@ -296,7 +295,7 @@
     {:state state}
     (let [effects (commit-current state)
           next-col (next-column column then)]
-      (if (or (:dispatch-later effects) (nil? next-col) (nil? (shows/show-at (:state effects) show-id)))
+      (if (or (editing (:state effects)) (nil? next-col) (nil? (shows/show-at (:state effects) show-id)))
         effects
         (update effects :state start-editing show-id next-col)))))
 
