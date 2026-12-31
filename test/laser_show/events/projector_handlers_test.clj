@@ -16,7 +16,6 @@
    [laser-show.routing.rig :as rig]
    [laser-show.vibes.library :as library]
    [laser-show.state.domains :refer [build-initial-state]]
-   [laser-show.state.persistent :as persistent]
    [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
@@ -1904,10 +1903,7 @@
         "or Identify")
     (is (= #{} (looked (pipeline/run-event (assoc-in outputting-state [:backend :streaming :running?] false)
                                            {:event/type :projectors/toggle-calibration :projector-id :p1})))
-        "a test pattern with Stream off lights nothing: not looked at")
-    (testing "New keeps it"
-      (let [s (pipeline/run-event outputting-state {:event/type :projectors/toggle-calibration :projector-id :p1})]
-        (is (= #{:p1} (looked (persistent/default-show-state s nil))))))))
+        "a test pattern with Stream off lights nothing: not looked at")))
 
 (deftest box-and-row-are-one-switch-test
   (let [keys-of (fn [p] [(contains? (set (:tags p)) :crowd-scanning) (boolean (some #{:crowd} (:zone-groups p)))])

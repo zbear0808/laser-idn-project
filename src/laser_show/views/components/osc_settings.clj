@@ -48,12 +48,7 @@
    shows the one the server listens on (:listening-port): they differ after a port
    change while listening, until a Start. On and not listening, it waits for the port."
   [{:keys [fx/context]}]
-  (let [osc-config (fx/sub-ctx context input-subs/osc-config)
-        server-running? (:server-running? osc-config false)
-        on? (:enabled? osc-config)
-        port (:port osc-config 9000)
-        listening-port (:listening-port osc-config)
-        address-mappings (:address-mappings osc-config {})]
+  (let [{:keys [server-running? port listening-port address-mappings] on? :enabled?} (fx/sub-ctx context input-subs/osc-config)]
     (settings-card/card {:id "osc-settings"} "OSC Configuration"
      []
      [{:fx/type :v-box

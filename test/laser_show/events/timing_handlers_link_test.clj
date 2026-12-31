@@ -99,14 +99,14 @@
 
 (deftest steady-link-bpm-applies-on-sync-enable-test
   (let [ready (assoc-in base-state [:backend :link :link-bpm] 128.0)]
-    (doseq [enable [{:event/type :timing/link-set-sync-enabled :fx/event true}
+    (doseq [enable [{:event/type :timing/choose-tempo-source :source :link :fx/event true}
                     {:event/type :timing/toggle-link-sync}]]
       (let [following (handle ready enable)]
         (is (= 128.0 (get-in following [:timing :bpm])) "no new peer report required")
         (is (= 131.0 (get-in (handle following {:event/type :timing/link-bpm-changed :bpm 131.0})
                              [:timing :bpm])))))
     (let [off (assoc-in ready [:backend :link :link-enabled?] false)
-          armed (handle off {:event/type :timing/link-set-sync-enabled :fx/event true})]
+          armed (handle off {:event/type :timing/choose-tempo-source :source :link :fx/event true})]
       (is (= 120.0 (get-in armed [:timing :bpm])) "the preference alone cannot change tempo")
       (is (= 128.0 (get-in (handle armed {:event/type :timing/link-toggle}) [:timing :bpm]))
           "re-enabling Link resumes the saved sync preference"))

@@ -92,11 +92,11 @@
 (defn aligning?
   "Does the app keep its beats on Link's now: Carabiner connected, Link
    enabled with its tempo followed, and Align beats with Link on
-   ([:config :link :beat-sync?], on unless set off)?"
+   ([:config :link :beat-sync?])?"
   [state]
   (and (true? (get-in state [:backend :link :carabiner-connected?]))
        (= :link (ex/tempo-source state))
-       (not (false? (get-in state [:config :link :beat-sync?])))))
+       (true? (get-in state [:config :link :beat-sync?]))))
 
 (defonce ^{:private true}
   !connection

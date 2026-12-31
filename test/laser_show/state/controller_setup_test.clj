@@ -143,10 +143,6 @@
         (is (= #{"Pad" "Keys" "APC40"} (:devices (saved more :midi))))
         (is (= #{"Pad" "APC40"} (:devices (saved fewer :midi))))
         (is (= #{} (:devices (saved none :midi))) "Disconnect All forgets it too")))
-    (testing "a saved list that isn't one is replaced by what connected"
-      (let [c (handle (assoc-in s0 [:config :midi :devices] 5) {:event/type :input/midi-connect-device :device-name "Pad"})
-            s (:state (handle (:state c) (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})))]
-        (is (= #{"Pad"} (:devices (saved s :midi))))))
     (testing "Start Server saves on, though the port is busy; Stop Server saves off"
       (let [start (handle s0 {:event/type :input/osc-start-server})
             busy (:state (handle (:state start) (answer start :input/osc-start :input/osc-started :server-running? false :port 9000

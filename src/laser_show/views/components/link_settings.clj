@@ -135,7 +135,7 @@
                    :description "Use Link session tempo as the app BPM"
                    :checked? sync-enabled?
                    :disabled? (not link-enabled?)
-                   :on-change {:event/type :timing/link-set-sync-enabled}}
+                   :on-change {:event/type :timing/choose-tempo-source :source :link}}
                   
                   {:fx/type setting-row
                    :id "link-align-beats"

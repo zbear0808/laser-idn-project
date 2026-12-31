@@ -215,7 +215,7 @@
           (dispatch {:event/type :timing/carabiner-auto-connect})
           (is (wait/until #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state)))))
           (dispatch {:event/type :timing/link-toggle})
-          (dispatch {:event/type :timing/link-set-sync-enabled :fx/event true})
+          (dispatch {:event/type :timing/choose-tempo-source :source :link :fx/event true})
           (is (wait/until #(= 128.0 (bpm))) "Link on, its tempo followed")
           (input-fixtures/drop-carabiner! carabiner)
           (is (wait/until #(false? (:carabiner-connected? (link-state)))))
@@ -257,7 +257,6 @@
 
 (deftest aligning-needs-all-three-test
   (doseq [[why config link expected] [["connected, Link on, its tempo followed, Align beats on" {} {} true]
-                                      ["Align beats unset is on" {:beat-sync? nil} {} true]
                                       ["Carabiner not connected" {} {:carabiner-connected? false} false]
                                       ["Link disabled" {} {:link-enabled? false} false]
                                       ["its tempo not followed" {:tempo-source :manual} {} false]

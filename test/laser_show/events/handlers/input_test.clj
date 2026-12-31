@@ -27,8 +27,8 @@
 (deftest midi-enable-disable-test
   (let [disabled (run (initial-state) :input/midi-disable)
         enabled (run disabled :input/midi-enable)]
-    (is (false? (status/midi-enabled? (status/midi-state disabled))))
-    (is (true? (status/midi-enabled? (status/midi-state enabled))))))
+    (is (false? (:enabled? (status/midi-state disabled))))
+    (is (true? (:enabled? (status/midi-state enabled))))))
 
 (defn- answer
   [effects effect-key type & {:as status}]

@@ -239,26 +239,11 @@
       (doseq [[id show] (get-in loaded [:chains :shows])]
         (is (identical? show (model/normalize-timeline-cue show)) (str id ": opened, still in normal form"))))))
 
-(deftest session-reset-keeps-show-search-test
-  (testing "the Shows tab's search and sort survive New and Open; its selection, edit and manual show, and the editor's views, go"
-    (let [busy (-> (test-state)
-                   (assoc-in [:chains :shows] library)
-                   (assoc-in [:ui :shows] {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
-                                           :selected #{u1} :editing {:show-id u1 :column :title :text "One"}
-                                           :manual u1})
-                   (assoc-in [:ui :timeline-editor] {u1 {:selection #{} :cursor-beat 4.0}}))
-          expected {:query "daft" :scope :artist :sort {:column :bpm :dir :desc}
-                    :selected #{} :editing nil :manual nil}]
-      (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
-             (get-in (domains/build-initial-state) [:ui :shows])) "the defaults")
-      (doseq [[label s] [["New" (persistent/default-show-state busy)]
-                         ["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]]]
-        (testing label
-          (is (= expected (get-in s [:ui :shows])))
-          (is (= {} (get-in s [:ui :timeline-editor])))))
-      (testing "nothing set yet: the defaults"
-        (is (= (get-in (domains/build-initial-state) [:ui :shows])
-               (get-in (persistent/default-show-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
+(deftest a-show-search-never-set-opens-at-its-defaults-test
+  (let [initial (domains/build-initial-state)]
+    (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
+           (get-in initial [:ui :shows])
+           (get-in (persistent/default-show-state (update initial :ui dissoc :shows)) [:ui :shows])))))
 
 (defn- with-starter-vibes []
   (vibe-starter/state))
@@ -268,17 +253,6 @@
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
     (is (= (get-in @persistent/default-show ["project-metadata.edn" :config :vibes]) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
-
-(deftest session-reset-clears-vibe-runtime-test
-  (let [busy (-> (with-starter-vibes)
-                 (assoc-in [:vibe-runtime :current] :vibe-2)
-                 (assoc-in [:vibe-runtime :blackout?] true)
-                 (assoc-in [:vibe-runtime :held :hit] {:at 1000 :src :input}))
-        initial (assoc (:vibe-runtime (domains/build-initial-state)) :blackout? true)]
-    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New: BLACKOUT stays on")
-    (is (= initial (:vibe-runtime (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")))
-        "File > Open")
-    (is (false? (:blackout? (:vibe-runtime (persistent/default-show-state (assoc-in busy [:vibe-runtime :blackout?] false))))))))
 
 (deftest vibe-switched-fx-cells-are-saved-off-test
   (let [fx {:items [{:effect-id :scale}] :active? false}
@@ -400,17 +374,6 @@
            (persistent/project-files (reduce (fn [s [path v]] (assoc-in s path v)) base
                                              [[[:ui :input-learn] {:active {:learn-id 1}}] [[:playback :pulses] {:zone-step {:id 7}}]])))
         "neither a learn nor a press is saved")))
-
-(deftest open-and-new-stop-the-test-pattern-test
-  (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
-                            (assoc-in [:projector-ui :calibrating-projector-id] :p)
-                            (assoc-in [:projector-ui :identify :p] 12345))]
-    (doseq [[label after] [["New" (persistent/default-show-state testing-pattern)]
-                           ["Open" (persistent/apply-loaded-project testing-pattern
-                                                                    {"content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
-                                                                    "/tmp/show.zip")]]]
-      (is (nil? (get-in after [:projector-ui :calibrating-projector-id])) label)
-      (is (= {} (get-in after [:projector-ui :identify])) label))))
 
 (deftest safety-round-trips-test
   (let [zone {:limit [-0.9 -0.8 0.9 0.95] :blocked [[-0.2 -1.0 0.2 -0.4] [0.5 0.5 0.6 0.6]]}

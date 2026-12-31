@@ -20,16 +20,20 @@
     :else "No clock"))
 
 (defn- switch
-  [{:keys [id text setting address value tooltip]}]
+  [{:keys [id text address value on-change tooltip]}]
   {:fx/type applied-value/applied-control
    :property :selected
    :address address
    :value (boolean value)
-   :on-change (fn [on?] {:event/type :timing/midi-clock-sync :setting setting :enabled? on?})
+   :on-change on-change
    :desc {:fx/type :check-box
           :id id
           :text text
           :tooltip {:fx/type :tooltip :text tooltip}}})
+
+(defn- set-switch
+  [setting]
+  (fn [on?] {:event/type :timing/midi-clock-sync :setting setting :enabled? on?}))
 
 (defn- input-row
   [{:keys [fx/context clock-input]}]
@@ -67,21 +71,21 @@
       {:fx/type switch
        :id "midi-clock-follow-checkbox"
        :text "Follow MIDI Clock"
-       :setting :clock-follow?
+       :on-change (fn [on?] {:event/type :timing/choose-tempo-source :source :midi-clock :fx/event on?})
        :address [:config :tempo-source]
        :value follow?
        :tooltip "Set the BPM from a connected input's MIDI Clock and keep the beat on it. Joining mid-song, tap the beat first: with no Start heard, the app keeps the beat it has. Turns Link sync off; while it is on the BPM field and tap do nothing."}
       {:fx/type switch
        :id "midi-clock-transport-checkbox"
        :text "MIDI Clock transport (Start, Continue, Stop)"
-       :setting :clock-transport?
+       :on-change (set-switch :clock-transport?)
        :address [:config :midi :clock-transport?]
        :value (:clock-transport? switches)
        :tooltip "Start and Continue play (Start also lines up the beat) and Stop stops, as a DAW or drum machine sends them."}
       {:fx/type switch
        :id "midi-mmc-checkbox"
        :text "MIDI Machine Control (Play, Stop, Pause)"
-       :setting :mmc?
+       :on-change (set-switch :mmc?)
        :address [:config :midi :mmc?]
        :value (:mmc? switches)
        :tooltip "MMC Play and Deferred Play play, Stop and Pause stop. Locate is ignored."}

@@ -29,7 +29,7 @@
 
 (defn- select-midi
   [state]
-  {:enabled? (input-status/midi-enabled? (input-status/midi-state state))
+  {:enabled? (get-in state [:config :midi :enabled?])
    :missing-devices (input-status/missing-midi-inputs state)})
 
 (defn- select-djlink
