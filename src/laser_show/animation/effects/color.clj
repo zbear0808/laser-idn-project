@@ -13,20 +13,20 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defmacro ^:private drop-colour!
-  [a base]
-  `(k/set-rgb! ~a ~base Double/NaN Double/NaN Double/NaN))
+(defn- drop-colour!
+  [^doubles a ^long base]
+  (k/set-rgb! a base Double/NaN Double/NaN Double/NaN))
 
-(defmacro ^:private finite-colour?
-  [r g b]
-  `(and (Double/isFinite ~r) (Double/isFinite ~g) (Double/isFinite ~b)))
+(defn- finite-colour?
+  [^double r ^double g ^double b]
+  (and (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)))
 
-(defmacro ^:private hue-or-point?
-  [h a base]
-  `(or (Double/isFinite ~h) (frame/finite-at? ~a ~base)))
+(defn- hue-or-point?
+  [^double h ^doubles a ^long base]
+  (or (Double/isFinite h) (frame/finite-at? a base)))
 
 (defn- hue-shift-kernel [params ctx]
-  (effects/with-params [params ctx] [degrees]
+  (let [degrees (effects/make-param-resolver :degrees params ctx)]
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
       (if (and (finite-colour? r g b) (hue-or-point? degrees a base))
         (k/set-hsv! a base
@@ -46,7 +46,7 @@
   :point-kernel hue-shift-kernel})
 
 (defn- saturation-kernel [params ctx]
-  (effects/with-params [params ctx] [amount]
+  (let [amount (effects/make-param-resolver :amount params ctx)]
     (effects/kernel [a base idx] {:rgb [r g b] :at [amount] :lit-only? true}
       (if (finite-colour? r g b)
         (k/set-hsv! a base
@@ -65,7 +65,9 @@
   :point-kernel saturation-kernel})
 
 (defn- color-filter-kernel [params ctx]
-  (effects/with-params [params ctx] [r-mult g-mult b-mult]
+  (let [r-mult (effects/make-param-resolver :r-mult params ctx)
+        g-mult (effects/make-param-resolver :g-mult params ctx)
+        b-mult (effects/make-param-resolver :b-mult params ctx)]
     (if (and (effects/constant-one? r-mult) (effects/constant-one? g-mult) (effects/constant-one? b-mult))
       kr/clamp-rgb-kernel
       (effects/kernel [a base idx] {:rgb [r g b] :at [r-mult g-mult b-mult]}
@@ -83,7 +85,7 @@
   :point-kernel color-filter-kernel})
 
 (defn- set-hue-kernel [params ctx]
-  (effects/with-params [params ctx] [hue]
+  (let [hue (effects/make-param-resolver :hue params ctx)]
     (effects/kernel [a base idx] {:rgb [r g b] :at [hue] :lit-only? true}
       (if (and (finite-colour? r g b) (hue-or-point? hue a base))
         (k/set-hsv! a base hue (colors/hsv-saturation r g b) (colors/hsv-value r g b))
@@ -100,7 +102,9 @@
   :point-kernel set-hue-kernel})
 
 (defn- set-color-kernel [params ctx]
-  (effects/with-params [params ctx] [red green blue]
+  (let [red (effects/make-param-resolver :red params ctx)
+        green (effects/make-param-resolver :green params ctx)
+        blue (effects/make-param-resolver :blue params ctx)]
     (effects/kernel [a base idx] {:at [red green blue] :lit-only? true}
       (k/set-rgb! a base red green blue))))
 
@@ -117,7 +121,7 @@
   :point-kernel set-color-kernel})
 
 (defn- oklab-hue-shift-kernel [params ctx]
-  (effects/with-params [params ctx] [degrees]
+  (let [degrees (effects/make-param-resolver :degrees params ctx)]
     (effects/kernel [a base idx] {:rgb [r g b] :at [degrees] :lit-only? true}
       (colors/let-oklab [[L la lb] [r g b]]
         (colors/let-oklch [[C h] [la lb]]

@@ -79,12 +79,13 @@
   :frame-op scale-op})
 
 (defn- translate-kernel [params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [params ctx] [x y]
-      (if (and (effects/constant-zero? x) (effects/constant-zero? y))
-        (effects/xy-at-rest clamp?)
-        (effects/kernel [a base idx] {:xy [px py] :at [x y]}
-          (k/set-xy! a base (+ px x) (+ py y) clamp?))))))
+  (let [clamp? (effects/clamp-after? ctx)
+        x (effects/make-param-resolver :x params ctx)
+        y (effects/make-param-resolver :y params ctx)]
+    (if (and (effects/constant-zero? x) (effects/constant-zero? y))
+      (effects/xy-at-rest clamp?)
+      (effects/kernel [a base idx] {:xy [px py] :at [x y]}
+        (k/set-xy! a base (+ px x) (+ py y) clamp?)))))
 
 (effects/register-effect!
  {:id :translate
@@ -104,20 +105,20 @@
      (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
 
 (defn- rotation-kernel [params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [params ctx] [angle]
-      (cond
-        (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
-        (instance? ConstantNumber angle)
-        (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
-              cos-a (Math/cos radians)
-              sin-a (Math/sin radians)]
-          (effects/kernel [a base _] {:xy [x y]}
-            (rotate! a base x y cos-a sin-a clamp?)))
-        :else
-        (effects/kernel [a base idx] {:xy [x y] :at [angle]}
-          (let [radians (Math/toRadians angle)]
-            (rotate! a base x y (Math/cos radians) (Math/sin radians) clamp?)))))))
+  (let [clamp? (effects/clamp-after? ctx)
+        angle (effects/make-param-resolver :angle params ctx)]
+    (cond
+      (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
+      (instance? ConstantNumber angle)
+      (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
+            cos-a (Math/cos radians)
+            sin-a (Math/sin radians)]
+        (effects/kernel [a base _] {:xy [x y]}
+          (rotate! a base x y cos-a sin-a clamp?)))
+      :else
+      (effects/kernel [a base idx] {:xy [x y] :at [angle]}
+        (let [radians (Math/toRadians angle)]
+          (rotate! a base x y (Math/cos radians) (Math/sin radians) clamp?))))))
 
 (effects/register-effect!
  {:id :rotation

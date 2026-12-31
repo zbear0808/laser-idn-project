@@ -18,7 +18,6 @@
      laser-show.animation.safety
      laser-show.animation.warp
      laser-show.idn.frame-rules
-     laser-show.idn.stream
      laser-show.routing.compose})
 
 (def ^:private fa-resolver

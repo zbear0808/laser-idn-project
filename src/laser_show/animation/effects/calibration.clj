@@ -60,27 +60,15 @@
   :touches :rgb
   :point-kernel rgb-curves-kernel})
 
-(defmacro ^:private axis-kernel
-  [mirror-x? mirror-y? swap-axes? clamp?]
-  (let [[a base idx x y c] (repeatedly gensym)
-        x' (if mirror-x? `(- ~x) x)
-        y' (if mirror-y? `(- ~y) y)]
-    `(let [~c ~clamp?]
-       (effects/kernel [~a ~base ~idx] {:xy [~x ~y]}
-         (k/set-xy! ~a ~base ~(if swap-axes? y' x') ~(if swap-axes? x' y') ~c)))))
-
 (defn- axis-transform-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
-        resolved (effects/resolve-params-global params ctx)]
-    (case (+ (if (:mirror-x? resolved) 4 0) (if (:mirror-y? resolved) 2 0) (if (:swap-axes? resolved) 1 0))
-      0 (effects/xy-at-rest clamp?)
-      1 (axis-kernel false false true clamp?)
-      2 (axis-kernel false true false clamp?)
-      3 (axis-kernel false true true clamp?)
-      4 (axis-kernel true false false clamp?)
-      5 (axis-kernel true false true clamp?)
-      6 (axis-kernel true true false clamp?)
-      7 (axis-kernel true true true clamp?))))
+        {:keys [mirror-x? mirror-y? swap-axes?]} (effects/resolve-params-global params ctx)]
+    (if (or mirror-x? mirror-y? swap-axes?)
+      (effects/kernel [a base _] {:xy [x y]}
+        (let [x (if mirror-x? (- x) x)
+              y (if mirror-y? (- y) y)]
+          (k/set-xy! a base (if swap-axes? y x) (if swap-axes? x y) clamp?)))
+      (effects/xy-at-rest clamp?))))
 
 (effects/register-effect!
  {:id :axis-transform
