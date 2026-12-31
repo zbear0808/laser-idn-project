@@ -128,3 +128,30 @@ Both findings of `review-playing-2.md` are real, red first and built.
 **Tests:** 22 focused unit namespaces, 553 tests, with the same one failure as above, `short-docstrings` on the same six `inputs` docstrings (`state/domains.clj`'s is at `:544` now). The same four UI namespaces: 86 tests, green. kondo: clean.
 
 **Sweep at 200 seeds:** `VIBE_FUZZ`, `TRIGGER_FUZZ`, `TRANSPORT_FUZZ`, `RECORD_FUZZ`. The first two draw new steps again.
+
+### Round 3 (on `89fcb602a`)
+
+P1, P2 and P3 of `review-playing-3.md` are real: each was red in the new table first. One commit, `2ce8cf9f6`. It replaces Round 2's N2 rule for FLASH, and settles its "Left, there before".
+
+**The model:** Stop lets go of FLASH and a held VIBE, as BLACKOUT already did (`engine/stop`, **NEW**, called by `:transport/stop`). What a solo FLASH had silenced joins the held cues, dark, at that moment. Every row follows from the rules there were: a start after Stop plays alone, one after BLACKOUT brings back what was held, and Play brings back everything.
+
+Three small rules go with it, all in `vibes/engine.clj`:
+
+- FLASH silences only what plays, or what its own cue brings back after BLACKOUT. So one pressed after Stop leaves the held cues held.
+- A bed that is held dark isn't "already there" for a VIBE tap or a pick: it starts (`there?`). The vibe walk found this one.
+- A bed started dark (an edit's) joins the held cues even under a solo FLASH.
+
+**`:stopped?` stays,** for one job: a bed that no press leads to, auto-advance's or an edit's. Nothing else in state says "Stop was pressed" when nothing is held, and `:playing?` false also means the last cue ended by itself, when auto-advance should light its bed. FLASH, HIT and VIBE no longer read it.
+
+**What a user would notice, beyond the contract:**
+
+- FLASH down, Stop, Play: FLASH's own cue doesn't come back while the key is still down; press it again. Before, it did. After BLACKOUT it never did.
+- Stop, a solo FLASH with a cue, FLASH up: dark. Before, the bed lit.
+
+**Left, there before (Read):** a solo FLASH of effects only over a bed and nothing else leaves nothing in play, so the transport already reads as stopped. A MIDI Clock or MMC Stop is ignored then (`apply-clock-command`), and Space is Play. FLASH up still lights the bed after such a Stop.
+
+**Tests:** `dark_contract_test/r24`, 25 rows under Stop, BLACKOUT and E-STOP, with HIT's length gate and sustain, and every column one at a time too. It replaces the solo FLASH blocks of `triggers_test` and r21. 23 focused unit namespaces, 571 tests, all green, `short-docstrings` too. The same four UI namespaces: 86 tests, green. kondo: clean.
+
+**The vibe walk** plays nine short sequences around Stop and BLACKOUT, on a new effects-only solo vibe too. Beside "nothing else lights" it checks that a press after Stop lights what it asks for, at once or when the FLASH over it ends. Six faults put back one at a time each failed it on a default seed. Seeds 1 to 30 are clean.
+
+**Sweep at 200 seeds:** `VIBE_FUZZ` (its seeds draw new steps again), `TRIGGER_FUZZ`, `TRANSPORT_FUZZ`, `RECORD_FUZZ`.
