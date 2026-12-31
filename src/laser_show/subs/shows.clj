@@ -6,6 +6,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.state.extractors :as ex]
             [laser-show.subs :as subs]
+            [laser-show.timeline.bars :as bars]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
@@ -164,7 +165,9 @@
   (when-let [show (fx/sub-ctx context subs/show-cue id)]
     (let [locked (cue-timing/tempo (:timeline/tempo-bpm show))
           global (fx/sub-ctx context subs/bpm)
-          artist (get-in show [:show/info :artist])]
+          artist (get-in show [:show/info :artist])
+          [start end :as looping] (model/loop-of show)
+          part? (when looping (or (pos? (double start)) (< (double end) (double (model/effective-length show)))))]
       {:show-id id
        :title (shows/title show)
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
@@ -173,8 +176,8 @@
        :approx? (nil? locked)
        :tc-start (tc/tc-start show)
        :fps (tc/cue-fps show)
-       :loop? (some? (model/loop-of show))
-       :loopable? (some? (model/whole-loop show))})))
+       :loop? (some? looping)
+       :loop-bars (when part? (bars/range-text start end))})))
 
 (defn now-playing
   "The now-playing bar's show: the hand-played one with an intent, else the

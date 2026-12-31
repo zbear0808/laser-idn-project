@@ -111,7 +111,8 @@
      :safety-blocked-fill  "#E5393533"
      :safety-blocked-hatch "#E5393588"
      :safety-blocked-label "#E57373"
-     :safety-stored        "#9E9E9E"}))
+     :safety-stored        "#9E9E9E"
+     :mixed-picker         "#FFFFFE"}))
 
 (def computed-colors
   "Automatically derived color variants for different UI states.

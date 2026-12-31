@@ -249,11 +249,26 @@
                 (tc/view-assoc show-id k (if (contains? ids node-id) (disj ids node-id) (conj ids node-id)))
                 (prune-to-view show-id))}))
 
+(defn reveal
+  "state with clip clip-id selected and its row of cards scrolled to effect node-id's."
+  [state show-id clip-id node-id]
+  (-> state
+      (tc/select-clips show-id #{clip-id})
+      (tc/view-assoc show-id :revealed {:effect-id node-id :n (inc (long (:n (tc/view-get state show-id :revealed) 0)))})))
+
+(defn- fold-cards
+  [state show-id effect-ids fold?]
+  (tc/view-assoc state show-id :folded-cards
+                 (reduce (if fold? conj disj) (tc/view-get state show-id :folded-cards) (remove nil? effect-ids))))
+
+(defn handle-fold-cards
+  [{:keys [state show-id effect-ids fold?]}]
+  {:state (fold-cards state show-id effect-ids fold?)})
+
 (defn handle-reveal-effect
   [{:keys [show-id clip-id node-id state]}]
-  {:state (-> state
-              (tc/select-clips show-id #{clip-id})
-              (tc/view-assoc show-id :revealed {:effect-id node-id :n (inc (long (:n (tc/view-get state show-id :revealed) 0)))}))})
+  {:state (-> (reveal state show-id clip-id node-id)
+              (fold-cards show-id [node-id] false))})
 
 (defn handle-toggle-write-curves
   [{:keys [state show-id effect-instance-id]}]

@@ -21,9 +21,9 @@
 
 (defn effect-parameter-editor
   "An effect's parameter editor. :owner-id (what holds the effect) with the effect's :id is how each
-   edit finds it; :effect-ui, its editor's UI state (chain-paths :ui-path); :size :compact shares one
-   scroll pane; :lane-elsewhere? leaves out the keyframe lane, shown on the timeline."
-  [{:keys [domain entity-key effect-path item-path owner-id
+   edit finds it, :shared-with the others it is for too, without keyframes; :effect-ui, its editor's UI
+   state; :size :compact shares one scroll pane; :lane-elsewhere? leaves out the keyframe lane."
+  [{:keys [domain entity-key effect-path item-path owner-id shared-with
            effect effect-def effect-ui size lane-elsewhere?]}]
   (let [dims (sizing/dims size)
         full-effect-path (compute-full-effect-path domain item-path effect-path)
@@ -46,7 +46,8 @@
                                    :entity-key entity-key
                                    :effect-path full-effect-path
                                    :effect-instance-id (:id effect)}
-                            (some? owner-id) (assoc :owner-id owner-id))
+                            (some? owner-id) (assoc :owner-id owner-id)
+                            (some? shared-with) (assoc :shared-with shared-with))
 
         on-change-event (if keyframe-enabled?
                           (assoc base-event-params
@@ -60,17 +61,10 @@
                                :keyframe-idx selected-kf-idx)
                         (assoc base-event-params :event/type :chain/update-param-from-text))
 
-        on-color-change-event (cond-> (if keyframe-enabled?
-                                        {:event/type :keyframe/update-color-param
-                                         :domain domain
-                                         :entity-key entity-key
-                                         :effect-instance-id (:id effect)
-                                         :keyframe-idx selected-kf-idx}
-                                        {:event/type :chain/update-color-param
-                                         :domain domain
-                                         :entity-key entity-key
-                                         :effect-instance-id (:id effect)})
-                                (some? owner-id) (assoc :owner-id owner-id))
+        on-color-change-event (cond-> (-> (dissoc base-event-params :effect-path)
+                                          (assoc :event/type :chain/update-color-param))
+                                keyframe-enabled? (assoc :event/type :keyframe/update-color-param
+                                                         :keyframe-idx selected-kf-idx))
 
         spatial-event-template (if keyframe-enabled?
                                  (assoc base-event-params
@@ -81,7 +75,7 @@
         modulator-event-base (when-not keyframe-enabled? base-event-params)
         fixed-only? (let [params (:parameters effect-def)]
                       (and (seq params) (every? #(false? (:modulatable? %)) params)))
-        keyframes-panel (when (and effect-def (not fixed-only?))
+        keyframes-panel (when (and effect-def (not fixed-only?) (nil? shared-with))
                           {:fx/type keyframe-panel/keyframe-modulator-panel
                            :keyframe-modulator keyframe-mod
                            :selected-idx selected-kf-idx

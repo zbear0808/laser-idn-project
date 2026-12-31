@@ -42,7 +42,7 @@
          :pulses (pulses/seed (get-in state [:playback :pulses]))))
 
 (defn- played-alone
-  [state k]
+  [state k beat]
   (let [state (-> state
                   (assoc-in [:playback :active-cues] {})
                   (update-in (shows/cue-path k) dissoc :timeline/chase)
@@ -50,7 +50,7 @@
         run (random-uuid)]
     (if (grid/cue-key? k)
       (playback/start-cue state k {:run run})
-      (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
+      (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat beat}))))
 
 (defn- tick-beats
   [beats ms-per-beat]
@@ -59,35 +59,37 @@
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
 (defn- render
-  [state inputs global runs pulses zone-ctx rec {:keys [presets chains]}]
+  [state inputs global runs pulses zone-ctx rec {:keys [presets chains play-opts]}]
   (let [bpm (ex/bpm state)
         render-ctx (assoc (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
                           :preset-memo presets
                           :chain-memo chains)
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
-                   (let [audition (shows/audition-at state cell)
-                         {:keys [ctx] rc :render-ctx}
+                   (let [{:keys [audition soloed]} play-opts
+                         {:keys [ctx automation] rc :render-ctx}
                          (frame-service/cue-render entry
                                                    (cond-> (recording/with-recorded-run render-ctx recorded cell)
-                                                     audition (assoc :audition audition))
+                                                     audition (assoc :audition audition)
+                                                     soloed (assoc :soloed soloed))
                                                    bpm)]
-                     {:cell cell
-                      :run run
-                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}))
+                     (cond-> {:cell cell
+                              :run run
+                              :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}
+                       automation (assoc :automation automation))))
                  runs)
      :projector-ctx (when (seq runs)
                       (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx)))}))
 
 (defn- tick
-  [state runtime inputs now-ms memo]
+  [state runtime inputs now-ms opts]
   (let [pulses (show-time/pulse-view runtime)
         global (:global runtime)
         routing (rig/routing (rig/routing-inputs state))
         zone-ctx (zone-remap/routing-ctx routing)
         {:keys [cues] :as rendered} (render state inputs global (show-time/active-runs state runtime) pulses zone-ctx
-                                             (:recording runtime) memo)
+                                             (:recording runtime) opts)
         composed (frame-service/laser-frames cues routing)]
     (assoc rendered
            :routing routing
@@ -117,7 +119,8 @@
         cue (cue-of state k)
         _ (when-not (and (seq beats) (every? #(when-let [d (cue-timing/finite %)] (>= (double d) 0.0)) beats))
             (throw (ex-info "beats: at least one, each a finite number, none negative" {:beats beats})))
-        playing (played-alone state k)
+        playing (played-alone state k 0.0)
+        play-opts {:audition (shows/audition-at state k)}
         ms (ms-per-beat state cue)
         wanted (set (map double beats))]
     (loop [runtime (fresh-runtime state)
@@ -128,12 +131,35 @@
               runtime (:runtime (show-time/step runtime playing {:input-values inputs} now-ms))]
           (if (contains? wanted b)
             (let [memo {:presets (frame-service/preset-memo (:presets kept))
-                        :chains (frame-service/chain-memo (:chains kept))}]
+                        :chains (frame-service/chain-memo (:chains kept))
+                        :play-opts play-opts}]
               (when-not (reduced? (f b (tick playing runtime inputs now-ms memo)))
                 (recur runtime {:presets (frame-service/preset-frames (:presets memo))
                                 :chains (frame-service/chain-frames (:chains memo))}
                        more)))
             (recur runtime kept more)))))))
+
+(defn still
+  "The tick of show k standing at beat with play-opts (shows/play-opts), as Play from there starts
+   it: past its end it stands at the end, and its loop doesn't move it. The grid's effects stand at
+   their start. Reports nothing, its :composed and :preview neither; a render that throws throws here."
+  [state k beat inputs play-opts]
+  (let [k (cue-key k)
+        _ (cue-of state k)
+        standing (-> (played-alone state k beat)
+                     (update :recording dissoc :session)
+                     (update-in (shows/cue-path k) dissoc :loop)
+                     (assoc-in [:playback :active-cues k :paused?] true))]
+    (output-errors/without-reports
+     (let [{:keys [runtime]} (show-time/step (fresh-runtime state) standing {:input-values inputs} 0.0)
+           {:keys [cues composed] :as drawn} (tick standing runtime inputs 0.0
+                                                   {:presets (frame-service/preset-memo nil)
+                                                    :chains (frame-service/chain-memo nil)
+                                                    :play-opts play-opts})
+           composed (update-vals composed #(delay (output-errors/without-reports @%)))]
+       (assoc drawn
+              :composed composed
+              :preview (delay (output-errors/without-reports (frame-service/preview-data cues composed))))))))
 
 (defn cue-ticks
   "{beat snapshot} for the cue at playback key k in state, played alone

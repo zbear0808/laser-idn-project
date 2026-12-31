@@ -435,6 +435,15 @@
     (assoc g :samples samples :last-beat b
            :op (assoc (:target g) :edit :draw :points (curves/thin (mapv vec samples) curves/thin-epsilon)))))
 
+(defn- several-land-on
+  [{:keys [kind clip-ids clip-id]} cue row]
+  (when (and (= :move kind) (#{:track :take} (:kind row))
+             (not-any? #(and (contains? clip-ids (:id %)) (:take-id %)) (:items cue)))
+    (let [from (:track-id (first (filter #(= clip-id (:id %)) (:items cue))))
+          to (model/landing-track cue clip-ids clip-id (if (= :take (:kind row)) (:track-id row) (:id row)))]
+      (when (not= from to)
+        {:to-track to}))))
+
 (defn- clip-time-select-step
   [g {:keys [x y shortcut?]} view]
   (let [rows (:rows view)
@@ -450,7 +459,7 @@
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
    the edit releasing now would commit. Cmd/Ctrl held bypasses snapping on
    clips and automation lanes alike. A scrub stays on the beats in view."
-  [gesture {:keys [x shortcut?] :as pointer} _cue view]
+  [gesture {:keys [x shortcut?] :as pointer} cue view]
   (when gesture
     (if (= :scrub (:kind gesture))
       (assoc gesture :pointer pointer :moved? true
@@ -464,13 +473,14 @@
         (case (:kind g)
           (:move :copy-move)
           (let [[row-idx row] (row-at view (:y pointer))
-                land (when (and (= 1 (count (:clip-ids g)))
-                                (not= row-idx (:origin-row g)))
-                       (case (:kind row)
-                         :track {:to-track (:id row)}
-                         :take {:to-track (:track-id row) :to-take (:take-id row)}
-                         (when (layout/below-rows? (:rows view) view (:y pointer))
-                           {:to-track (:new-track-id g) :new-track? true})))]
+                land (cond
+                       (= row-idx (:origin-row g)) nil
+                       (< 1 (count (:clip-ids g))) (several-land-on g cue row)
+                       :else (case (:kind row)
+                               :track {:to-track (:id row)}
+                               :take {:to-track (:track-id row) :to-take (:take-id row)}
+                               (when (layout/below-rows? (:rows view) view (:y pointer))
+                                 {:to-track (:new-track-id g) :new-track? true})))]
             (if (= :copy-move (:kind g))
               (assoc g :copy-move (merge {:clip-ids (:clip-ids g) :delta delta :snap? snap?} land))
               (assoc g :op (merge {:op :move-clips :clip-ids (:clip-ids g) :anchor-id (:clip-id g)

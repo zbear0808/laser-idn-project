@@ -63,6 +63,18 @@
   [viewport]
   (scroll-view! viewport assoc :scroll-y 0.0))
 
+(defn reveal-beat!
+  "Scrolls the lanes so beat shows, near their left edge, and stops following the
+   playhead; nothing when it already shows."
+  [{:keys [swap-state] :as viewport} beat]
+  (swap-state (fn [{:keys [view] :as state}]
+                (let [[from to] (layout/visible-beat-range view)
+                      lead (* 0.1 (double (layout/visible-beats view)))]
+                  (if (<= (double from) (double beat) (double to))
+                    state
+                    (assoc (moved state viewport assoc [:scroll-beat (max 0.0 (- (double beat) lead))])
+                           :follow? false))))))
+
 (defn toggle-follow!
   "Toggles follow playhead."
   [{:keys [swap-state]}]

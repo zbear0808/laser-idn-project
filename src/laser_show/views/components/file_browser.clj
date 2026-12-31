@@ -199,10 +199,13 @@
                                    :rows (tree-rows [{:path path :label (folder-name path) :id (str "browser-place-" i)}]
                                                     expanded listings)})
                                 places)
-        example-rows (tree-rows (mapv (fn [{:keys [id name]}]
-                                        {:path (examples/folder id) :label name :id (str "browser-example-" (clojure.core/name id))})
-                                      examples/examples)
-                                expanded listings)
+        rows-for (fn [shows]
+                   (tree-rows (mapv (fn [{:keys [id name]}]
+                                      {:path (examples/folder id) :label name :id (str "browser-example-" (clojure.core/name id))})
+                                    shows)
+                              expanded listings))
+        example-rows (rows-for examples/examples)
+        split-rows (rows-for examples/split-examples)
         effect-rows (tree-rows (mapv (fn [{:keys [id name]}]
                                        {:path (examples/effect-folder id) :label name :id (str "browser-effects-" (clojure.core/name id))})
                                      (examples/effect-banks))
@@ -251,7 +254,9 @@
                                                  (conj (section-label "EXAMPLES"))
                                                  (into (rows-of example-rows))
                                                  (conj (section-label "EXAMPLE EFFECTS"))
-                                                 (into (rows-of effect-rows)))}}]
+                                                 (into (rows-of effect-rows))
+                                                 (conj (section-label "EXAMPLES SPLIT ACROSS ZONES"))
+                                                 (into (rows-of split-rows)))}}]
                  (or playing live-key)
                  (conj {:fx/type audition-view/player-pane :id "browser-player" :playing playing :live-name (when live-key (:name live))}))}))
 

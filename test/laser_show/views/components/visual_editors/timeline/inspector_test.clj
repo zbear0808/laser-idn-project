@@ -3,9 +3,12 @@
    :on-commit sends for what was typed, applied to a show with the model's
    ops, no JavaFX."
   (:require [clojure.test :refer [deftest is]]
+            [laser-show.test-support.desc :as desc]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]))
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
+            [laser-show.views.components.visual-editors.timeline.loop-range :as loop-range]))
 
 (def ^:private show-id :s1)
 
@@ -39,29 +42,31 @@
   (let [timeline (#'inspector/timeline-section {:show-id show-id :cue cue :global-bpm 120.0})
         clip (clip-fields)]
     (doseq [[desc id] [[timeline "timeline-length"] [timeline "timeline-tempo-bpm"]
-                       [timeline "timeline-loop-start"] [timeline "timeline-loop-length"]
                        [clip "timeline-clip-start"] [clip "timeline-clip-length"]]
             typed ["NaN" "Infinity" "-Infinity" "1e999" "soon" ""]]
       (is (nil? (sent desc id typed)) (str id " sends nothing for " (pr-str typed))))
     (is (nil? (sent timeline "timeline-tempo-bpm" "120")) "the value it shows already")
-    (is (= {:op :set-loop :start 0.0 :duration 4.0} (:op (sent timeline "timeline-loop-start" "-3"))) "below its floor: the floor")
-    (is (= {:op :set-loop :start 2.0 :duration takes/min-clip-length} (:op (sent timeline "timeline-loop-length" "0"))))
+    (is (= {:op :set-length :beats takes/min-clip-length :snap? false} (:op (sent timeline "timeline-length" "0"))) "below its floor: the floor")
     (is (= {:op :set-length :beats 24.0 :snap? false} (:op (sent timeline "timeline-length" "24"))))
     (is (= {:op :set-tempo :bpm 128.0} (:op (sent timeline "timeline-tempo-bpm" "128"))))))
 
-(deftest loop-start-typed-keeps-the-loop-inside-the-show-test
-  (doseq [[loop-was typed loop-after] [[{:start 0.0 :duration 256.0} "32" [32.0 256.0]]
-                                       [{:start 0.0 :duration 4.0} "32" [32.0 36.0]]
-                                       [{:start 32.0 :duration 16.0} "8" [8.0 24.0]]
-                                       [nil "32" [32.0 256.0]]
-                                       [{:start 0.0 :duration 4.0} "300" [252.0 256.0]]]
+(deftest loop-range-typed-keeps-the-loop-inside-the-show-test
+  (doseq [[typed loop-after] [["9-12" [32.0 48.0]]
+                              ["9.3–12.2" [34.0 46.0]]
+                              ["61–70" [240.0 256.0]]
+                              ["65–70" nil]
+                              ["12–9" nil]
+                              ["soon" nil]]
+          loop-was [nil {:start 0.0 :duration 256.0} {:start 0.0 :duration 16.0} {:start 32.0 :duration 40.0}]
           enabled? [true false]]
     (let [show (cond-> (assoc (dissoc cue :loop) :timeline/length 256.0)
                  loop-was (assoc :loop (assoc loop-was :enabled? enabled?)))
-          timeline (#'inspector/timeline-section {:show-id show-id :cue show :global-bpm 120.0})
-          event (sent timeline "timeline-loop-start" typed)]
-      (is (= loop-after (model/loop-brace (model/loop-inside show (model/apply-op show (:op event)))))
-          (str typed " over " (pr-str loop-was) (if enabled? ", on" ", off"))))))
+          state (assoc-in (desc/starter-state) (shows/show-path show-id) show)
+          event ((:on-commit (loop-range/loop-range-field {:fx/context (desc/context state) :id "range" :show-id show-id})) typed)
+          after (when event (model/loop-inside show (model/apply-op show (:op event))))]
+      (is (= loop-after (model/loop-brace after)) (str typed " over " (pr-str loop-was)))
+      (when (and event loop-was)
+        (is (= enabled? (:enabled? (:loop after))) "Loop stays on or off")))))
 
 (deftest start-then-length-before-a-render-keeps-the-typed-length-test
   (let [fields (clip-fields)
@@ -69,6 +74,69 @@
         length (sent fields "timeline-clip-length" "2")
         clip (first (:items (-> cue (model/apply-op (:op start)) (model/apply-op (:op length)))))]
     (is (= [3.0 2.0] [(model/clip-start clip) (model/clip-length clip)]))))
+
+(deftest several-clips-panel-test
+  (let [show (update cue :items conj {:id :b :type :preset :preset-id :circle :track-id :t1 :params {:red 0.0 :radius 0.9}
+                                      :timeline/start 8.0 :timeline/duration 2.0})
+        ids #{:a :b}
+        panel (inspector/inspector {:show-id show-id :cue show :tracks (:tracks show) :global-bpm 120.0
+                                    :target (inspector/selection-target show ids nil)})
+        length (sent panel "timeline-clips-length" "4")
+        settings (some #(when (:settings %) (:settings %)) (tree-seq coll? seq panel))]
+    (is (= "Mixed" (:text (field panel "timeline-clips-length"))))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :trim-end :clip-ids ids :length 4.0 :snap? false}} length)
+        "the first clip's own length is an edit: the other has another")
+    (is (= [[4.0 4.0] nil] [(map model/clip-length (:items (model/apply-op show (:op length))))
+                            (sent (inspector/inspector {:show-id show-id :cue (model/apply-op show (:op length)) :tracks (:tracks show)
+                                                        :global-bpm 120.0 :target {:kind :clips :ids ids}})
+                                  "timeline-clips-length" "4")])
+        "then both have it, and typing it again is no edit")
+    (is (= {:event/type :timeline/update-clip-color :show-id show-id :clip-ids ids} (:event (field panel "timeline-clips-color"))))
+    (is (true? (:mixed? (field panel "timeline-clips-color"))))
+    (is (= {:event/type :timeline/set-clip-target :show-id show-id :clip-ids ids} (:on-set (field panel "target-chip-clips"))))
+    (is (= [ids #{:radius}] ((juxt :ids :mixed) settings)))))
+
+(deftest contents-test
+  (let [preset (fn [id track start & {:as more}]
+                 (merge {:id id :type :preset :preset-id :circle :track-id track :timeline/start start :timeline/duration 1.0} more))
+        inside (fn [id & {:as more}] (merge {:id id :type :preset :preset-id :circle :params {}} more))
+        show (-> (model/normalize-timeline-cue
+                  {:editor-type :timeline
+                   :tracks [{:id :sides :type :group :name "Sides"
+                             :items [{:id :left :type :track :name "Left"}
+                                     {:id :middle :type :group :name "Middle" :items [{:id :m1 :type :track} {:id :m2 :type :track}]}]}
+                            {:id :empty :type :track :name "Empty"}]
+                   :items [(preset :late :left 40.0 :muted? true)
+                           (preset :early :left 32.0 :name "Rising line")
+                           {:id :p :type :press :role :hit :track-id :left :timeline/start 33.0 :timeline/duration 0.5}
+                           {:id :n :type :note :track-id :left :timeline/start 34.0 :timeline/duration 0.5}
+                           {:id :drop :type :group :name "Drop" :track-id :m1 :timeline/start 0.0 :timeline/duration 4.0
+                            :items [(inside :c) (inside :s :preset-id :square :enabled? false)
+                                    {:id :g :type :group :name "Beams" :items [(inside :b1) (inside :b2)]}]}]})
+                 (model/apply-op {:op :add-take :track-id :left :take {:id :k1 :span [60.0 64.0] :quiet {}
+                                                                       :items [(preset :v1 :left 60.0)]}}))
+        listed (fn [selection track] (inspector/contents show (inspector/selection-target show selection track)))
+        main-left (count (filter #(and (= :left (:track-id %)) (nil? (:take-id %)) (takes/makes-light? %)) (:items show)))]
+    (is (= {:kind :cues :total 3
+            :rows [{:id :c :name "Circle" :off? false :opens? true}
+                   {:id :s :name "Square" :off? true :opens? true}
+                   {:id :g :name "Beams" :off? false :opens? false :holds "2 cues"}]}
+           (listed #{:drop} :m1)) "a grid cue's own items, off ones said so, a group in it one row")
+    (let [{:keys [kind total rows]} (listed #{} :left)]
+      (is (= [:clips main-left main-left] [kind total (count rows)]))
+      (is (= [{:id :early :name "Rising line" :start 32.0 :at "9.1.1" :off? false}
+              {:id :late :name "Circle" :start 40.0 :at "11.1.1" :off? true}]
+             (vec (take 2 rows))) "by start, not as saved")
+      (is (not-any? #{:v1 :p :n} (map :id rows)) "no take lane's clip, press or note"))
+    (is (= {:kind :tracks :total 2
+            :rows [{:id :left :name "Left" :holds (str main-left " clips")} {:id :middle :name "Middle" :holds "2 tracks"}]}
+           (listed #{} :sides)) "a folder's own tracks and folders")
+    (is (= {:kind :clips :total 0 :rows []} (listed #{} :empty)))
+    (doseq [[kind text] [[:clips "and 5 more, on the track"] [:cues "and 5 more"]]]
+      (is (= text (:text (field (#'inspector/contents-body {:held {:kind kind :total 105 :rows (mapv (fn [i] {:id i :name "Circle"}) (range 105))}})
+                                "timeline-contents-more")))))
+    (doseq [selection [#{:early} #{:p} #{:early :late} #{}]]
+      (is (nil? (listed selection nil)) (pr-str selection)))))
 
 (def ^:private take-cue
   (-> (model/normalize-timeline-cue

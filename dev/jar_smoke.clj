@@ -79,13 +79,13 @@
 
 (defn- check-examples!
   []
-  (doseq [{:keys [id]} examples/examples]
+  (doseq [{:keys [id]} (concat examples/examples examples/split-examples)]
     (let [url (io/resource (str (examples/folder id) "content.edn"))]
       (when-not (= "jar" (some-> ^java.net.URL url .getProtocol))
         (throw (ex-info (str "The example " id " isn't read from the jar: " url) {})))
       (when-not (examples/read-example id)
         (throw (ex-info (str "The example " id " in the jar doesn't read") {})))))
-  (count examples/examples))
+  (+ (count examples/examples) (count examples/split-examples)))
 
 (defn- app-jar
   ^java.io.File []

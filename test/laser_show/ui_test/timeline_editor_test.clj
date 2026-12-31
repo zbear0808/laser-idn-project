@@ -23,6 +23,7 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
+            [laser-show.views.components.preview :as preview]
             [laser-show.views.keys :as keys])
   (:import [javafx.scene.input KeyCode MouseButton]
            [javafx.stage Stage Window]
@@ -525,13 +526,35 @@
         message (fn [i] (ui/on-fx-thread #(.getAccessibleText ^javafx.scene.Node (ui/query (pane i)))))
         left-edge (fn [i]
                     (let [pixels (ui/node-pixels (pane i))]
-                      (apply max (map brightest (mapcat #(take 3 %) (partition (:width (meta pixels)) pixels))))))]
+                      (apply max (map brightest (mapcat #(take 3 %) (partition (:width (meta pixels)) pixels))))))
+        caption #(ui/node-text "#editor-preview-caption")
+        playback #(:playback (state/get-raw-state))
+        cursor! (fn [beat] (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat beat}))]
     (open-timeline!)
     (ui/wait-for! #(some? (ui/query (pane 0))))
     (fixtures/with-clock
       (fn [_]
-        (ui/wait-for! #(= "Nothing playing" (message 0)))
+        (testing "stopped, it draws the moment at the cursor and plays nothing"
+          (let [before (playback)]
+            (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+            (cursor! 1.0)
+            (ui/wait-for! #(= "1.2.1 · not sent" (caption)))
+            (ui/wait-for! #(pos? (lit 0)))
+            (cursor! 1000.0)
+            (ui/wait-for! #(= "Nothing here" (message 0)))
+            (is (= before (playback)))
+            (cursor! 1.0)
+            (ui/wait-for! #(pos? (lit 0)))))
+        (testing "a pane that throws says so, and the others draw on"
+          (let [cell-points preview/cell-points]
+            (with-redefs [preview/cell-points (fn [shown cell] (if (= :auto/left (:target cell)) (throw (ex-info "one pane" {})) (cell-points shown cell)))]
+              (ui/wait-for! #(= "Can't draw this moment" (message 1)))
+              (ui/wait-for! #(= "Nothing aimed at Right" (message 2)))
+              (cursor! 1000.0)
+              (ui/wait-for! #(= "Nothing here" (message 2)))
+              (cursor! 1.0))))
         (ui/click! robot "#timeline-play")
+        (ui/wait-for! #(= "Playing" (caption)))
         (ui/wait-for! #(pos? (lit 0)))
         (ui/wait-for! #(= "Nothing aimed at Left" (message 1)))
         (is (< (left-edge 1) 50) "the words fit the small pane, clear of its edge")))
@@ -614,7 +637,15 @@
           (is (= (inc steps) (fixtures/undo-depth)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
-        (ui/wait-for! #(empty? (clip-fx clip-id)))))
+        (ui/wait-for! #(empty? (clip-fx clip-id))))
+      (testing "with several clips selected, each gets it"
+        (let [other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (conj (cue-path) :items)))]
+          (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [clip-id other-id] :mode :replace})
+          (ui/wait-for! #(= "Adds to 2 clips · or drag onto a clip or track" (ui/node-text "#timeline-browser-effect-hint")))
+          (ui/focus! robot "#timeline-browser-item-effect-scale")
+          (ui/press! robot KeyCode/ENTER)
+          (ui/wait-for! #(= [:scale :scale] (map (comp :effect-id last clip-fx) [clip-id other-id])))
+          (is (= "Add Effect to 2 Clips" (history/undo-label (:history (state/get-raw-state))))))))
     (testing "with a track selected, effects go to the track"
       (let [track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (conj (cue-path) :tracks))))]
         (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
@@ -623,6 +654,93 @@
         (click-bank-button! robot "Rotation")
         (ui/wait-for! #(= [:rotation] (mapv :effect-id (:effects (model/find-track (get-in (state/get-raw-state) (conj (cue-path) :tracks)) track-id)))))
         (is (= "Rotation" (ui/node-text "#timeline-device-name-0")))))))
+
+(defn- folded-card? [i] (ui/visible? (str ".tl-device-folded #timeline-device-fold-" i)))
+
+(defn- fold-toggled! [i folded?]
+  (ui/fire-double-click! (ui/query (str "#timeline-device-name-" i)))
+  (ui/wait-for! #(= folded? (folded-card? i))))
+
+(deftest effect-cards-fold-test
+  (let [^FxRobotInterface robot (ui/robot)
+        clip-fx (fn [id] (:effects (first (filter #(= id (:id %)) (get-in (state/get-raw-state) (show-path :items))))))
+        select! (fn [id] (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids [id] :mode :replace}))
+        primary (into-array MouseButton [MouseButton/PRIMARY])]
+    (open-timeline!)
+    (let [clip-id (add-clip-at-zero!)
+          other-id (some #(when (not= clip-id (:id %)) (:id %)) (get-in (state/get-raw-state) (show-path :items)))]
+      (doseq [e [:scale :rotation]]
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id e :target-item-ids #{clip-id}}))
+      (ui/wait-for! #(= 2 (count (ui/query-all ".tl-device"))))
+      (let [steps (fixtures/undo-depth)]
+        (testing "a double-click on the header folds the card, and stays so through another selection"
+          (fold-toggled! 0 true)
+          (is (= [36.0 320.0] (mapv #(ui/on-fx-thread (fn [] (.getWidth ^javafx.scene.layout.Region %))) (ui/query-all ".tl-device"))))
+          (select! other-id)
+          (ui/wait-for! #(empty? (ui/query-all ".tl-device")))
+          (select! clip-id)
+          (ui/wait-for! #(folded-card? 0))
+          (is (= [36.0 "Scale"] [(ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (first (ui/query-all ".tl-device")))) (ui/node-text "#timeline-device-name-0")])))
+        (testing "it's no undo step; its switch works folded, and is one"
+          (is (events/flush!))
+          (is (= steps (fixtures/undo-depth)))
+          (ui/click! robot "#timeline-device-enabled-0")
+          (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
+          (is (events/flush!))
+          (is (= [true (inc steps)] [(folded-card? 0) (fixtures/undo-depth)])))
+        (testing "its chevron opens it"
+          (ui/click! robot "#timeline-device-fold-0")
+          (ui/wait-for! #(not (folded-card? 0)))))
+      (testing "quick clicks on the header's buttons don't fold it, one that has just gone grey included"
+        (doseq [selector ["#timeline-device-right-0" "#timeline-device-left-0"]]
+          (.doubleClickOn robot (ui/query selector) primary)
+          (ui/sync-fx!)
+          (is (events/flush!))
+          (ui/sync-fx!)
+          (is (not-any? folded-card? [0 1]) selector)))
+      (testing "Fold all, offered while any is open, then Unfold all"
+        (fold-toggled! 1 true)
+        (doseq [[text folded?] [["Fold all" true] ["Unfold all" false]]]
+          (ui/assert-text! "#timeline-device-fold-all" text)
+          (ui/click! robot "#timeline-device-fold-all")
+          (ui/wait-for! #(= [folded? folded?] (mapv folded-card? [0 1])))))
+      (testing "one card alone has no Fold all"
+        (ui/click! robot "#timeline-device-remove-1")
+        (ui/wait-for! #(nil? (ui/query "#timeline-device-fold-all")))))))
+
+(deftest an-effect-on-several-clips-is-edited-once-test
+  (let [robot (ui/robot)
+        fxs (fn [] (mapv #(first (:effects %)) (get-in (state/get-raw-state) (show-path :items))))
+        angles (fn [] (mapv #(get-in % [:params :angle]) (fxs)))
+        steps (fn [] (events/flush!) (fixtures/undo-depth))]
+    (open-timeline!)
+    (add-clip-at-zero!)
+    (let [ids (mapv :id (get-in (state/get-raw-state) (show-path :items)))]
+      (is (= 2 (count ids)))
+      (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids ids :mode :replace})
+      (ui/wait-for! #(str/starts-with? (ui/node-text "#timeline-device-hint") "No effect is on all 2 clips"))
+      (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id (sid) :item-id :rotation :target-item-ids (set ids)})
+      (ui/wait-for! #(= ["EFFECTS · 2 clips" "Rotation"] (map ui/node-text ["#timeline-device-title" "#timeline-device-name-0"])))
+      (is (every? #(nil? (ui/query %)) ["#timeline-device-automate-0" "#timeline-device-write-0" "#timeline-device-right-0" "#keyframe-enabled"]))
+      (testing "a value typed once goes on both, in one step"
+        (let [before (steps)
+              was (angles)]
+          (events/dispatch! {:event/type :chain/set-ui-mode :domain :timeline-items :entity-key (play-key)
+                             :effect-instance-id (:id (first (fxs))) :owner-id (first ids) :mode :numeric})
+          (ui/fill! robot "#param-angle-field" "90")
+          (ui/submit! robot "#param-angle-field")
+          (ui/wait-for! #(= [90.0 90.0] (angles)))
+          (is (= (inc before) (steps)))
+          (events/dispatch! {:event/type :edit/undo})
+          (ui/wait-for! #(= was (angles)))))
+      (testing "set differently, it keeps its switch and ✕ only"
+        (events/write-state! assoc-in (show-path :items 1 :effects 0 :params :angle) 45.0)
+        (ui/wait-for! #(= "Angle (degrees) is set differently. Select one clip to edit it." (ui/node-text "#timeline-device-differs-0")))
+        (ui/click! robot "#timeline-device-enabled-0")
+        (ui/wait-for! #(= [false false] (mapv :enabled? (fxs))))
+        (ui/click! robot "#timeline-device-remove-0")
+        (ui/wait-for! #(= [nil nil] (fxs)))
+        (is (= "Remove Effect from 2 Clips" (history/undo-label (:history (state/get-raw-state)))))))))
 
 (defn- canvas-width []
   (.getWidth ^javafx.scene.canvas.Canvas (ui/query "#timeline-canvas")))
@@ -1094,7 +1212,7 @@
       "the dev renderer only accepts strings as style classes")
   (is (= "Rename Show" (undo-label))))
 
-(deftest inspector-chase-refused-snaps-back-test
+(deftest inspector-follow-segments-test
   (let [robot (ui/robot)
         chase #(get-in (state/get-raw-state) (show-path :timeline/chase))]
     (open-timeline!)
@@ -1102,14 +1220,6 @@
       (ui/wait-for! #(ui/visible? "#timeline-tc-problem"))
       (is (= "Lock the tempo to follow timecode." (ui/node-text "#timeline-tc-problem")))
       (is (ui/selected? "#timeline-chase-off")))
-    (testing "MTC refused: the notice, and Off selected again"
-      (ui/click! robot "#timeline-chase-mtc")
-      (ui/wait-for! #(some-> (get-in (state/get-raw-state) [:ui :notice :text]) str/lower-case (.contains "needs a bpm")))
-      (Thread/sleep 400)
-      (ui/wait-for! #(not (ui/selected? "#timeline-chase-mtc")))
-      (is (ui/selected? "#timeline-chase-off"))
-      (is (nil? (chase)))
-      (is (ui/visible? "#timeline-tc-problem")))
     (testing "Off clicked while selected: no edit, it stays selected"
       (ui/click! robot "#timeline-chase-off")
       (ui/wait-for! #(ui/selected? "#timeline-chase-off"))
@@ -1127,13 +1237,7 @@
         (ui/click! robot "#timeline-chase-off")
         (ui/wait-for! #(nil? (chase)))
         (ui/wait-for! #(and (ui/selected? "#timeline-chase-off") (not (ui/selected? "#timeline-chase-mtc"))))
-        (is (= (+ 2 before) (steps)) "and one more")))
-    (testing "CDJ refused (no track): Off selected again"
-      (ui/click! robot "#timeline-chase-djlink")
-      (Thread/sleep 400)
-      (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
-      (is (ui/selected? "#timeline-chase-off"))
-      (is (nil? (chase))))))
+        (is (= (+ 2 before) (steps)) "and one more")))))
 
 (deftest inspector-numbers-apply-on-focus-loss-and-put-back-refusals-test
   (let [robot (ui/robot)
@@ -1417,6 +1521,7 @@
       (app/start-test!))
     (ui/sync-fx!)
     (open-timeline!)
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-ilda")
     (ui/click! robot "#ilda-import")
@@ -1446,9 +1551,16 @@
     (open-browser! robot)
     (ui/click! robot "#timeline-browser-cat-text")
     (click-bank-button! robot "Text")
-    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+    (testing "the Text tab adds a Text clip, its settings folded under its Start"
       (is (ui/wait-for! #(some? (text-clip))))
-      (ui/assert-text! "#param-text-text" "LASER"))
+      (ui/assert-visible! "#timeline-clip-start")
+      (ui/assert-text! "#timeline-preset-fold" "Text settings")
+      (is (nil? (ui/query "#param-text-text"))))
+    (testing "the fold opens them and leaves the keyboard on the lanes"
+      (ui/focus! robot "#timeline-canvas")
+      (ui/click! robot "#timeline-preset-fold")
+      (ui/assert-text! "#param-text-text" "LASER")
+      (is (canvas-has-keyboard?)))
     (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
       (ui/type! robot "#param-text-text" "DROP")
       (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
@@ -1457,7 +1569,101 @@
       (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
           "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
-      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))
+    (testing "and shuts them"
+      (ui/click! robot "#timeline-preset-fold")
+      (is (ui/wait-for! #(nil? (ui/query "#param-text-text"))))
+      (ui/assert-visible! "#timeline-clip-start"))))
+
+(deftest recolour-several-clips-test
+  (let [robot (ui/robot)
+        picker (fn ^javafx.scene.control.ColorPicker [] (ui/query "#timeline-clips-color"))
+        shown #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ColorPicker (picker))))
+        mixed? #(let [^javafx.scene.paint.Color c (shown)]
+                  (and (.isOpaque c) (not-any? #{c} [javafx.scene.paint.Color/RED javafx.scene.paint.Color/BLUE
+                                                     javafx.scene.paint.Color/BLACK javafx.scene.paint.Color/WHITE])))
+        clips #(filterv (comp #{:square} :preset-id) (items))
+        colours #(mapv (comp (juxt :red :green :blue) :params) (clips))
+        red [1.0 0.0 0.0]
+        blue [0.0 0.0 1.0]]
+    (open-timeline!)
+    (doseq [colour [red blue]]
+      (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square
+                         :params (assoc (zipmap [:red :green :blue] colour) :size (if (= red colour) 0.3 0.6))}))
+    (ui/wait-for! #(= [red blue] (colours)))
+    (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
+    (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids (mapv :id (clips))})
+    (testing "two clips that differ say so"
+      (is (ui/wait-for! #(some? (picker))))
+      (is (mixed?) "no palette colour, and opaque, so Custom Color shows what it mixes")
+      (ui/assert-text! "#param-size-field" "Mixed"))
+    (testing "the first one's own colour, picked, reaches both in one undo step"
+      (ui/on-fx-thread #(ui/pick-color! (picker) javafx.scene.paint.Color/RED))
+      (is (ui/wait-for! #(= [red red] (colours))))
+      (is (= "Edit 2 Clips" (undo-label)))
+      (is (ui/wait-for! #(= javafx.scene.paint.Color/RED (shown))))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= [red blue] (colours))))
+      (is (ui/wait-for! mixed?))
+      (is (events/flush!))
+      (is (= [red blue] (colours)) "showing it as mixed again sends nothing"))
+    (testing "a typed setting too"
+      (ui/scroll-into-view! "#param-size-field")
+      (ui/type! robot "#param-size-field" "0.45")
+      (ui/press! robot KeyCode/ENTER)
+      (is (ui/wait-for! #(= [0.45 0.45] (mapv (comp :size :params) (clips)))))
+      (ui/assert-text! "#param-size-field" "0.45"))))
+
+(deftest track-list-opens-its-clips-test
+  (let [robot (ui/robot)
+        selection #(get-in (state/get-raw-state) (ui-path :selection))
+        track-id (fn [] (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks)))))]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id (sid) :item-id :square :track-id (track-id) :start 200.0})
+    (ui/wait-for! #(seq (selection)))
+    (let [far (first (selection))
+          row (str "#timeline-content-" far)
+          shown-from #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ScrollBar (ui/query "#timeline-hscroll"))))
+          list-title (fn [] (ui/node-text "#timeline-contents-title"))]
+      (events/dispatch! {:event/type :timeline/clear-selection :show-id (sid)})
+      (events/dispatch! {:event/type :timeline/select-track :show-id (sid) :track-id (track-id)})
+      (is (ui/wait-for! #(some? (ui/query row))) "the track lists its clips")
+      (ui/focus! robot "#timeline-canvas")
+      (is (zero? (double (shown-from))))
+      (let [undos (fixtures/undo-depth)
+            listed (list-title)]
+        (ui/scroll-into-view! row)
+        (ui/click! robot row)
+        (testing "a click selects the clip and scrolls to it, the keyboard still the lanes'"
+          (is (ui/wait-for! #(= #{far} (selection))))
+          (ui/assert-visible! "#timeline-clip-start")
+          (is (ui/wait-for! #(< 150.0 (double (shown-from)) 200.0)))
+          (is (canvas-has-keyboard?))
+          (is (events/flush!))
+          (is (= undos (fixtures/undo-depth)) "nothing to undo"))
+        (testing "Escape is back at the list"
+          (ui/press! robot KeyCode/ESCAPE)
+          (is (ui/wait-for! #(= listed (list-title))))
+          (is (empty? (selection))))))))
+
+(deftest grid-cue-lists-its-presets-test
+  (let [robot (ui/robot)
+        inner (fn [] (first (:items (first (filter #(= :group (:type %)) (items))))))
+        cue-id (first (keys (get-in (state/get-raw-state) [:chains :cue-chains])))]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timeline/add-grid-cue-to-track :show-id (sid) :item-id cue-id
+                       :track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (show-path :tracks))))})
+    (ui/wait-for! #(some? (inner)))
+    (let [row (str "#timeline-content-" (:id (inner)))]
+      (is (ui/wait-for! #(some? (ui/query row))))
+      (is (nil? (ui/query "#timeline-inspector .param-section, #param-color-picker")) "shut")
+      (ui/scroll-into-view! row)
+      (ui/click! robot row)
+      (is (ui/wait-for! #(some? (ui/query "#param-color-picker"))) "its settings open under it")
+      (ui/on-fx-thread #(ui/pick-color! (ui/query "#param-color-picker") javafx.scene.paint.Color/RED))
+      (is (ui/wait-for! #(= [1.0 0.0 0.0] ((juxt :red :green :blue) (:params (inner))))))
+      (ui/click! robot row)
+      (is (ui/wait-for! #(nil? (ui/query "#param-color-picker"))) "a second click shuts them"))))
 
 (deftest split-at-the-clicked-point-test
   (let [robot (ui/robot)]

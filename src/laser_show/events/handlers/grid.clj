@@ -168,8 +168,9 @@
   [{:keys [col row path kind example-cell state] :as event}]
   (case kind
     :cue (handle-grid-load-cue-file event)
-    :example-cue (if-let [cue (when (grid/slot? [col row]) (:cue (ex/browser-example state path :example-cue example-cell)))]
-                   {:state (put-cue state col row cue)}
+    :example-cue (if-let [{:keys [cue zone-groups]} (when (grid/slot? [col row])
+                                                      (ex/browser-example state path :example-cue example-cell))]
+                   {:state (update (put-cue state col row cue) :zone-groups #(merge zone-groups %))}
                    {:state state})
     (:ilda :svg) {:state state
                   :dispatch {:event/type :ilda/chosen :file-path path

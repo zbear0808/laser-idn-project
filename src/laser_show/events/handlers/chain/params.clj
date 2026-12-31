@@ -8,7 +8,7 @@
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.curves :as curves]
-   [laser-show.animation.presets :as presets]
+   [laser-show.animation.param-specs :as param-specs]
    [laser-show.animation.text :as text]
    [laser-show.animation.warp :as warp]
    [laser-show.common.util :as u]
@@ -164,25 +164,12 @@
       (assoc-in state items-path updated-items))
     state))
 
-(defn- item-parameters
-  [item]
-  (cond
-    (:effect-id item) (:parameters (effects/get-effect (:effect-id item)))
-    (:preset-id item) (:parameters (presets/presets-by-id (:preset-id item)))))
-
-(defn item-param-spec
-  "The definition of item's param-key: an effect's from the effect
-   registry, a cue item's or a clip's from its preset; nil when there is no
-   such definition or parameter."
-  [item param-key]
-  (u/seek #(= param-key (:key %)) (item-parameters item)))
-
 (defn param-spec
   "The definition of param-key for the item at effect-path (a path under
-   config's :items-path, item-param-spec); nil when there is no such item,
+   config's :items-path, param-specs/item-param-spec); nil when there is no such item,
    definition or parameter."
   [state config effect-path param-key]
-  (item-param-spec (get-in state (into (:items-path config) effect-path)) param-key))
+  (param-specs/item-param-spec (get-in state (into (:items-path config) effect-path)) param-key))
 
 (defn- text-spec?
   [spec]

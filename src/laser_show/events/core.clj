@@ -727,12 +727,13 @@
 
 (def inner-pipeline
   "handlers/handle-event under E-STOP's guard (timing/wrap-dark), inside the show lock,
-   an effect edit's target and the timeline invariants; no
+   an effect edit's target, the other effects it is for and the timeline invariants; no
    history, dirty flag, sync or effect. The live edits run a drag through it."
   (-> handlers/handle-event
       timing-handlers/wrap-dark
       show-lock/wrap-show-lock
       chain-helpers/wrap-effect-instance-target
+      chain-helpers/wrap-shared-effect
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline

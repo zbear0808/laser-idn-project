@@ -1,0 +1,5031 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-000000000000"
+   {:items
+    [{:id #uuid "0f7aedb7-cc14-31f0-a92d-749be5f8a065",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ac6dade9-0329-329d-8081-2bd0a63f065d",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0861, :y 0.132745}}],
+      :name "Part 1 of 2 (moves differently)",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "4d62f841-8f89-36b2-886a-040e88a68ee2",
+        :enabled? true,
+        :effects
+        [{:id #uuid "d57778a5-939c-3a4b-91f5-2ea5b021a98f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.8,
+            :max -0.8,
+            :period 4.0,
+            :phase 0.5,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "5f1b269c-02ad-376c-9736-d3955e2b7562",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.4,
+            :max -0.4,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "5f50f7dc-5b14-32c7-a76e-9e1b1da08d7c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.4,
+            :max -0.4,
+            :period 4.0,
+            :phase 0.375,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "6a8bb9c0-0ad0-30dc-b50c-53d4a59bbe34",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 16.0,
+            :phase 0.125,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "2cbd02e9-6d22-3246-b3bb-76489763b6d7",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000011920929,
+           :y-scale 0.800000011920929,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "48660c6e7c5707aab8af1aaec34cda65712190020ee8394f190ba3afd80d910e",
+          :name "5 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "dcd00894-8f46-3b9f-8d12-bcc101bf63bd",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a9efd5ac-a38b-3a2b-97b0-4a8561e18c8e",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.0861, :y 0.132745}}],
+      :name "Part 2 of 2",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "625ffc82-9a27-324c-bce2-6355503c606b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f4442c39-1efc-3ac2-b829-2aebe1e0687c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.8,
+            :max -0.8,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "117f0ea5-ea5d-3152-ad07-f85756f7f610",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.4,
+            :max -0.4,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "efa8cc00-9ab9-3ec7-be31-89cf44328644",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.4,
+            :max -0.4,
+            :period 4.0,
+            :phase 0.375,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "192127e1-0db2-3446-85f6-b0f1374d88fb",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 16.0,
+            :phase 0.125,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}
+         {:id #uuid "8c730ebd-5cb6-3abc-a356-2ccaeb9c4d8e",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.800000011920929,
+           :y-scale 0.800000011920929,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "48660c6e7c5707aab8af1aaec34cda65712190020ee8394f190ba3afd80d910e",
+          :name "5 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "White Pair"},
+   #uuid "63756500-0000-0000-0000-0000000007d0"
+   {:items
+    [{:id #uuid "a8a793fd-0bbb-317c-82fa-5952b0a9ddd4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "320210b4-3026-380a-ba1b-8c77b852c576",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.017785, :y -0.022174}}],
+      :name "Part 1 of 2 (moves differently)",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "36f38f2e-be90-32b2-9c8f-c2f7b70c77fb",
+        :enabled? true,
+        :effects
+        [{:id #uuid "7e10ba98-2b4b-37b0-b4fb-a61cda15a9bb",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.0, :green 0.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 3.9000000953674316,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.400390625,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "9e49ce06-c162-32f8-85cd-2f1dd7b1399e",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.5},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.1666666666666667}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.16666666666666657}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.5}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "be294ab2-01cb-3a63-8284-4bb4840b64c8",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "fd4f36f1-2333-387a-b7ea-99b88efe4ffa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x 0.16666666666666657},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.16666666666666657}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.5}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.1666666666666667}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.16666666666666657}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "a3e4a0ec-3400-3764-9477-9fc51b2e63c0",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :triangle,
+            :min 0.3,
+            :max -0.3,
+            :period 2.0,
+            :phase 0.5,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "c1dfebb4-7b37-31d8-a428-19f5f0a6d9b0",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.8309999704360962,
+           :y-scale 0.8309999704360962,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "474fb1f8-fa12-39d1-a6c3-bd14663c36bf",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sine,
+            :min 90.0,
+            :max -90.0,
+            :period 16.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "f5837ad04803c029fc96e1b2e6a45f22bc123e939e8dad7a06d18010a6a32aae",
+          :name "15 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "78ee48ce-8535-382b-9eae-14200dc98e8a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f27baeee-b9c5-3109-a6f0-43c70dd5746a",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.081145, :y -0.070276}}],
+      :name "Part 2 of 2",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "88961255-8b6a-3728-800d-ab5ce32681b8",
+        :enabled? true,
+        :effects
+        [{:id #uuid "fa3a15d3-e995-316a-9e0c-5e40a58c9335",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 3.9000000953674316,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.400390625,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "829ae11d-8d61-3d55-9944-d07988924e71",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.5},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.1666666666666667}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.16666666666666657}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.5}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "31069c47-5c08-3dbd-909f-6624a0bdc8a0",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "93198572-e386-329b-bf3b-de8a5b3a01f7",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.5},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.1666666666666667}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.16666666666666657}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.5}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "d42db665-b003-30a5-a043-f7cb19deb45f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :triangle,
+            :min 0.3,
+            :max -0.3,
+            :period 2.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "ec8ff8b1-ec4b-3328-9149-a5e8c558821a",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 0.8309999704360962,
+           :y-scale 0.8309999704360962,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "fb2acb7e-5bf9-3f12-aa81-b7495c1fb22e",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :sine,
+            :min 90.0,
+            :max -90.0,
+            :period 16.0,
+            :phase 0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "f5837ad04803c029fc96e1b2e6a45f22bc123e939e8dad7a06d18010a6a32aae",
+          :name "15 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Red and Blue Fans"},
+   #uuid "63756500-0000-0000-0000-000000000bb8"
+   {:items
+    [{:id #uuid "5e94323f-d086-3d2f-90d9-98e585856cc5",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d6423e12-6d50-3b89-8aba-daedb7c4d134",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "200625cf-3bd2-36ce-b037-8d3a501bd6bd",
+        :enabled? true,
+        :effects
+        [{:id #uuid "eee1275d-d1aa-32eb-90ac-502a0913ce25",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "86f27246-5b22-350e-a65e-b4317e158ada",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.8,
+            :max -0.8,
+            :period 16.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "42424a08659475aac1cc595e99d12beba2cfef6554a873e7c2d0393d6869bc0b",
+          :name "10 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "67e41558-8a8d-35d5-8216-92ca298cfaf0",
+      :enabled? true,
+      :effects
+      [{:id #uuid "1d7e4d20-0c87-395b-b58c-71791e8410f6",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 2 (moves differently)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "71e48664-ac34-39d8-861e-7e4b3c2eb670",
+        :enabled? true,
+        :effects
+        [{:id #uuid "26749ad2-2af3-36a6-adb1-b6b06c4e3f50",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:type :sine,
+            :min 0.65,
+            :max -0.65,
+            :period 4.0,
+            :phase 0.25,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true},
+           :y 0.0}}
+         {:id #uuid "0169edfa-1968-3d2b-ab94-ec31be29cc97",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:type :sine,
+            :min 0.8,
+            :max -0.8,
+            :period 16.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "3dcf23dd9c1ebd57d7178a1ca488fb174665dda848996340cfb4f785c04b635a",
+          :name "10 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Yellow and Blue"},
+   #uuid "63756500-0000-0000-0000-000000000fa0"
+   {:items
+    [{:id #uuid "e069fce7-9fda-3598-936a-38f253e9272c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "59271f6f-a8d2-3ff9-8c97-a58fd56928fb",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -2.0E-6, :y -0.2067}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "86c93a3b-edd2-3ee3-bfc0-439e8d89c201",
+        :enabled? true,
+        :effects
+        [{:id #uuid "02e9c9b1-402a-34a2-b708-22e9275a86e4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:active? true,
+            :min -0.02,
+            :loop-mode :loop,
+            :across :points,
+            :spread 2.0,
+            :time-unit :seconds,
+            :phase 0.25,
+            :type :sine,
+            :max 0.02,
+            :period 0.5584384038211463},
+           :y
+           {:active? true,
+            :min -0.02,
+            :loop-mode :loop,
+            :across :points,
+            :spread 2.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.02,
+            :period 0.5584384038211463}}}
+         {:id #uuid "baa7a01b-3567-3d91-8f85-6568a104517f",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.00392156862745098, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.25,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.880859375,
+             :interpolation :linear,
+             :params
+             {:red 0.996078431372549,
+              :green 0.996078431372549,
+              :blue 0.996078431372549}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.9999999999999671,
+              :green 0.9999999999999671,
+              :blue 0.9999999999999671}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "3a4ae297-fd99-3b47-a358-8630277e1c48",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.3, :x 0.0}}
+         {:id #uuid "90932ed2-164f-33fd-a0a9-8da3ce09d4f0",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0,
+           :y-scale 0.6890000104904175,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "f672b655-0e27-3ea0-a418-4929c909122e",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:y-scale 1.0, :x-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9238795325112867,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.881921264348355,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.773010453362737,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7071067811865476,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.6343932841636455,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.5555702330196023,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.4713967368259976,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.38268343236508984,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.29028467725446233,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.19509032201612833,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.09801714032956055,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.09801714032956065,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.1950903220161282,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.2902846772544624,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.3826834323650897,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.4713967368259977,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.5555702330196024,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.6343932841636454,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7071067811865475,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.773010453362737,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8314696123025453,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8819212643483549,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9238795325112867,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9951847266721968,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9569403357322089,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9238795325112868,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.881921264348355,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7730104533627371,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7071067811865477,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.6343932841636458,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.5555702330196022,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.4713967368259979,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.3826834323650895,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.29028467725446244,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.19509032201612866,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.09801714032956045,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.09801714032956009,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.1950903220161283,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.29028467725446205,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.38268343236509,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.4713967368259976,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.5555702330196018,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.6343932841636456,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7071067811865474,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7730104533627372,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8819212643483548,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9238795325112868,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9807852804032303,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 8.0,
+           :driver :time}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "48e4ce08bdc42eabf435cbd6249cbfcbe5ab6cfc18053721bdf219865967d0e6",
+          :name "16 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "f5e766ce-abb7-3e12-befa-e32ddb0f540c",
+      :enabled? true,
+      :effects
+      [{:id #uuid "df367d37-c923-30d0-904c-6b5c408d61fc",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -2.0E-6, :y 0.2067}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "9d5cd5d3-1e3a-3ea6-a565-f711a38c983a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "5887810b-38a4-3ad9-8d84-5c87bbb44f77",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x
+           {:active? true,
+            :min -0.02,
+            :loop-mode :loop,
+            :across :points,
+            :spread 2.0,
+            :time-unit :seconds,
+            :phase 0.25,
+            :type :sine,
+            :max 0.02,
+            :period 0.5584384038211463},
+           :y
+           {:active? true,
+            :min -0.02,
+            :loop-mode :loop,
+            :across :points,
+            :spread 2.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.02,
+            :period 0.5584384038211463}}}
+         {:id #uuid "c3c9b049-af50-35c9-8aaa-85b8a5b0333d",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.00392156862745098, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.25,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.880859375,
+             :interpolation :linear,
+             :params
+             {:red 0.996078431372549,
+              :green 0.996078431372549,
+              :blue 0.996078431372549}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.9999999999999671,
+              :green 0.9999999999999671,
+              :blue 0.9999999999999671}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "64d98b60-f9b7-3f12-897c-aad2eb2abcb0",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.3, :x 0.0}}
+         {:id #uuid "b71087b8-0d52-3787-93a9-f580645713b6",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0,
+           :y-scale -1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "37141e04-fd62-3c64-a71f-c816ff80c6ed",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0,
+           :y-scale 0.6890000104904175,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "543e8d1d-0589-309d-90e8-6920b3ff3f83",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:y-scale 1.0, :x-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9238795325112867,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.881921264348355,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.773010453362737,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7071067811865476,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.6343932841636455,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.5555702330196023,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.4713967368259976,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.38268343236508984,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.29028467725446233,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.19509032201612833,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.09801714032956055,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.09801714032956065,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.1950903220161282,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.2902846772544624,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.3826834323650897,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.4713967368259977,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.5555702330196024,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.6343932841636454,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7071067811865475,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.773010453362737,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8314696123025453,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8819212643483549,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9238795325112867,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9951847266721968,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9807852804032304,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9569403357322089,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.9238795325112868,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.881921264348355,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7730104533627371,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.7071067811865477,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.6343932841636458,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.5555702330196022,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.4713967368259979,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.3826834323650895,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.29028467725446244,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.19509032201612866,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale -0.09801714032956045,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.09801714032956009,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.1950903220161283,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.29028467725446205,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.38268343236509,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.4713967368259976,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.5555702330196018,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.6343932841636456,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7071067811865474,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.7730104533627372,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8314696123025452,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.8819212643483548,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9238795325112868,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9569403357322088,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9807852804032303,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 0.9951847266721969,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:y-scale 1.0,
+              :x-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 8.0,
+           :driver :time}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "48e4ce08bdc42eabf435cbd6249cbfcbe5ab6cfc18053721bdf219865967d0e6",
+          :name "16 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Beam Ellipse"},
+   #uuid "63756500-0000-0000-0000-000000001770"
+   {:items
+    [{:id #uuid "8fb83af9-d7ab-3746-a6af-472a8aa96eaf",
+      :enabled? true,
+      :effects
+      [{:id #uuid "fe8d6cc1-8060-30ba-aac5-5c41d4592552",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.332787, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "ca8adcdd-7adf-3884-91a8-c7a7a77c9413",
+        :enabled? true,
+        :effects
+        [{:id #uuid "92da35dd-87e3-3fd9-aa80-197a5e43854a",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0, :y-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.981396484375,
+              :y-scale 0.981396484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.9630859375,
+              :y-scale 0.9630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.945068359375,
+              :y-scale 0.945068359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.92734375,
+              :y-scale 0.92734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.909912109375,
+              :y-scale 0.909912109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8927734375,
+              :y-scale 0.8927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.875927734375,
+              :y-scale 0.875927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.859375,
+              :y-scale 0.859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.843115234375,
+              :y-scale 0.843115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8271484375,
+              :y-scale 0.8271484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.811474609375,
+              :y-scale 0.811474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.79609375,
+              :y-scale 0.79609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.781005859375,
+              :y-scale 0.781005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7662109375,
+              :y-scale 0.7662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.751708984375,
+              :y-scale 0.751708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7375,
+              :y-scale 0.7375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.723583984375,
+              :y-scale 0.723583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7099609375,
+              :y-scale 0.7099609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.696630859375,
+              :y-scale 0.696630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.68359375,
+              :y-scale 0.68359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.670849609375,
+              :y-scale 0.670849609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6583984375,
+              :y-scale 0.6583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.646240234375,
+              :y-scale 0.646240234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.634375,
+              :y-scale 0.634375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.622802734375,
+              :y-scale 0.622802734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6115234375,
+              :y-scale 0.6115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.600537109375,
+              :y-scale 0.600537109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.58984375,
+              :y-scale 0.58984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.579443359375,
+              :y-scale 0.579443359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5693359375,
+              :y-scale 0.5693359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.559521484375,
+              :y-scale 0.559521484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.55,
+              :y-scale 0.55,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.540771484375,
+              :y-scale 0.540771484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5318359375,
+              :y-scale 0.5318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.523193359375,
+              :y-scale 0.523193359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.51484375,
+              :y-scale 0.51484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.506787109375,
+              :y-scale 0.506787109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4990234375,
+              :y-scale 0.4990234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.491552734375,
+              :y-scale 0.491552734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.484375,
+              :y-scale 0.484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.477490234375,
+              :y-scale 0.477490234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4708984375,
+              :y-scale 0.4708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.464599609375,
+              :y-scale 0.464599609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.45859375,
+              :y-scale 0.45859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.452880859375,
+              :y-scale 0.452880859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4474609375,
+              :y-scale 0.4474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.442333984375,
+              :y-scale 0.442333984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4375,
+              :y-scale 0.4375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.432958984375,
+              :y-scale 0.432958984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4287109375,
+              :y-scale 0.4287109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.424755859375,
+              :y-scale 0.424755859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.42109375,
+              :y-scale 0.42109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.417724609375,
+              :y-scale 0.417724609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4146484375,
+              :y-scale 0.4146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.411865234375,
+              :y-scale 0.411865234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.409375,
+              :y-scale 0.409375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.407177734375,
+              :y-scale 0.407177734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4052734375,
+              :y-scale 0.4052734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.403662109375,
+              :y-scale 0.403662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.40234375,
+              :y-scale 0.40234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.401318359375,
+              :y-scale 0.401318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4005859375,
+              :y-scale 0.4005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.400146484375,
+              :y-scale 0.400146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.999999999,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4,
+              :y-scale 0.4,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "d01bd53b-f450-33a4-9d75-91305ba87a7b",
+          :type :effect,
+          :effect-id :intensity,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:amount 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:amount 0.996078431371221}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "b64aeeb3-4e9a-39b3-abf6-d504d2ec6e27",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.8},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5333333333333333}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.2666666666666667}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "2731a60d-82f3-3c61-9a05-66555c2404d4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "7a4c3d39-70ad-3229-a458-9f22f3272882",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.5999999761574145,
+         :num-points 61}}
+       {:id #uuid "22462849-c32a-3e33-98d0-e5de8554ba71",
+        :enabled? true,
+        :effects
+        [{:id #uuid "07b50a74-fba5-39ec-b2e6-f02f95068bdd",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0, :y-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.981396484375,
+              :y-scale 0.981396484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.9630859375,
+              :y-scale 0.9630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.945068359375,
+              :y-scale 0.945068359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.92734375,
+              :y-scale 0.92734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.909912109375,
+              :y-scale 0.909912109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8927734375,
+              :y-scale 0.8927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.875927734375,
+              :y-scale 0.875927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.859375,
+              :y-scale 0.859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.843115234375,
+              :y-scale 0.843115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8271484375,
+              :y-scale 0.8271484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.811474609375,
+              :y-scale 0.811474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.79609375,
+              :y-scale 0.79609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.781005859375,
+              :y-scale 0.781005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7662109375,
+              :y-scale 0.7662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.751708984375,
+              :y-scale 0.751708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7375,
+              :y-scale 0.7375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.723583984375,
+              :y-scale 0.723583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7099609375,
+              :y-scale 0.7099609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.696630859375,
+              :y-scale 0.696630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.68359375,
+              :y-scale 0.68359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.670849609375,
+              :y-scale 0.670849609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6583984375,
+              :y-scale 0.6583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.646240234375,
+              :y-scale 0.646240234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.634375,
+              :y-scale 0.634375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.622802734375,
+              :y-scale 0.622802734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6115234375,
+              :y-scale 0.6115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.600537109375,
+              :y-scale 0.600537109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.58984375,
+              :y-scale 0.58984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.579443359375,
+              :y-scale 0.579443359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5693359375,
+              :y-scale 0.5693359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.559521484375,
+              :y-scale 0.559521484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.55,
+              :y-scale 0.55,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.540771484375,
+              :y-scale 0.540771484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5318359375,
+              :y-scale 0.5318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.523193359375,
+              :y-scale 0.523193359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.51484375,
+              :y-scale 0.51484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.506787109375,
+              :y-scale 0.506787109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4990234375,
+              :y-scale 0.4990234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.491552734375,
+              :y-scale 0.491552734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.484375,
+              :y-scale 0.484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.477490234375,
+              :y-scale 0.477490234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4708984375,
+              :y-scale 0.4708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.464599609375,
+              :y-scale 0.464599609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.45859375,
+              :y-scale 0.45859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.452880859375,
+              :y-scale 0.452880859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4474609375,
+              :y-scale 0.4474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.442333984375,
+              :y-scale 0.442333984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4375,
+              :y-scale 0.4375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.432958984375,
+              :y-scale 0.432958984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4287109375,
+              :y-scale 0.4287109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.424755859375,
+              :y-scale 0.424755859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.42109375,
+              :y-scale 0.42109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.417724609375,
+              :y-scale 0.417724609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4146484375,
+              :y-scale 0.4146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.411865234375,
+              :y-scale 0.411865234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.409375,
+              :y-scale 0.409375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.407177734375,
+              :y-scale 0.407177734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4052734375,
+              :y-scale 0.4052734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.403662109375,
+              :y-scale 0.403662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.40234375,
+              :y-scale 0.40234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.401318359375,
+              :y-scale 0.401318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4005859375,
+              :y-scale 0.4005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.400146484375,
+              :y-scale 0.400146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.999999999,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4,
+              :y-scale 0.4,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "4f2a2943-d2b6-35b9-a7f5-f528357b6608",
+          :type :effect,
+          :effect-id :intensity,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:amount 0.996078431372549},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:amount 0.996078431372549}}
+            {:position 0.755859375,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:amount 0.0}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "d6be7cda-c463-321a-a600-d152679cc9e3",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.8},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5333333333333333}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.2666666666666667}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "dafb7fc5-7f0d-3dfd-84fe-56dfffe5f1f4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "64b488cd-eee4-36b0-bfcf-9693bc945dfc",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "91aea867d29868e44cb88efe60203384fc58c0d160157cc446ae4b465b28aa0f",
+          :name "6 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "94e41074-bd3a-3691-9c4d-f48c1fcca2b9",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a10c33b8-267c-3a37-8335-95451b92cd80",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.332787, :y 0.0}}],
+      :name "Part 2 of 2 (turned 180°)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "bb475cec-57b3-32cd-990c-bc444a11af12",
+        :enabled? true,
+        :effects
+        [{:id #uuid "760b8adb-ef89-3f4e-90bb-983de692cb21",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0, :y-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.981396484375,
+              :y-scale 0.981396484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.9630859375,
+              :y-scale 0.9630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.945068359375,
+              :y-scale 0.945068359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.92734375,
+              :y-scale 0.92734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.909912109375,
+              :y-scale 0.909912109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8927734375,
+              :y-scale 0.8927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.875927734375,
+              :y-scale 0.875927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.859375,
+              :y-scale 0.859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.843115234375,
+              :y-scale 0.843115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8271484375,
+              :y-scale 0.8271484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.811474609375,
+              :y-scale 0.811474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.79609375,
+              :y-scale 0.79609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.781005859375,
+              :y-scale 0.781005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7662109375,
+              :y-scale 0.7662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.751708984375,
+              :y-scale 0.751708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7375,
+              :y-scale 0.7375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.723583984375,
+              :y-scale 0.723583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7099609375,
+              :y-scale 0.7099609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.696630859375,
+              :y-scale 0.696630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.68359375,
+              :y-scale 0.68359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.670849609375,
+              :y-scale 0.670849609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6583984375,
+              :y-scale 0.6583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.646240234375,
+              :y-scale 0.646240234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.634375,
+              :y-scale 0.634375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.622802734375,
+              :y-scale 0.622802734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6115234375,
+              :y-scale 0.6115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.600537109375,
+              :y-scale 0.600537109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.58984375,
+              :y-scale 0.58984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.579443359375,
+              :y-scale 0.579443359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5693359375,
+              :y-scale 0.5693359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.559521484375,
+              :y-scale 0.559521484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.55,
+              :y-scale 0.55,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.540771484375,
+              :y-scale 0.540771484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5318359375,
+              :y-scale 0.5318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.523193359375,
+              :y-scale 0.523193359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.51484375,
+              :y-scale 0.51484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.506787109375,
+              :y-scale 0.506787109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4990234375,
+              :y-scale 0.4990234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.491552734375,
+              :y-scale 0.491552734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.484375,
+              :y-scale 0.484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.477490234375,
+              :y-scale 0.477490234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4708984375,
+              :y-scale 0.4708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.464599609375,
+              :y-scale 0.464599609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.45859375,
+              :y-scale 0.45859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.452880859375,
+              :y-scale 0.452880859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4474609375,
+              :y-scale 0.4474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.442333984375,
+              :y-scale 0.442333984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4375,
+              :y-scale 0.4375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.432958984375,
+              :y-scale 0.432958984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4287109375,
+              :y-scale 0.4287109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.424755859375,
+              :y-scale 0.424755859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.42109375,
+              :y-scale 0.42109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.417724609375,
+              :y-scale 0.417724609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4146484375,
+              :y-scale 0.4146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.411865234375,
+              :y-scale 0.411865234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.409375,
+              :y-scale 0.409375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.407177734375,
+              :y-scale 0.407177734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4052734375,
+              :y-scale 0.4052734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.403662109375,
+              :y-scale 0.403662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.40234375,
+              :y-scale 0.40234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.401318359375,
+              :y-scale 0.401318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4005859375,
+              :y-scale 0.4005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.400146484375,
+              :y-scale 0.400146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.999999999,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4,
+              :y-scale 0.4,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "7b02fd96-1a56-3c5d-acd4-53c16d2b5602",
+          :type :effect,
+          :effect-id :intensity,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:amount 0.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:amount 0.996078431371221}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "19186812-4ec5-3aa6-870d-1e245fcee34b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.8},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5333333333333333}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.2666666666666667}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "c6e5e846-1092-3039-ab2b-53b14f579ca1",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "1e46b6b5-48f0-3d4e-86e8-d1fdc6cb7861",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "1a5dfa3c-b57d-3ae8-abc7-12a9b29ad191",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 1.0,
+         :green 1.0,
+         :blue 1.0,
+         :length 0.5999999761574145,
+         :num-points 61}}
+       {:id #uuid "a31d623c-efa3-3c81-bc7b-c5aa44b26114",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9628d82c-fd33-36b4-81cb-9155efc0a9ae",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0, :y-scale 1.0, :uniform? false, :smart? false},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.981396484375,
+              :y-scale 0.981396484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.9630859375,
+              :y-scale 0.9630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.945068359375,
+              :y-scale 0.945068359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.92734375,
+              :y-scale 0.92734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.909912109375,
+              :y-scale 0.909912109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8927734375,
+              :y-scale 0.8927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.875927734375,
+              :y-scale 0.875927734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.859375,
+              :y-scale 0.859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.843115234375,
+              :y-scale 0.843115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.8271484375,
+              :y-scale 0.8271484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.811474609375,
+              :y-scale 0.811474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.79609375,
+              :y-scale 0.79609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.781005859375,
+              :y-scale 0.781005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7662109375,
+              :y-scale 0.7662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.751708984375,
+              :y-scale 0.751708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7375,
+              :y-scale 0.7375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.723583984375,
+              :y-scale 0.723583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.7099609375,
+              :y-scale 0.7099609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.696630859375,
+              :y-scale 0.696630859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.68359375,
+              :y-scale 0.68359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.670849609375,
+              :y-scale 0.670849609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6583984375,
+              :y-scale 0.6583984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.646240234375,
+              :y-scale 0.646240234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.634375,
+              :y-scale 0.634375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.622802734375,
+              :y-scale 0.622802734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.6115234375,
+              :y-scale 0.6115234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.600537109375,
+              :y-scale 0.600537109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.58984375,
+              :y-scale 0.58984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.579443359375,
+              :y-scale 0.579443359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5693359375,
+              :y-scale 0.5693359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.559521484375,
+              :y-scale 0.559521484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.55,
+              :y-scale 0.55,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.540771484375,
+              :y-scale 0.540771484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.5318359375,
+              :y-scale 0.5318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.523193359375,
+              :y-scale 0.523193359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.51484375,
+              :y-scale 0.51484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.506787109375,
+              :y-scale 0.506787109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4990234375,
+              :y-scale 0.4990234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.491552734375,
+              :y-scale 0.491552734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.484375,
+              :y-scale 0.484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.477490234375,
+              :y-scale 0.477490234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4708984375,
+              :y-scale 0.4708984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.464599609375,
+              :y-scale 0.464599609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.45859375,
+              :y-scale 0.45859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.452880859375,
+              :y-scale 0.452880859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4474609375,
+              :y-scale 0.4474609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.442333984375,
+              :y-scale 0.442333984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4375,
+              :y-scale 0.4375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.432958984375,
+              :y-scale 0.432958984375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4287109375,
+              :y-scale 0.4287109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.424755859375,
+              :y-scale 0.424755859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.42109375,
+              :y-scale 0.42109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.417724609375,
+              :y-scale 0.417724609375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4146484375,
+              :y-scale 0.4146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.411865234375,
+              :y-scale 0.411865234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.409375,
+              :y-scale 0.409375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.407177734375,
+              :y-scale 0.407177734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4052734375,
+              :y-scale 0.4052734375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.403662109375,
+              :y-scale 0.403662109375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.40234375,
+              :y-scale 0.40234375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.401318359375,
+              :y-scale 0.401318359375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4005859375,
+              :y-scale 0.4005859375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.400146484375,
+              :y-scale 0.400146484375,
+              :uniform? false,
+              :smart? false}}
+            {:position 0.999999999,
+             :interpolation :linear,
+             :params
+             {:x-scale 0.4,
+              :y-scale 0.4,
+              :uniform? false,
+              :smart? false}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:x-scale 1.0,
+              :y-scale 1.0,
+              :uniform? false,
+              :smart? false}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "b7fb29dc-84fa-362e-8fae-9d00269390e2",
+          :type :effect,
+          :effect-id :intensity,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:amount 0.996078431372549},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:amount 0.996078431372549}}
+            {:position 0.755859375,
+             :interpolation :linear,
+             :params {:amount 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:amount 0.0}}],
+           :edge-behavior :clamp,
+           :period 1.0,
+           :driver :time}}
+         {:id #uuid "53dce48c-5c53-3018-9092-49e16c486c2f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x -0.8},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}
+            {:position 0.25,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.5333333333333333}}
+            {:position 0.5,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.2666666666666667}}
+            {:position 0.75,
+             :interpolation :step,
+             :params {:y 0.0, :x 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:y 0.0, :x -0.8}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :time}}
+         {:id #uuid "67ca08ed-6587-35df-be68-8b3f2c36bfff",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "f308a978-a2e1-3788-aa62-fc1c9238710e",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "119b4cc7-65e1-3066-8d72-d65cb600525e",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:angle
+           {:type :triangle,
+            :min 30.0,
+            :max -30.0,
+            :period 8.0,
+            :phase 0.0,
+            :loop-mode :loop,
+            :time-unit :beats,
+            :active? true}}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "91aea867d29868e44cb88efe60203384fc58c0d160157cc446ae4b465b28aa0f",
+          :name "6 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Pulsing Fans"},
+   #uuid "63756500-0000-0000-0000-0000000003ea"
+   {:items
+    [{:id #uuid "93e8c3c9-5c72-365f-bd3f-55d8333d3e02",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ceb96eb4-fa48-342a-a9b9-8eaedf5ae0c3",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.6, :y 0.0}}],
+      :name "Part 1 of 3",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "0551911f-a3d1-379a-aa61-588ecc95a68a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "73e4f66d-ed93-388c-9120-e463284b1d14",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x 2.4492935982947065E-17},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.05000000074505806,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.01960342806591212}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322567}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.058056935450892425}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301794}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.09427934736519954}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392046}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1414213562373095}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254735}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.16629392246050906}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.176384252869671}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1847759065022574}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19138806714644177}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19615705608064607}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.2}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1961570560806461}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1913880671464418}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.18477590650225734}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.17638425286967102}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1662939224605091}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254738}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.14142135623730953}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392044}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0942793473651996}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301792}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0580569354508925}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322575}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0196034280659121}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912122}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322565}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.058056935450892466}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301796}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519954}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1414213562373095}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1546020906725474}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050906}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.2}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050903}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.15460209067254743}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.14142135623730953}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519958}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301798}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.05805693545089248}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322564}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912167}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "62aead21-10fd-3253-8c96-f2fcf23d6a5a",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 0.30000001192092896,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.33329999446868896,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.091796875,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.181640625,
+             :interpolation :linear,
+             :params {:red 0.0, :green 1.0, :blue 1.0}}
+            {:position 0.2734375,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.369140625,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.00392156862745098, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "7ccd549e-73b3-33a9-a1a2-2ab2484130ae",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.5999999761574145, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "0d06a8de06f86e8c5c7274583ec2113f02826fe5fd7bd1d7bb526c29c1614ebb",
+          :name "5 beams on an upright line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "20dbdb18-106e-34f0-87f7-fc6766a069b7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "33f7e3ff-6463-3a32-97bf-e5d4af434fa9",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 2 of 3",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "5a10dfd5-5078-3e78-9108-6b7345624d9c",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8948b2af-3fa4-3928-b1fb-0705f4eda124",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x 2.4492935982947065E-17},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.05000000074505806,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.01960342806591212}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322567}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.058056935450892425}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301794}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.09427934736519954}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392046}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1414213562373095}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254735}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.16629392246050906}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.176384252869671}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1847759065022574}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19138806714644177}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19615705608064607}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.2}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1961570560806461}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1913880671464418}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.18477590650225734}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.17638425286967102}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1662939224605091}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254738}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.14142135623730953}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392044}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0942793473651996}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301792}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0580569354508925}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322575}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0196034280659121}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912122}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322565}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.058056935450892466}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301796}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519954}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1414213562373095}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1546020906725474}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050906}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.2}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050903}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.15460209067254743}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.14142135623730953}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519958}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301798}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.05805693545089248}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322564}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912167}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "64bef303-2fd4-3481-912b-0ff788ffa73c",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:red 0.0024406559498799515,
+           :green 0.0,
+           :blue 0.3776327327806124},
+          :keyframe-modulator
+          {:repeats 0.30000001192092896,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.33329999446868896,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params
+             {:red 0.0024406559498799515,
+              :green 0.0,
+              :blue 0.3776327327806124}}
+            {:position 0.03614063262939454,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.6670000066293945,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.6670000076293945,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.7587968826293945,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8486406326293945,
+             :interpolation :linear,
+             :params {:red 0.0, :green 1.0, :blue 1.0}}
+            {:position 0.9404375076293945,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.0024406559498799537,
+              :green 0.0,
+              :blue 0.3776327327806118}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "0d06a8de06f86e8c5c7274583ec2113f02826fe5fd7bd1d7bb526c29c1614ebb",
+          :name "5 beams on an upright line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "532f2b03-dc0c-37d9-833f-df4ba7b7a816",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4dbfa5f9-26ca-3511-9049-cfd26a92e460",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.6, :y 0.0}}],
+      :name "Part 3 of 3",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "fb83afe8-2a0e-348e-9a6d-0e18842d0291",
+        :enabled? true,
+        :effects
+        [{:id #uuid "b0a2da7b-0a18-377f-b306-5ade58824110",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.0, :x 2.4492935982947065E-17},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.05000000074505806,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}
+            {:position 0.015625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.01960342806591212}}
+            {:position 0.03125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322567}}
+            {:position 0.046875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.058056935450892425}}
+            {:position 0.0625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301794}}
+            {:position 0.078125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.09427934736519954}}
+            {:position 0.09375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392046}}
+            {:position 0.109375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1414213562373095}}
+            {:position 0.140625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254735}}
+            {:position 0.15625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.16629392246050906}}
+            {:position 0.171875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.176384252869671}}
+            {:position 0.1875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1847759065022574}}
+            {:position 0.203125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19138806714644177}}
+            {:position 0.21875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19615705608064607}}
+            {:position 0.234375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.25,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.2}}
+            {:position 0.265625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.19903694533443939}}
+            {:position 0.28125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1961570560806461}}
+            {:position 0.296875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1913880671464418}}
+            {:position 0.3125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.18477590650225734}}
+            {:position 0.328125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.17638425286967102}}
+            {:position 0.34375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.1662939224605091}}
+            {:position 0.359375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.15460209067254738}}
+            {:position 0.375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.14142135623730953}}
+            {:position 0.390625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.12687865683272906}}
+            {:position 0.40625,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.11111404660392044}}
+            {:position 0.421875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0942793473651996}}
+            {:position 0.4375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.07653668647301792}}
+            {:position 0.453125,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0580569354508925}}
+            {:position 0.46875,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.03901806440322575}}
+            {:position 0.484375,
+             :interpolation :linear,
+             :params {:y 0.0, :x -0.0196034280659121}}
+            {:position 0.515625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912122}}
+            {:position 0.53125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322565}}
+            {:position 0.546875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.058056935450892466}}
+            {:position 0.5625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301796}}
+            {:position 0.578125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519954}}
+            {:position 0.59375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.609375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1414213562373095}}
+            {:position 0.640625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1546020906725474}}
+            {:position 0.65625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050906}}
+            {:position 0.671875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.6875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.703125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.71875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.734375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.75,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.2}}
+            {:position 0.765625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19903694533443939}}
+            {:position 0.78125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.1961570560806461}}
+            {:position 0.796875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.19138806714644177}}
+            {:position 0.8125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.18477590650225736}}
+            {:position 0.828125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.17638425286967102}}
+            {:position 0.84375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.16629392246050903}}
+            {:position 0.859375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.15460209067254743}}
+            {:position 0.875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.14142135623730953}}
+            {:position 0.890625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.12687865683272911}}
+            {:position 0.90625,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.11111404660392044}}
+            {:position 0.921875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.09427934736519958}}
+            {:position 0.9375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.07653668647301798}}
+            {:position 0.953125,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.05805693545089248}}
+            {:position 0.96875,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.03901806440322564}}
+            {:position 0.984375,
+             :interpolation :linear,
+             :params {:y 0.0, :x 0.019603428065912167}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params {:y 0.0, :x 2.4492935982947065E-17}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "8727f11d-ea3d-38a1-be32-43c57fda2958",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.00392156862745098, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 0.30000001192092896,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.33329999446868896,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.33300002951757807,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 0.3330000305175781,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.4247969055175781,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.5146406555175781,
+             :interpolation :linear,
+             :params {:red 0.0, :green 1.0, :blue 1.0}}
+            {:position 0.6064375305175781,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.7021406555175781,
+             :interpolation :linear,
+             :params {:red 0.00392156862745098, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 0.00392156862745098, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "eb31d8c8-7eee-31f8-b188-44c47d76092c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.5999999761574145, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "0d06a8de06f86e8c5c7274583ec2113f02826fe5fd7bd1d7bb526c29c1614ebb",
+          :name "5 beams on an upright line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Blue Helix"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

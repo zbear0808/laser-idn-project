@@ -204,7 +204,7 @@
     (is (= {:show-id np-u :title "One More Time" :artist "Daft Punk"
             :source :manual :state :playing :held? false
             :length 656.0 :bpm 122.7 :approx? false
-            :tc-start 3600.0 :fps 25 :loop? false :loopable? true}
+            :tc-start 3600.0 :fps 25 :loop? false :loop-bars nil}
            (np np-u {ku {:run r}}))
         ":manual u with an intent: the whole shape")
     (is (= :paused (:state (np np-u {ku {:run r :paused? true}}))))
@@ -223,9 +223,11 @@
       (let [s (-> (np-state np-u {ku {:run r}} true)
                   (update-in [:chains :shows np-u] dissoc :timeline/tempo-bpm :name)
                   (assoc-in [:chains :shows np-u :loop] {:enabled? true :start 0.0 :duration 4.0})
-                  (assoc-in [:timing :bpm] 128.0))]
-        (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true}
-               (select-keys (fx/sub-ctx (context s) show-subs/now-playing) [:bpm :approx? :title :loop?])))))
+                  (assoc-in [:timing :bpm] 128.0))
+            whole (assoc-in s [:chains :shows np-u :loop :duration] 656.0)]
+        (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true :loop-bars "1"}
+               (select-keys (fx/sub-ctx (context s) show-subs/now-playing) [:bpm :approx? :title :loop? :loop-bars])))
+        (is (nil? (:loop-bars (fx/sub-ctx (context whole) show-subs/now-playing))) "a loop over the whole show names no bars")))
     (testing "a name that isn't text: untitled, no throw"
       (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :name] 42)]
         (is (= "Untitled" (:title (fx/sub-ctx (context s) show-subs/now-playing))))))

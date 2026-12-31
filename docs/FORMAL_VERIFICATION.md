@@ -190,3 +190,29 @@ Every promise holds today. The skill's invariant table has the nine findings fix
 7. **The bounds.** One projector, two slots of calibration, one edit. `[:effect instance]` keys are shared by every chain that holds that instance; today no light and no status reads them. A change that decides from them whether a laser is dark needs a second projector. Groups of effects need a chain with a group.
 
 A change that only touches the geometry inside `apply-safety` or `cut-frame`, a limit's value, log text, a status's words or stats leaves the model alone: move the sync commit, in a commit of its own, once you've read it.
+
+### The dark latch (`verify-dark-latch`)
+
+`.agents/skills/verify-dark-latch/` models how E-STOP, BLACKOUT and Stop streaming go dark, and how light comes back: a press engages the latch on its own thread and then queues its event; the event thread handles it; the show clock publishes a tick and then releases BLACKOUT's latch; and the projector's frame provider asks the latch before it reads the newest tick. `DarkLatch.tla` is the model; `DarkLatchStart.tla` adds a start from MIDI Clock or MMC, and `DarkLatchWake.tla` a computer that sleeps. The code is `src/laser_show/backend/dark_latch.clj`, `src/laser_show/events/latching.clj`, `tick!` in `src/laser_show/services/show_clock.clj`, and E-STOP and BLACKOUT in `src/laser_show/vibes/engine.clj`; the promises are README's.
+
+Its promises, in plain words:
+
+- **P1, E-STOP is dark from the press.** No frame that asks the latch after the press is lit until E-STOP's hold clears it. Otherwise the button someone hits because a person is in the beam doesn't stop it.
+- **P2, clearing E-STOP lights nothing.** After the clear it stays dark until something is started. Otherwise light comes back on people who were told it was safe.
+- **P3, BLACKOUT is dark until a start** asked for after it. Otherwise the show relights by itself.
+- **P4, Stop streaming is dark until Stream.** Otherwise a projector lights after someone was told the lasers are off.
+- **P5, the light does come back.** With everything handled and the show playing, the latch is off. Otherwise the lasers stay dark under a playing show, and nothing says why.
+
+P5 holds, and P1 holds whenever presses are queued in the order they engaged the latch. P1 to P4 each break on a known path that needs two controls, or two presses, within about a tick, or a thread held up. The owner accepted those on 2026-12-30 as too small to fix; the skill's invariant table has each with its finding (FL1 to FL6, FL5 fixed), and its `latch_replay.clj` replays them on the real code.
+
+**Does my change touch it?** Each example is a change to this code, with what TLC says of the model changed to match:
+
+1. **Order.** `tick!` publishes, then releases. Release first and `DarkFromBlackoutByTicks` breaks in 8 steps: a frame gets in between, off the tick from before BLACKOUT.
+2. **One step in one go.** A press is two steps, the engage and the queue, and another thread's press can come between them (FL1). One lock around both makes them one action, and `DarkFromEstop` then holds.
+3. **Shared state.** The latch is one generation for three holders: E-STOP, BLACKOUT and Stop streaming. A bit for each is a new variable, and each release then clears its own.
+4. **A guard.** A release compares its generation with the newest. Drop that and `DarkFromEstopInOrder` breaks in 12 steps: a BLACKOUT's release undoes the E-STOP after it.
+5. **A wait.** After a wake the clock makes no tick until E-STOP is on. Drop that wait and the engage, and `DarkFromEstopInOrder` breaks in 7 steps in `DarkLatchWake`. Changing `WAKE_GAP_MS` or `STALE_MS` changes nothing: time here is only fresh or stale.
+6. **The promise.** README lets timecode start a show after BLACKOUT. If MIDI's Start is to count as such a start too, FL6 isn't a break: a start from outside then ends P3's promise whenever it was sent.
+7. **The bounds.** One press at a time on each of two threads. A change that lets one input press twice before its first is queued, or another thread press E-STOP, needs the model widened first.
+
+A change to what a cue draws, to which cues BLACKOUT holds or to the other vibe roles leaves the model alone: move the sync commit, in a commit of its own, once you've read it.

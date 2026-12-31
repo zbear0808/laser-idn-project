@@ -11,7 +11,7 @@ The owner asked for a tech debt analysis of each part of the codebase: jank, wor
 - **One High finding stands: Cut removes clips you didn't select** (06 #1). The other seven Highs are real bugs, lowered to Med by the checks.
 - **The owner answered on 2026-12-30: all ★** (§ 5). **Phases 0 and 1 are built** ([01-build-phase-0-1.md](01-build-phase-0-1.md)). **Next is** a plan for Phase 2, starting from that file's § 11.
 - **Land `origin/timeline-walk-fixes/integration` before the timeline work.** It already fixes the rename that sets off E-STOP (02 #1), and it moves the selection code that 01 #1 edits.
-- **`deslop-repo/*` is running** over `or` defaults, private fns, dead vars and finite checks. These reviews skipped those. Start the refactors here after it lands: they edit the same files.
+- **The deslop pass landed** (`001c38158`). What its reviews found, and one decision, is in [13-deslop-findings.md](13-deslop-findings.md).
 - **Limits.** No hardware, running app, Windows or Linux was used, and no speed was measured. The checkers were the same model as the reviewers (Claude Opus 5.6; a second model was throttled), so they may share blind spots. Findings without a verdict in § 1 rest on their reviewer alone.
 
 ## 1. The reviews and the checks
@@ -71,7 +71,7 @@ Some findings are the same issue seen from two areas (§ 2). Of the 16 checked, 
 
 **T7 · Each control reads its value its own way.** Five readers of an event's value (03 #3), about ten number parsers (11 #5), four answers to a late render over typed text (02 #2), and a copy of the parameter controls for modulators (02 #5). *Fix:* one reader and one live text field first; the controls after.
 
-**T8 · A tick's render is put together by hand in three places** (07 F2, 09 #6). `plans/2026-12-29-editor-preview` is about to add a fourth caller. *Fix:* one `render-cues`, before that plan's P2.
+**T8 · A tick's render is put together by hand in three places** (07 F2, 09 #6). `plans/2026-12-29-editor-preview@98bd263f` is about to add a fourth caller. *Fix:* one `render-cues`, before that plan's P2.
 
 ## 3. Ranked priorities
 

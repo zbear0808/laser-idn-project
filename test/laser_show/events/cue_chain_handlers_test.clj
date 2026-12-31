@@ -249,19 +249,11 @@
     (is (= :crowd (get-in (:state (set-target {:fx/event {:id :crowd}})) (tg/cue-path (:state (set-target {:fx/event {:id :crowd}})) [0 0] :target))) "from a picker")
     (let [cleared (set-target {:target nil :state (tg/assoc-cue-in sample-state-with-item [0 0] [:target] :auto/left)})]
       (is (not (contains? (get-in (:state cleared) (tg/cue-path (:state cleared) [0 0])) :target)) "nil: none, it inherits"))
+    (let [stepping (tg/assoc-cue-in sample-state-with-item [0 0] [:target-steps] {:rows [:auto/left] :steps [[:auto/left]] :rate 2.0})
+          inherit (:state (set-target {:fx/event {:id :inherit :name "Inherit"} :state stepping}))]
+      (is (not-any? (get-in inherit (tg/cue-path inherit [0 0])) [:target :target-steps]) "a picker's Inherit: no target, no steps"))
     (is (= {:state sample-state-with-item} (set-target {:col 4})) "a cell with no cue: nothing")
     (is (= {:state base-state} (cue-chain/handle {:event/type :cue-chain/set-target :state base-state})))))
-
-(deftest setting-a-target-removes-steps-test
-  (let [stepping (tg/assoc-cue-in sample-state-with-item [0 0] [:target-steps]
-                           {:rows [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]] :rate 2.0})
-        set-target #(get-in (cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state stepping} %))
-                            [:state :chains :cue-chains (tg/cid 0 0)])]
-    (is (= :auto/right (:target (set-target {:target :auto/right}))))
-    (is (not (contains? (set-target {:target :auto/right}) :target-steps)) "a target: the steps go")
-    (let [inherit (set-target {:fx/event {:id :inherit :name "Inherit"}})]
-      (is (not (contains? inherit :target-steps)) "Inherit too: the cue goes back to inheriting")
-      (is (not (contains? inherit :target))))))
 
 (def ^:private presets
   (tg/assoc-cue-in sample-state-with-item [0 0] [:items] [{:type :preset :id :circle :preset-id :circle :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0} :effects []}

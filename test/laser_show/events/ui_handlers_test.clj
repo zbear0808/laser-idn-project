@@ -150,21 +150,25 @@
   (let [clean (history/mark-clean base-state)
         moved (-> clean
                   (run-panel {:event/type :ui/set-panel-size :panel :zones/groups :size 310.0})
-                  (run-panel {:event/type :ui/hide-panel :panel :main/preview}))]
+                  (run-panel {:event/type :ui/hide-panel :panel :main/preview})
+                  (run-panel {:event/type :ui/show-panel :panel :timeline/preset}))]
     (testing "untouched, a panel has its default size and shows, but the browsers"
       (is (= {:size nil :hidden? false} (panel-of clean :zones/groups)))
-      (is (= {:size nil :hidden? true} (panel-of clean :timeline/browser))))
+      (is (= {:size nil :hidden? true} (panel-of clean :timeline/browser)))
+      (is (= {:size nil :hidden? true} (panel-of clean :timeline/preset)) "a clip's settings start shut"))
     (testing "what the user did is remembered"
       (is (= {:size 310.0 :hidden? false} (panel-of moved :zones/groups)))
-      (is (= {:size nil :hidden? true} (panel-of moved :main/preview))))
+      (is (= {:size nil :hidden? true} (panel-of moved :main/preview)))
+      (is (= {:size nil :hidden? false} (panel-of moved :timeline/preset)))
+      (is (= {:size nil :hidden? true} (panel-of (run-panel moved {:event/type :ui/hide-panel :panel :timeline/preset}) :timeline/preset))))
     (testing "this computer's setting: settings.edn's, never the show's, nothing to save or undo"
       (is (false? (get-in moved [:project :dirty?])))
       (is (empty? (get-in moved [:history :undo-stack])))
-      (is (= {:zones/groups {:size 310.0} :main/preview {:hidden? true}}
+      (is (= {:zones/groups {:size 310.0} :main/preview {:hidden? true} :timeline/preset {:hidden? false}}
              (get-in (persistent/settings-document moved) [:window :panels])))
       (is (nil? (get-in (persistent/project-files moved) ["project-metadata.edn" :config :window]))))
     (testing "a reset gives the default size back, and a hidden panel stays hidden"
-      (is (= {:main/preview {:hidden? true}}
+      (is (= {:main/preview {:hidden? true} :timeline/preset {:hidden? false}}
              (get-in (run-panel moved {:event/type :ui/reset-panel-size :panel :zones/groups}) [:config :window :panels]))))))
 
 (deftest panel-events-refuse-what-is-none-test
