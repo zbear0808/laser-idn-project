@@ -229,7 +229,7 @@
 
 (defn- midi-beat-step
   [runtime state decoder now-ns now-ms]
-  (if-not (midi-clock/followed? state)
+  (if-not (= :midi-clock (ex/tempo-source state))
     (dissoc runtime :midi-beat)
     (try
       (let [result (followed-beat runtime state decoder now-ns now-ms)]

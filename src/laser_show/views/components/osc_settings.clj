@@ -46,10 +46,11 @@
 (defn osc-settings-section
   "OSC's section. The Port field shows the port the next Start listens on; the status
    shows the one the server listens on (:listening-port): they differ after a port
-   change while listening, until a Start."
+   change while listening, until a Start. On and not listening, it waits for the port."
   [{:keys [fx/context]}]
   (let [osc-config (fx/sub-ctx context input-subs/osc-config)
         server-running? (:server-running? osc-config false)
+        on? (:enabled? osc-config)
         port (:port osc-config 9000)
         listening-port (:listening-port osc-config)
         address-mappings (:address-mappings osc-config {})]
@@ -77,28 +78,29 @@
                                                :port new-port}))}
                               {:fx/type :button
                                :id "osc-server-button"
-                               :text (if server-running? "Stop Server" "Start Server")
-                               :style-class ["button" (if server-running? "warning" "primary")]
+                               :text (if on? "Stop Server" "Start Server")
+                               :style-class ["button" (if on? "warning" "primary")]
                                :tooltip {:fx/type :tooltip
-                                         :text (if server-running?
+                                         :text (if on?
                                                  "Stop listening for OSC messages"
                                                  "Listen for OSC messages on this port")}
-                               :on-action {:event/type (if server-running?
+                               :on-action {:event/type (if on?
                                                          :input/osc-stop-server
                                                          :input/osc-start-server)}}
                               {:fx/type :h-box
                                :spacing 4
                                :alignment :center-left
                                :children [{:fx/type status-dot/status-indicator
-                                           :status (if server-running? :running :stopped)
+                                           :status (cond server-running? :running on? :partial :else :stopped)
                                            :size 8}
                                           {:fx/type :label
                                            :id "osc-server-status"
                                            :text (cond
+                                                   (and on? (not server-running?)) (str "Waiting for port " port)
                                                    (not server-running?) "Server stopped"
                                                    listening-port (str "Listening on port " listening-port)
                                                    :else "Listening")
-                                           :style-class ["label" (if server-running? "text-success" "text-muted")]}]}]}]}
+                                           :style-class ["label" (cond server-running? "text-success" on? "text-warning" :else "text-muted")]}]}]}]}
       
       {:fx/type :v-box
        :spacing 4

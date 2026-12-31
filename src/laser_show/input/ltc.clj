@@ -240,13 +240,9 @@
 (defn list-inputs
   "The audio inputs LTC can be read from: [{:name :channels}], each mixer
    whose TargetDataLine takes 16-bit signed PCM at 48 or 44.1 kHz. Empty
-   when there is none, or listing them fails (logged)."
+   when there is none; throws when they can't be listed."
   []
-  (try
-    (mapv #(select-keys % [:name :channels]) (mixers))
-    (catch Exception e
-      (log/warn "Could not list the audio inputs:" (ex-message e))
-      [])))
+  (mapv #(select-keys % [:name :channels]) (mixers)))
 
 (defn open-line!
   "Open and start the audio input named device-name for capture, with a

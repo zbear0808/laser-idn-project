@@ -114,12 +114,14 @@
 (deftest midi-and-osc-subs-read-where-input-status-keeps-them-test
   (let [midi {:available-devices ["B" "A"] :connected-devices #{"C" "A"}
               :clock {:state :running :bpm 128.0 :command :start :extra 1}}
-        osc {:enabled? true :port 9000}
         ctx (context (-> base-state
                          (assoc-in (input-status/midi-path) midi)
-                         (assoc-in (input-status/osc-path) osc)))]
-    (is (= midi (fx/sub-ctx ctx input-subs/midi-config)))
-    (is (= osc (fx/sub-ctx ctx input-subs/osc-config)))
+                         (assoc-in [:config :midi] {:enabled? false :channel-filter #{3} :devices #{"C"}})
+                         (assoc-in (input-status/osc-path) {:server-running? true :listening-port 9000})
+                         (assoc-in [:config :osc] {:enabled? true :port 9100 :address-mappings {}})))]
+    (is (= (assoc midi :enabled? false :channel-filter #{3}) (fx/sub-ctx ctx input-subs/midi-config)))
+    (is (= {:server-running? true :listening-port 9000 :enabled? true :port 9100 :address-mappings {}}
+           (fx/sub-ctx ctx input-subs/osc-config)))
     (is (= #{"C" "A"} (fx/sub-ctx ctx input-subs/midi-connected-devices)))
     (is (= ["A" "B" "C"] (fx/sub-ctx ctx input-subs/midi-input-names)))
     (is (= {:state :running :bpm 128.0 :command :start}
@@ -152,8 +154,6 @@
           "by player, the one that drives, and a model that can't say what it plays"))))
 
 (deftest tempo-followed-while-a-device-sets-the-tempo-test
-  (doseq [[why path value followed?] [["Link, syncing" [:backend :link] {:link-enabled? true :sync-enabled? true} true]
-                                      ["Link, not syncing" [:backend :link] {:link-enabled? true :sync-enabled? false} false]
-                                      ["MIDI Clock" [:config :midi :clock-follow?] true true]
-                                      ["neither" [:config :midi :clock-follow?] false false]]]
-    (is (= followed? (boolean (fx/sub-ctx (context (assoc-in base-state path value)) input-subs/tempo-followed?))) why)))
+  (doseq [[source followed?] [[:link true] [:midi-clock true] [:manual false]]
+          :let [state (-> base-state (assoc-in [:backend :link :link-enabled?] true) (assoc-in [:config :tempo-source] source))]]
+    (is (= followed? (fx/sub-ctx (context state) input-subs/tempo-followed?)) source)))

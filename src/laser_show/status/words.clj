@@ -82,7 +82,7 @@
   [port t]
   (str "Could not listen for OSC on port " port
        (when (some #(instance? BindException %) (take-while some? (iterate ex-cause t)))
-         ": another program is using it. Pick another port in Settings")))
+         ": another program is using it. Close it or pick another port in Settings: the app keeps trying")))
 
 (defn full-text
   "The whole of {:text :fix :raw}, for a tooltip: the sentence, what to do, and

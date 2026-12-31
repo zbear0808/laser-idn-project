@@ -11,6 +11,7 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
+            [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
@@ -858,20 +859,21 @@
         held (played (assoc-in (world {pad a1 apc b1}) [:backend :input :midi :connected-devices] #{"Pad" "APC40"})
                      (note pad 100) (note apc 100))
         gone (played (assoc-in held [:config :midi :devices] #{"Pad" "APC40"})
-                     {:event/type :input/midi-plugged :gone ["Pad"] :connected-devices #{"APC40"} :pulled-devices #{"Pad"}
-                      :available-devices ["APC40"]})]
+                     {:event/type :input/devices-checked
+                      :midi {:gone ["Pad"] :connected-devices #{"APC40"} :available-devices ["APC40"]}})]
     (is (every? #(some? (playing held %)) [[0 0] [1 0]]))
     (is (nil? (playing gone [0 0])) "Pad's A1 stops")
     (is (some? (playing gone [1 0])) "APC40's B1 is still held")
     (is (= #{apc} (set (keys (activations gone)))))
-    (is (= {:connected-devices #{"APC40"} :pulled-devices #{"Pad"} :available-devices ["APC40"]}
-           (select-keys (get-in gone [:backend :input :midi]) [:connected-devices :pulled-devices :available-devices])))
-    (is (= #{"Pad" "APC40"} (get-in gone [:config :midi :devices])) "still saved, for the next start")
+    (is (= {:connected-devices #{"APC40"} :available-devices ["APC40"]}
+           (select-keys (get-in gone [:backend :input :midi]) [:connected-devices :available-devices])))
+    (is (= #{"Pad"} (status/missing-midi-inputs gone)))
+    (is (= #{"Pad" "APC40"} (get-in gone [:config :midi :devices])) "still saved, to connect when it is back")
     (is (= {:text "MIDI input Pad is gone: what it held was let go of" :level :warning}
            (dissoc (get-in gone [:ui :notice]) :id)))
     (testing "back again: connected, and nothing let go of"
-      (let [back (played gone {:event/type :input/midi-plugged :gone [] :connected-devices #{"Pad" "APC40"}
-                               :available-devices ["APC40" "Pad"]})]
+      (let [back (played gone {:event/type :input/devices-checked
+                               :midi {:gone [] :connected-devices #{"Pad" "APC40"} :available-devices ["APC40" "Pad"]}})]
         (is (= #{"Pad" "APC40"} (get-in back [:backend :input :midi :connected-devices])))
         (is (some? (playing back [1 0])))))))
 

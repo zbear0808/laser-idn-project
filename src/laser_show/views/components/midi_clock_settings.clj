@@ -20,10 +20,10 @@
     :else "No clock"))
 
 (defn- switch
-  [{:keys [id text setting value tooltip]}]
+  [{:keys [id text setting address value tooltip]}]
   {:fx/type applied-value/applied-control
    :property :selected
-   :address [:config :midi setting]
+   :address address
    :value (boolean value)
    :on-change (fn [on?] {:event/type :timing/midi-clock-sync :setting setting :enabled? on?})
    :desc {:fx/type :check-box
@@ -55,7 +55,7 @@
 (defn midi-clock-settings-section
   "The MIDI Clock section of the Settings tab."
   [{:keys [fx/context]}]
-  (let [{:keys [switches clock]} (fx/sub-ctx context input-subs/midi-clock-settings)]
+  (let [{:keys [follow? switches clock]} (fx/sub-ctx context input-subs/midi-clock-settings)]
     (settings-card/card
      {:id "midi-clock-settings" :spacing 10}
      "MIDI Clock"
@@ -68,18 +68,21 @@
        :id "midi-clock-follow-checkbox"
        :text "Follow MIDI Clock"
        :setting :clock-follow?
-       :value (:clock-follow? switches)
+       :address [:config :tempo-source]
+       :value follow?
        :tooltip "Set the BPM from a connected input's MIDI Clock and keep the beat on it. Joining mid-song, tap the beat first: with no Start heard, the app keeps the beat it has. Turns Link sync off; while it is on the BPM field and tap do nothing."}
       {:fx/type switch
        :id "midi-clock-transport-checkbox"
        :text "MIDI Clock transport (Start, Continue, Stop)"
        :setting :clock-transport?
+       :address [:config :midi :clock-transport?]
        :value (:clock-transport? switches)
        :tooltip "Start and Continue play (Start also lines up the beat) and Stop stops, as a DAW or drum machine sends them."}
       {:fx/type switch
        :id "midi-mmc-checkbox"
        :text "MIDI Machine Control (Play, Stop, Pause)"
        :setting :mmc?
+       :address [:config :midi :mmc?]
        :value (:mmc? switches)
        :tooltip "MMC Play and Deferred Play play, Stop and Pause stop. Locate is ignored."}
       {:fx/type :h-box

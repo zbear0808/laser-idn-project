@@ -155,22 +155,15 @@
         (>= (- (double now-ms) (double (:at-ms old 0))) 250.0)) (assoc pos :at-ms now-ms)
     :else old))
 
-(defn followed?
-  "Does the app take its tempo and beat from MIDI Clock: Follow MIDI Clock
-   on, and not Link sync?"
-  [state]
-  (and (ex/following-midi-clock? state)
-       (not (ex/link-sync-enabled? state))))
-
 (defn new-tempo
   "The BPM clock (a position or its stored status) sets in state now, or nil:
-   the app follows the clock (followed?), the clock runs, and its tempo
+   the app follows the clock (extractors/tempo-source), the clock runs, and its tempo
    isn't the BPM already."
   [state clock]
   (let [bpm (cue-timing/tempo (:bpm clock))]
     (when (and bpm
                (= :running (:state clock))
-               (followed? state)
+               (= :midi-clock (ex/tempo-source state))
                (not= bpm (get-in state [:timing :bpm])))
       bpm)))
 

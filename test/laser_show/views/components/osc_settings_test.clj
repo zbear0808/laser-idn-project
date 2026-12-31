@@ -10,7 +10,9 @@
 (defn- card
   [osc]
   (osc-settings/osc-settings-section
-   {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :input :osc] merge osc))}))
+   {:fx/context (fx/create-context (-> (domains/build-initial-state)
+                                       (update-in [:config :osc] merge (select-keys osc [:enabled? :port]))
+                                       (update-in [:backend :input :osc] merge (dissoc osc :enabled? :port))))}))
 
 (defn- node
   [desc id]
@@ -39,4 +41,8 @@
         "the device worker's answer, not the port set since")
     (is (= "9100" (:text (node (card {:port 9100 :server-running? true :enabled? true :listening-port 9000}) "osc-port-field")))
         "the field shows the port the next Start listens on")
+    (is (= ["Waiting for port 9100" "Stop Server" false]
+           (let [waiting (card {:port 9100 :enabled? true :server-running? false :listening-port nil})]
+             [(:text (node waiting "osc-server-status")) (:text (node waiting "osc-server-button")) (:disable (node waiting "osc-port-field"))]))
+        "on, but its port is busy: another can be typed")
     (is (= "Server stopped" (status {:port 9100 :server-running? false :listening-port nil})))))

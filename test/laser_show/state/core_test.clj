@@ -192,3 +192,13 @@
     (is (= 142.0 (second on-b)) "subs/bpm reads the context it is given: it follows the commit")
     (is (= 120.0 (first on-b)) "the global read recorded no dependency: A's value is reused for B")
     (is (= 142.0 (get-in (state/get-raw-state) [:timing :bpm])) "a fresh snapshot is B's")))
+
+(deftest a-session-field-must-say-what-open-does-test
+  (doseq [[why domain fields] [["the domain says nothing" {} {:a {:default 1}}]
+                               ["a word it doesn't know" {:on-open :rest} {:a {:default 1}}]
+                               ["by field, and a field says nothing" {:on-open :by-field} {:a {:default 1 :on-open :keep} :b {:default 2}}]
+                               ["a field's word it doesn't know" {:on-open :reset} {:a {:default 1 :on-open :rest}}]]]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must say what New and Open do"
+                          (state/register-domain! ::unsaid "" domain fields))
+        why))
+  (is (not (contains? (state/domain-specs) ::unsaid))))

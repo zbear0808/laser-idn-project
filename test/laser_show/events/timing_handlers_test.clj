@@ -6,6 +6,7 @@
             [laser-show.events.handlers.timing :as timing]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.grid :as tg]
@@ -23,12 +24,12 @@
       (is (double? (get-in result [:state :timing :bpm])))))
   (testing "While the app follows Link's tempo a typed BPM changes nothing; Link on without Sync BPM, or Sync BPM kept with Link off, it sets"
     (let [state {:timing {:bpm 128.0}
-                 :backend {:link {:carabiner-connected? true :link-enabled? true :sync-enabled? true}}}
+                 :config {:tempo-source :link}
+                 :backend {:link {:carabiner-connected? true :link-enabled? true}}}
           set-bpm #(:state (timing/handle {:event/type :timing/set-bpm :bpm 140 :state %}))]
       (is (identical? state (set-bpm state)))
-      (doseq [link [{:link-enabled? true :sync-enabled? false}
-                    {:link-enabled? false :sync-enabled? true}]]
-        (is (= 140.0 (get-in (set-bpm (assoc-in state [:backend :link] link)) [:timing :bpm])) (pr-str link))))))
+      (doseq [[off value] [[[:config :tempo-source] :manual] [[:backend :link :link-enabled?] false]]]
+        (is (= 140.0 (get-in (set-bpm (assoc-in state off value)) [:timing :bpm])) (pr-str off))))))
 
 (defn- taps
   [times]
@@ -73,16 +74,16 @@
 
 (deftest taps-do-nothing-while-the-app-follows-link-test
   (let [state {:timing {:bpm 128.0 :tap (taps [1000])} :playback {}
-               :backend {:link {:carabiner-connected? true :link-enabled? true :sync-enabled? true}}}]
+               :config {:tempo-source :link}
+               :backend {:link {:carabiner-connected? true :link-enabled? true}}}]
     (is (identical? state (tap state 1500))
         "following Link's tempo: no tap kept, no tempo from it, no realign of the beat")
     (is (identical? state (:state (timing/handle {:event/type :timing/tap-tempo :state state :time 1600 :input-time 1500})))
         "nor a mapped control's tap, at its own time")
     (testing "Link on without Sync BPM, or Sync BPM kept with Link off: taps work"
-      (doseq [link [{:link-enabled? true :sync-enabled? false}
-                    {:link-enabled? false :sync-enabled? true}]]
-        (let [tapped (tap (assoc-in state [:backend :link] link) 1500)]
-          (is (= [1000 1500] (get-in tapped [:timing :tap :taps])) (pr-str link))
+      (doseq [[off value] [[[:config :tempo-source] :manual] [[:backend :link :link-enabled?] false]]]
+        (let [tapped (tap (assoc-in state off value) 1500)]
+          (is (= [1000 1500] (get-in tapped [:timing :tap :taps])) (pr-str off))
           (is (= 120.0 (get-in tapped [:timing :bpm])))
           (is (uuid? (get-in tapped [:playback :requests :align :id]))))))))
 
@@ -337,21 +338,31 @@
       (assoc-in [:timing :bpm] 128.0)
       (update-in [:config :midi] merge midi)))
 
+(defn- link-on
+  [state]
+  (-> state
+      (assoc-in [:backend :link :link-enabled?] true)
+      (assoc-in [:config :tempo-source] :link)))
+
+(defn- clock-followed
+  [state]
+  (assoc-in state [:config :tempo-source] :midi-clock))
+
 (deftest show-clock-status-follows-midi-clock-unless-link-test
   (testing "with Follow MIDI Clock on, the status's tempo sets the BPM"
-    (let [s (clock-status (clocked {:clock-follow? true}) {:state :running :bpm 120.0 :command nil})]
+    (let [s (clock-status (clock-followed (clocked {})) {:state :running :bpm 120.0 :command nil})]
       (is (= 120.0 (get-in s [:timing :bpm])))
       (is (= {:state :running :bpm 120.0 :command nil} (get-in s [:backend :input :midi :clock])) "the readout")))
   (testing "off, it doesn't"
-    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? false}) {:state :running :bpm 120.0}) [:timing :bpm]))))
+    (is (= 128.0 (get-in (clock-status (clocked {}) {:state :running :bpm 120.0}) [:timing :bpm]))))
   (testing "a stopped clock keeps the BPM, and no tempo is no change"
-    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? true}) {:state :stopped :bpm 120.0}) [:timing :bpm])))
-    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? true}) {:state :running :bpm nil}) [:timing :bpm]))))
-  (testing "Link sync wins (the two exclude each other, but a saved show could hold both)"
-    (let [linked (assoc-in (clocked {:clock-follow? true}) [:backend :link] {:link-enabled? true :sync-enabled? true})]
+    (is (= 128.0 (get-in (clock-status (clock-followed (clocked {})) {:state :stopped :bpm 120.0}) [:timing :bpm])))
+    (is (= 128.0 (get-in (clock-status (clock-followed (clocked {})) {:state :running :bpm nil}) [:timing :bpm]))))
+  (testing "with Link the source, the clock sets nothing"
+    (let [linked (link-on (clocked {}))]
       (is (= 128.0 (get-in (clock-status linked {:state :running :bpm 120.0}) [:timing :bpm])))))
   (testing "while it follows, the BPM field and tap change nothing, as under Link"
-    (let [s (clocked {:clock-follow? true})]
+    (let [s (clock-followed (clocked {}))]
       (is (= 128.0 (get-in (timing/handle {:event/type :timing/set-bpm :bpm 90 :state s}) [:state :timing :bpm])))
       (is (identical? s (:state (timing/handle {:event/type :timing/tap-tempo :state s :time 1000})))))))
 
@@ -368,12 +379,12 @@
           (is (false? (get-in (clock-status s {:state :running :bpm 120.0 :command [2 :stop]}) [:playback :playing?]))))))
     (testing "Start aligns nothing while the show clock keeps a followed clock's beat, but until the clock has a tempo it does"
       (let [aligned? (fn [more clock]
-                       (some? (get-in (clock-status (more (assoc-in stopped [:config :midi :clock-follow?] true))
+                       (some? (get-in (clock-status (more (clock-followed stopped))
                                                     (merge {:state :running :command [1 :start]} clock))
                                       [:playback :requests :align])))]
         (is (false? (aligned? identity {:bpm 120.0})))
         (is (true? (aligned? identity {:bpm nil})))
-        (is (true? (aligned? #(assoc-in % [:backend :link] {:link-enabled? true :sync-enabled? true}) {:bpm 120.0}))
+        (is (true? (aligned? link-on {:bpm 120.0}))
             "Link sync on: MIDI Clock isn't followed")))
     (testing "Continue plays without aligning"
       (let [s (clock-status stopped {:state :running :command [1 :continue]})]
@@ -399,24 +410,28 @@
         (is (false? (get-in (clock-status no-mmc {:state :running :command [1 :mmc-play]}) [:playback :playing?])))
         (is (true? (get-in (clock-status no-mmc {:state :running :command [1 :start]}) [:playback :playing?])))))))
 
-(deftest clock-follow-and-link-sync-exclude-each-other-test
-  (let [linked (assoc-in (clocked {}) [:backend :link] {:link-enabled? true :sync-enabled? true :link-bpm 126.0})
-        sync! (fn [s setting on?] (:state (timing/handle {:event/type :timing/midi-clock-sync :setting setting :enabled? on? :state s})))]
-    (testing "turning Follow MIDI Clock on turns Link sync off"
-      (let [s (sync! linked :clock-follow? true)]
-        (is (true? (get-in s [:config :midi :clock-follow?])))
-        (is (false? (get-in s [:backend :link :sync-enabled?])))))
-    (testing "and takes the clock's tempo at once"
+(deftest one-tempo-source-is-chosen-test
+  (let [linked (assoc-in (link-on (clocked {})) [:backend :link :link-bpm] 126.0)
+        sync! (fn [s setting on?] (:state (timing/handle {:event/type :timing/midi-clock-sync :setting setting :enabled? on? :state s})))
+        link-sync! (fn [s on?] (:state (timing/handle {:event/type :timing/link-set-sync-enabled :fx/event on? :state s})))
+        from #(assoc-in linked [:config :tempo-source] %)]
+    (doseq [[was what after chosen in-effect] [[:midi-clock "Sync BPM from Link, on" #(link-sync! % true) :link [:link :manual]]
+                                               [:midi-clock "the toolbar's Link sync" #(:state (timing/handle {:event/type :timing/toggle-link-sync :state %}))
+                                                :link [:link :manual]]
+                                               [:link "Follow MIDI Clock, on" #(sync! % :clock-follow? true) :midi-clock [:midi-clock :midi-clock]]
+                                               [:midi-clock "Sync BPM from Link, off" #(link-sync! % false) :midi-clock [:midi-clock :midi-clock]]
+                                               [:link "Follow MIDI Clock, off" #(sync! % :clock-follow? false) :link [:link :manual]]
+                                               [:link "Sync BPM from Link, off" #(link-sync! % false) :manual [:manual :manual]]
+                                               [:midi-clock "Follow MIDI Clock, off" #(sync! % :clock-follow? false) :manual [:manual :manual]]]
+            :let [s (after (from was))]]
+      (testing (str was ", then " what)
+        (is (= chosen (get-in s [:config :tempo-source])))
+        (is (= in-effect (mapv #(ex/tempo-source (assoc-in s [:backend :link :link-enabled?] %)) [true false])) "with Link on, and off")))
+    (testing "Follow MIDI Clock takes the clock's tempo at once"
       (let [s (sync! (assoc-in (clocked {}) [:backend :input :midi :clock] {:state :running :bpm 121.5}) :clock-follow? true)]
         (is (= 121.5 (get-in s [:timing :bpm])))))
-    (testing "turning Link sync on turns Follow MIDI Clock off"
-      (let [following (sync! linked :clock-follow? true)]
-        (is (false? (get-in (:state (timing/handle {:event/type :timing/link-set-sync-enabled :fx/event true :state following}))
-                            [:config :midi :clock-follow?])))
-        (is (false? (get-in (:state (timing/handle {:event/type :timing/toggle-link-sync :state following}))
-                            [:config :midi :clock-follow?])))))
-    (testing "the transport switches leave Link alone, and an unknown setting changes nothing"
-      (is (true? (get-in (sync! linked :clock-transport? true) [:backend :link :sync-enabled?])))
+    (testing "the transport switches leave the source alone, and an unknown setting changes nothing"
+      (is (= :link (get-in (sync! linked :clock-transport? true) [:config :tempo-source])))
       (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
       (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
 

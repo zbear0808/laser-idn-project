@@ -70,6 +70,9 @@
         (is (= [] (kept (run again {:event/type :projectors/scan-complete :scan-id 8 :devices []}))) "a scan with nothing to say")))
     (let [again (assoc-in (failed 6) [:backend :input :osc :requests :server] 3)]
       (is (= [] (kept (run again {:event/type :input/osc-started :request-id 3 :server-running? true :port 9001})))))
+    (is (= [] (after 6 {:event/type :input/devices-checked :osc {:server-running? true :port 9000}})) "a check that got the port")
+    (let [stopping (assoc-in (failed 6) [:backend :input :osc :requests :server] 3)]
+      (is (= [] (kept (run stopping {:event/type :input/osc-stopped :request-id 3}))) "stopped"))
     (let [again (assoc-in (failed 7) [:backend :input :midi :requests :connections] 3)]
       (is (= [] (kept (run again {:event/type :input/midi-connected :request-id 3 :connected-devices ["Pad"]})))))
     (is (= [] (after 8 {:event/type :timing/carabiner-connected :connected? true})))))

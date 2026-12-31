@@ -97,16 +97,9 @@
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
 (defn- set-link-setting [state k v]
-  (-> state
-      (assoc-in [:backend :link k] v)
-      (assoc-in [:config :link k] v)))
+  (assoc-in state [:config :link k] v))
 
-(defn- set-link-bpm-sync [state enabled?]
-  (let [state (set-link-setting state :sync-enabled? enabled?)]
-    (cond-> (follow-link-tempo state (get-in state [:backend :link :link-bpm]))
-      enabled? (assoc-in [:config :midi :clock-follow?] false))))
-
-(def ^:private clock-switches #{:clock-follow? :clock-transport? :mmc?})
+(def ^:private clock-switches #{:clock-transport? :mmc?})
 
 (defn- follow-clock-tempo
   [state clock]
@@ -114,13 +107,24 @@
     (assoc-in state [:timing :bpm] bpm)
     state))
 
+(defn- with-tempo-source
+  [state source on?]
+  (let [chosen (get-in state [:config :tempo-source])
+        state (cond
+                on? (assoc-in state [:config :tempo-source] source)
+                (= source chosen) (assoc-in state [:config :tempo-source] :manual)
+                :else state)]
+    (-> state
+        (follow-link-tempo (get-in state [:backend :link :link-bpm]))
+        (follow-clock-tempo (get-in state [:backend :input :midi :clock])))))
+
 (def ^:private command-switch
   {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?
    :mmc-play :mmc? :mmc-stop :mmc? :mmc-pause :mmc?})
 
 (defn- keeps-beat?
   [state clock]
-  (and (some? (:bpm clock)) (midi-clock/followed? state)))
+  (and (some? (:bpm clock)) (= :midi-clock (ex/tempo-source state))))
 
 (defn- apply-clock-command
   [state old-clock clock]
@@ -160,18 +164,14 @@
 
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
-  (if (clock-switches setting)
-    (let [on? (boolean enabled?)
-          s (assoc-in state [:config :midi setting] on?)]
-      {:state (if (and on? (= :clock-follow? setting))
-                (-> (set-link-bpm-sync s false)
-                    (follow-clock-tempo (get-in s [:backend :input :midi :clock])))
-                s)})
-    {}))
+  (cond
+    (= :clock-follow? setting) {:state (with-tempo-source state :midi-clock (boolean enabled?))}
+    (clock-switches setting) {:state (assoc-in state [:config :midi setting] (boolean enabled?))}
+    :else {}))
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]
-  {:state (set-link-bpm-sync state (not (get-in state [:backend :link :sync-enabled?])))})
+  {:state (with-tempo-source state :link (not= :link (get-in state [:config :tempo-source])))})
 
 (defn- handle-timing-link-bpm-changed
   [{:keys [state bpm]}]
@@ -278,7 +278,7 @@
 
 (defn- handle-timing-link-set-sync-enabled
   [{:keys [state fx/event]}]
-  {:state (set-link-bpm-sync state (boolean event))})
+  {:state (with-tempo-source state :link (boolean event))})
 
 (defn- handle-timing-link-set-beat-sync
   [{:keys [state fx/event]}]
@@ -298,7 +298,7 @@
 
 (defn- handle-timing-carabiner-auto-connect
   [{:keys [state]}]
-  (if (get-in state [:backend :link :auto-connect?])
+  (if (get-in state [:config :link :auto-connect?])
     {:state (assoc-in state [:backend :link :connecting] :auto)
      :link/connect {}}
     {}))

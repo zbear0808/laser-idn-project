@@ -32,8 +32,9 @@
 
 (def ^:private following
   {:timing {:bpm 128.0}
+   :config {:tempo-source :link}
    :backend {:link (assoc (get-in (domains/build-initial-state) [:backend :link]) :carabiner-connected? true :link-enabled? true
-                          :sync-enabled? true :link-bpm 128.0 :link-peers 1)}})
+                          :link-bpm 128.0 :link-peers 1)}})
 
 (defn- apply-event [s e] (:state (timing/handle (assoc e :state s))))
 
@@ -54,14 +55,14 @@
     (is (= 1 (count @sent)) "one correction, then silence")))
 
 (deftest queued-status-respects-the-current-sync-controls-test
-  (doseq [flag [:link-enabled? :sync-enabled?]]
+  (doseq [[path off-value] [[[:backend :link :link-enabled?] false] [[:config :tempo-source] :manual]]]
     (let [queued (atom [])
           listener (link/create-status-listener #(swap! queued conj %) (constantly following))]
       (listener {:link-bpm 132.0 :link-peers 1})
-      (let [off (assoc-in following [:backend :link flag] false)
+      (let [off (assoc-in following path off-value)
             result (reduce apply-event off @queued)]
         (is (= 132.0 (get-in result [:backend :link :link-bpm])) "still display the peer tempo")
-        (is (= 128.0 (get-in result [:timing :bpm])) (str flag " off before processing"))))))
+        (is (= 128.0 (get-in result [:timing :bpm])) (str path " off before processing"))))))
 
 (deftest consecutive-reports-can-return-to-the-last-applied-values-test
   (let [queued (atom [])
@@ -218,8 +219,9 @@
           (is (wait/until #(= 128.0 (bpm))) "Link on, its tempo followed")
           (input-fixtures/drop-carabiner! carabiner)
           (is (wait/until #(false? (:carabiner-connected? (link-state)))))
-          (is (= {:link-enabled? false :link-bpm nil :link-peers 0 :sync-enabled? true}
-                 (select-keys (link-state) [:link-enabled? :link-bpm :link-peers :sync-enabled?]))
+          (is (= {:link-enabled? false :link-bpm nil :link-peers 0}
+                 (select-keys (link-state) [:link-enabled? :link-bpm :link-peers])))
+          (is (= :link (get-in (state/get-raw-state) [:config :tempo-source]))
               "Link is off, its tempo and peers forgotten; following its tempo stays selected")
           (is (= 128.0 (bpm)) "the app keeps the tempo it has")
           (testing "connected again: Link can be enabled again, and its tempo is followed again"
@@ -246,19 +248,21 @@
     (is (close? 0.2 (link/beat-correction 0.3 {:current 10.1 :settled 10.6})))))
 
 (defn- aligning-state
-  [link]
-  (update-in (domains/build-initial-state) [:backend :link] merge
-             {:carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true :latency-ms 0}
-             link))
+  ([config] (aligning-state config {}))
+  ([config link]
+   (-> (domains/build-initial-state)
+       (assoc-in [:config :tempo-source] (:tempo-source config :link))
+       (update-in [:config :link] merge (dissoc config :tempo-source))
+       (update-in [:backend :link] merge {:carabiner-connected? true :link-enabled? true} link))))
 
 (deftest aligning-needs-all-three-test
-  (doseq [[why link expected] [["connected, Link on, its tempo followed, Align beats on" {} true]
-                               ["Align beats unset is on" {:beat-sync? nil} true]
-                               ["Carabiner not connected" {:carabiner-connected? false} false]
-                               ["Link disabled" {:link-enabled? false} false]
-                               ["its tempo not followed" {:sync-enabled? false} false]
-                               ["Align beats with Link off" {:beat-sync? false} false]]]
-    (is (= expected (link/aligning? (aligning-state link))) why)))
+  (doseq [[why config link expected] [["connected, Link on, its tempo followed, Align beats on" {} {} true]
+                                      ["Align beats unset is on" {:beat-sync? nil} {} true]
+                                      ["Carabiner not connected" {} {:carabiner-connected? false} false]
+                                      ["Link disabled" {} {:link-enabled? false} false]
+                                      ["its tempo not followed" {:tempo-source :manual} {} false]
+                                      ["Align beats with Link off" {:beat-sync? false} {} false]]]
+    (is (= expected (link/aligning? (aligning-state config link))) why)))
 
 (deftest phase-query-runs-the-latency-ahead-test
   (is (= 5000 (link/phase-query (aligning-state {}) 5000000)) "the instant, in Link's microseconds")
@@ -331,13 +335,10 @@
     (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)))
 
 (defn- with-link-beats
-  [{:keys [ahead link interval-ms]} f]
+  [{:keys [ahead config link interval-ms]} f]
   (input-fixtures/with-phase-server
           (fn [server]
-            (state/init-state! (update-in (domains/build-initial-state) [:backend :link] merge
-                                          {:carabiner-connected? true :link-enabled? true :sync-enabled? true
-                                           :beat-sync? true :link-bpm 120.0}
-                                          link))
+            (state/init-state! (assoc-in (aligning-state config link) [:backend :link :link-bpm] 120.0))
             (with-redefs [link/alignment-interval-ms (or interval-ms 50)]
               (input-fixtures/with-carabiner {:status {:port (:port @server) :link-bpm 120.0 :link-peers 1}}
                       (fn [carabiner]
@@ -398,7 +399,7 @@
               "the global clock and the cue"))))))
 
 (deftest the-latency-compensation-runs-the-beats-ahead-test
-  (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}
+  (with-link-beats {:ahead 0.0 :config {:latency-ms 100}}
     (fn [{:keys [sent]}]
       (is (wait/until #(seq (corrections sent))))
       (is (< (Math/abs (- 0.2 (:offset (first (corrections sent))))) 0.01)

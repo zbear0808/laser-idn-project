@@ -1,6 +1,6 @@
 (ns laser-show.views.components.link-settings-test
   "The Link card's controls, as its description says: Align beats with Link
-   is the [:backend :link :beat-sync?] switch, offered while Link and BPM
+   is the [:config :link :beat-sync?] switch, offered while Link and BPM
    sync are on."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
@@ -10,7 +10,10 @@
 (defn- card
   [link]
   (link-settings/link-settings-section
-   {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :link] merge link))}))
+   {:fx/context (fx/create-context (-> (domains/build-initial-state)
+                                       (assoc-in [:config :tempo-source] (if (:sync-enabled? link) :link :manual))
+                                       (update-in [:config :link] merge (select-keys link [:beat-sync?]))
+                                       (update-in [:backend :link] merge (dissoc link :sync-enabled? :beat-sync?))))}))
 
 (defn- node
   [desc id]

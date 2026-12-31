@@ -19,6 +19,7 @@
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.input.status :as input-status]
+            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]
             [laser-show.state.history :as history]
@@ -232,10 +233,6 @@
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
 
-(defn- clear-input-holds
-  [runtime]
-  (assoc runtime :activations {} :held-inputs #{}))
-
 (defn begin-document
   "state with a fresh [:project :document-id], so work coming back for a
    show that went (events.helpers/same-document?) can tell. Start, New and Open
@@ -243,34 +240,27 @@
   [state]
   (assoc-in state [:project :document-id] (random-uuid)))
 
+(defn- opened-field
+  [on-open default v]
+  (cond
+    (vector? on-open) (merge default (select-keys v on-open))
+    (= :reset on-open) default
+    :else v))
+
 (defn- reset-session
-  [state initial]
-  (-> state
-      (assoc :playback (:playback initial))
-      (update :trigger-runtime clear-input-holds)
-      (assoc :vibe-runtime (merge (:vibe-runtime initial) (select-keys (:vibe-runtime state) [:estop? :blackout? :latch-gen])))
-      (assoc :recording (assoc (:recording initial)
-                               :settings (get-in state [:recording :settings] (get-in initial [:recording :settings]))
-                               :next-seq (get-in state [:recording :next-seq] (get-in initial [:recording :next-seq]))))
-      (assoc :list-ui (:list-ui initial))
-      (assoc :history (:history initial))
-      (assoc :project (:project initial))
-      (begin-document)
-      (assoc-in [:ui :input-learn] (get-in initial [:ui :input-learn]))
-      (assoc :zone-group-ui (:zone-group-ui initial))
-      (assoc-in [:ui :dialogs] (get-in initial [:ui :dialogs]))
-      (assoc-in [:ui :projector-effect-ui-state] (get-in initial [:ui :projector-effect-ui-state]))
-      (assoc-in [:ui :notice] (get-in initial [:ui :notice]))
-      (update-in [:ui :browser] assoc :playing nil :live nil)
-      (assoc-in [:ui :vibes] (get-in initial [:ui :vibes]))
-      (assoc-in [:ui :shows] (merge (get-in initial [:ui :shows])
-                                    (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
-      (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
-      (assoc-in [:grid :selected-cell] nil)
-      (update :projector-ui merge (select-keys (:projector-ui initial)
-                                               [:active-projector :active-virtual-projector
-                                                :calibrating-projector-id :identify]))
-      (cond-> (contains? state :effects) (assoc-in [:effects :selected-cell] nil))))
+  [state]
+  (begin-document
+   (reduce-kv (fn [s domain {:keys [on-open fields]}]
+                (if (#{:reset :by-field} on-open)
+                  (update s domain
+                          (fn [current]
+                            (reduce-kv (fn [m k {:keys [on-open default]}]
+                                         (assoc m k (opened-field on-open default (get current k default))))
+                                       (if (= :reset on-open) {} current)
+                                       fields)))
+                  s))
+              state
+              (state/domain-specs))))
 
 (defn- zip-contents->file-data
   [zip-contents]
@@ -298,7 +288,7 @@
         outgoing-copy (rig-file/group-copy state)]
     (-> state
         (replace-document initial file-data #{:show})
-        (reset-session initial)
+        (reset-session)
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
@@ -367,7 +357,7 @@
            (apply-loaded-project state contents nil)
            (-> state
                (replace-document initial {} #{:show})
-               (reset-session initial)))
+               (reset-session)))
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
 
@@ -407,30 +397,10 @@
   (when-let [saved (not-empty (panels/from-saved (:panels window)))]
     {:panels saved}))
 
-(def ^:private live-switches
-  {[:link :auto-connect?] [:backend :link :auto-connect?]
-   [:link :sync-enabled?] [:backend :link :sync-enabled?]
-   [:link :beat-sync?] [:backend :link :beat-sync?]
-   [:gamepad :enabled?] [:backend :input :gamepad :enabled?]
-   [:keyboard :enabled?] [:backend :input :keyboard :enabled?]})
-
-(defn- with-live-settings
-  [state initial]
-  (let [latency (input-status/link-latency (get-in state [:config :link :latency-ms]))]
-    (reduce-kv (fn [s saved live]
-                 (let [path (into [:config] saved)
-                       v (get-in s path)
-                       v (if (boolean? v) v (get-in initial path))]
-                   (-> s (assoc-in path v) (assoc-in live v))))
-               (-> state
-                   (assoc-in [:config :link :latency-ms] latency)
-                   (assoc-in [:backend :link :latency-ms] latency))
-               live-switches)))
-
 (defn apply-settings
   "state with this machine's settings from doc (settings-file/read-file's), each machine key merged
-   over its default, the window's size and side panels only when each is one; Link's, the gamepad's and
-   the keyboard's become the live ones too, a value that isn't one its default."
+   over its default, the window's size and side panels only when each is one, an input setting
+   that isn't one its default (input.status/clean-settings)."
   [state doc]
   (let [window (:window doc)
         window (when (map? window) window)
@@ -439,7 +409,7 @@
         (replace-document initial
                           {:config (assoc doc :window (saved-panels window))}
                           #{:machine})
-        (with-live-settings initial)
+        (update :config input-status/clean-settings (:config initial))
         (with-saved-window-size window))))
 
 (defn- read-reason
