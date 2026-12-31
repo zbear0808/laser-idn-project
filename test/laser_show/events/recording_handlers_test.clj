@@ -14,6 +14,7 @@
             [laser-show.timeline.recording-capture :as recording-capture]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
+(def ^:private s2 #uuid "00000000-0000-4000-8000-0000000005e2")
 (def ^:private t-hit #uuid "00000000-0000-4000-8000-0000000000a1")
 (def ^:private t-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
 
@@ -88,6 +89,24 @@
       (is (= :playing (get-in (record playing) [:recording :session :start :mode])))
       (let [paused (rh-run playing {:event/type :timeline/toggle-play :show-id s1})]
         (is (false? (:paused? (intent (record paused))))))))
+  (testing "Record is Play by hand: it stops the show played by hand; into a show that plays, it changes neither"
+    (let [play (fn [state id] (rh-run state {:event/type :shows/play :show-id id}))
+          shows-of (fn [state] [(set (map second (keys (get-in state [:playback :active-cues])))) (get-in state [:ui :shows :manual])])
+          world (assoc-in (rh-world) [:chains :shows s2] (get-in (rh-world) [:chains :shows s1]))
+          key-play {:event/type :timeline/play :show-id s1}
+          paused (reduce rh-run world [key-play {:event/type :timeline/toggle-play :show-id s1}])]
+      (is (= [#{s1} s1] (shows-of (record (play world s2)))) "stopped")
+      (is (= [#{s1} s1] (shows-of (record (play paused s2)))) "paused")
+      (testing "another show played by hand ends the take, as ■ does"
+        (let [recording (record world)
+              ends (fn [event] (get-in (rh-run recording event) [:recording :session :stop]))]
+          (is (nil? (get-in recording [:recording :session :stop])))
+          (is (= (ends {:event/type :timeline/stop :show-id s1})
+                 (ends {:event/type :timeline/toggle-play :show-id s2})))
+          (is (some? (ends {:event/type :timeline/stop :show-id s1})))))
+      (is (= [#{s1 s2} s2] (shows-of (record (rh-run (play world s2) key-play)))) "playing from a key")
+      (is (false? (get-in (record (rh-run (play world s2) {:event/type :vibe/press :role :blackout})) [:playback :playing?]))
+          "in BLACKOUT it stays dark")))
   (testing "stopped, BLACKOUT on: it counts in and runs undrawn; Record never lights the output"
     (let [dark (rh-run (rh-world) {:event/type :vibe/press :role :blackout})
           s (record dark)]

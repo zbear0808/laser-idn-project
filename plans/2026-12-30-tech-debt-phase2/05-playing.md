@@ -1,11 +1,11 @@
 # Playing a show: one set of rules
 
-**Status:** Ready (2026-12-30)   **Last verified against:** `b24dbffcf`
+**Status:** Built, not merged (2026-12-30; `as-built-playing.md`)   **Last verified against:** `b24dbffcf`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `2026-12-30-tech-debt-sweep` 03 #9, 12 #3; its `01-build-phase-0-1.md` § 11 (two keys on one show)
 
 ## Start here
 
-Item 2.6. D4 and D7 are answered ★ A, and no question is open. **Next is** P1. Three phases, one lane, in order; each is useful alone. Short paths are under `src/laser_show/`.
+Item 2.6. D4 and D7 are answered ★ A, and no question is open. All phases are built; **next is** the integration. Three phases, one lane, in order; each is useful alone. Short paths are under `src/laser_show/`.
 
 "Prototype" below means the three phases built in a scratch copy at `b24dbffcf` and run against 12 focused unit namespaces, walks included. Everything it turned red is in § 8. The UI suites weren't run.
 

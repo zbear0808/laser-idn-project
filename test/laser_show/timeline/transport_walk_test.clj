@@ -1,9 +1,8 @@
 (ns laser-show.timeline.transport-walk-test
   "A seeded walk of the transport, shows, loops, timecode, a CDJ, E-STOP and BLACKOUT through
-   the real pipeline, the show clock's reports late or twice: stale reports change nothing, Stop
-   keeps intents, nothing plays during E-STOP, a start that opens the transport plays alone (after
-   BLACKOUT, with what was held), loops and playheads stay inside, a bad show stops only itself.
-   TRANSPORT_FUZZ_SEED=<seed> for one seed, TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; shrunk."
+   the real pipeline, the show clock's reports late or twice: stale reports change nothing, Stop keeps intents, nothing
+   plays during E-STOP, a start that opens the transport plays alone (after BLACKOUT, with what was held), a show played by
+   hand replaces the last one, loops and playheads stay inside, a bad show stops only itself. TRANSPORT_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -125,7 +124,8 @@
 (defn- intents [state] (get-in state [:playback :active-cues]))
 
 (def ^:private openers
-  #{:transport/play :grid/trigger-cell :grid/activate-key :timeline/play :timeline/toggle-play})
+  #{:transport/play :grid/trigger-cell :grid/activate-key :timeline/play :timeline/toggle-play
+    :timeline/play-from-cursor :shows/play :shows/toggle-play})
 
 (defn- episode-tick [{:keys [chase-id]}] (nth chase-id 4 nil))
 
@@ -271,11 +271,14 @@
       (< r100 25) {:kind :malform :what (one-of rng [:tempo :loop-start :tc-start :anchor])}
       (< r100 35) (event {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
       (< r100 55) (let [id (show)]
-                    (event (case (.nextInt rng 5)
+                    (event (case (.nextInt rng 9)
                              0 {:event/type :timeline/play :show-id id}
                              1 {:event/type :timeline/play :show-id id :from (* 0.5 (.nextInt rng 80))}
                              2 {:event/type :timeline/toggle-play :show-id id}
                              3 {:event/type :timeline/stop :show-id id}
+                             4 {:event/type :timeline/play-from-cursor :show-id id}
+                             (5 6) {:event/type :shows/play :show-id id}
+                             7 {:event/type (one-of rng [:shows/toggle-play :shows/stop])}
                              {:event/type :timeline/seek :show-id id :beat (- (* 0.5 (.nextInt rng 80)) 1.0)})))
       (< r100 65) (let [type (one-of rng [:grid/trigger-cell :grid/trigger-cell :grid/activate-key :grid/release-key])]
                     (event (if (= pressed-show target)
@@ -302,12 +305,30 @@
 
 (defn- blackout? [state] (true? (get-in state [:vibe-runtime :blackout?])))
 
+(defn- hand-key
+  [state]
+  (some-> (get-in state [:ui :shows :manual]) shows/play-key))
+
 (defn- own-key
   [state {:keys [event/type col row show-id] k :key}]
   (case type
+    :shows/toggle-play (hand-key state)
     :grid/trigger-cell (grid-layout/key-at state :cues [col row])
     :grid/activate-key k
     (shows/play-key show-id)))
+
+(def ^:private hand-plays
+  #{:timeline/toggle-play :timeline/play-from-cursor :shows/play :shows/toggle-play})
+
+(defn- replaced
+  [before event after]
+  (let [was (hand-key before)
+        k (own-key after event)
+        intent (get (intents after) k)]
+    (when (and was k (not= was k) (contains? hand-plays (:event/type event))
+               (playback/running? intent) (not= intent (get (intents before) k))
+               (not (:chasing? (get (intents before) was))))
+      was)))
 
 (defn- estop-events
   [state on?]
@@ -372,18 +393,21 @@
                (when (and (not (playing? before)) (playing? after)) ["the CDJ's decks opened the stopped transport"])])
       :event (let [before (:state world)
                    after (run before event t)
-                   type (:event/type event)]
+                   type (:event/type event)
+                   gone (replaced before event after)]
                [(cond-> (assoc world :state after)
                   (#{:transport/stop :transport/retrigger} type) (assoc :restart-tick (:tick (:rt world))))
                 (concat
                  (when (and (not (playing? before)) (playing? after) (not (openers type)))
                    [(str type " opened the stopped transport")])
                  (when (and (not (playing? before)) (playing? after) (not= :transport/play type) (not (blackout? before))
-                            (not= #{(own-key before event)} (set (keys (intents after)))))
+                            (not= #{(own-key after event)} (set (keys (intents after)))))
                    [(str type " opened the stopped transport and left " (vec (keys (intents after))) " in play, not only its own")])
                  (when (and (not (playing? before)) (playing? after) (blackout? before)
-                            (not-every? (set (keys (intents after))) (keys (intents before))))
+                            (not-every? (set (keys (intents after))) (remove #{gone} (keys (intents before)))))
                    [(str type " after BLACKOUT let go of what was held: " (vec (keys (intents before))) " → " (vec (keys (intents after))))])
+                 (when (and gone (contains? (intents after) gone))
+                   [(str type " left the last show played by hand in play: " gone)])
                  (when (and (= :transport/stop type) (or (playing? after) (not= (intents before) (intents after))))
                    ["Stop didn't keep the intents and close the transport"])
                  (loop-problems after))]))))

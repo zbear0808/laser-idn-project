@@ -1,17 +1,18 @@
 (ns laser-show.timeline.playback
-  "Playback of timeline cues for the show clock and the render, how a press
-   starts any cue (start-cue) and a grid press its cue (press-cue). Pure. A
-   timeline locks its own tempo or follows the global BPM; each clip renders in
-   its own time from its own beat 0; one with :timeline/chase follows MIDI
-   timecode or the driving CDJ."
+  "Playback of timeline cues for the show clock and the render, and how any cue starts (start-cue), a grid
+   press plays its cue (press-cue) and a show plays, pauses, stops and seeks (play-show and the rest). Pure.
+   A timeline locks its own tempo or follows the global BPM; each clip renders in its own time from its own
+   beat 0; one with :timeline/chase follows MIDI timecode or the driving CDJ."
   (:require [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.triggers.holds :as holds]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -84,16 +85,16 @@
   (shows/chases? cue))
 
 (defn start-cue
-  "active-cues with the cue under playback key k started as a new run (opts as
-   cue-timing/activate-cue's) and, unless :dark?, a :cue pulse; a timeline
-   from its top, one following timecode not at all."
+  "active-cues with the cue under playback key k started as a new run (opts as cue-timing/activate-cue's)
+   and, unless :dark?, a :cue pulse; a timeline from :start-beat (nil: its top), one that follows timecode
+   or the CDJs not at all."
   ([state k] (start-cue state k {}))
-  ([state k {:keys [decay-beats hold? run dark? resume?]}]
+  ([state k {:keys [start-beat decay-beats hold? run dark? resume?]}]
    (let [cue (shows/cue-at state k)]
      (if (chases? cue)
        state
        (cond-> (update state :playback cue-timing/activate-cue k (or run (random-uuid))
-                       {:timeline? (cue-chains/timeline-cue? cue) :start-beat 0.0
+                       {:timeline? (cue-chains/timeline-cue? cue) :start-beat start-beat
                         :decay-beats decay-beats :hold? hold? :dark? dark? :resume? resume?})
          (not dark?) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))))
 
@@ -110,6 +111,62 @@
   [state k opts]
   (let [mates (column-mates state k)]
     (start-cue (cond-> state (seq mates) (update :playback cue-timing/let-go mates)) k opts)))
+
+(defn- show-intent
+  [state id]
+  (get-in state [:playback :active-cues (shows/play-key id)]))
+
+(defn start-show
+  "start-cue of show id, as E-STOP and BLACKOUT let it start now
+   (ex/start-opts); opts :start-beat and :run."
+  [state id opts]
+  (start-cue state (shows/play-key id) (merge (ex/start-opts state) opts)))
+
+(defn seek-show
+  "state with the run of show id asked to move to beat (seek-beat); unchanged
+   when beat is no finite number, the show has no run, or a chase source
+   drives it."
+  [state id beat]
+  (let [beat (cue-timing/finite beat)
+        intent (show-intent state id)]
+    (if (and beat intent (not (:chasing? intent)))
+      (update-in state [:playback :active-cues (shows/play-key id)]
+                 cue-timing/request-seek (seek-beat (shows/show-at state id) beat) (random-uuid))
+      state)))
+
+(defn play-show
+  "Play for show id: a live one (shows/live-timing) goes on, from beat :from
+   when opts has one; any other starts (start-show), at :start-beat."
+  [state id {:keys [from] :as opts}]
+  (if (shows/live-timing state id)
+    (-> state
+        (assoc-in [:playback :active-cues (shows/play-key id) :paused?] false)
+        (seek-show id from))
+    (start-show state id opts)))
+
+(defn pause-show
+  "state with the run of show id paused; one a chase source drives, or none,
+   is left alone."
+  [state id]
+  (let [intent (show-intent state id)]
+    (cond-> state
+      (and intent (not (:chasing? intent)))
+      (assoc-in [:playback :active-cues (shows/play-key id) :paused?] true))))
+
+(defn stop-show
+  "state with the run of show id ended (cue-timing/deactivate-cue)."
+  [state id]
+  (update state :playback cue-timing/deactivate-cue (shows/play-key id)))
+
+(defn take-hand
+  "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one stops,
+   unless a chase source drives it or a While-held key holds it."
+  [state id]
+  (let [hand (get-in state [:ui :shows :manual])]
+    (cond-> (assoc-in state [:ui :shows :manual] id)
+      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand)))
+           (not (holds/key-holds? state (shows/play-key hand))))
+      (stop-show hand))))
 
 (defn source-version
   "The version of the cue at playback key k that follows a chase source

@@ -1,18 +1,18 @@
 (ns laser-show.triggers.holds
-  "Who holds a playing cue: the While-held keys and grid pads whose activation names the run that plays, and HIT,
+  "Who holds a playing cue or show: the While-held keys and grid pads whose activation names the run that plays, and HIT,
    ACCENT and FLASH while they are down and their voice plays it. A key or a role that starts the cue again passes
    the new run on to the keys there were, and a key to the role there was, so the cue plays until the last lets go.
    A role takes the cue from another role, whose release then ends nothing; a click's run is no hold's. Pure."
   (:require [laser-show.triggers.bindings :as bindings]))
 
 (defn run-of
-  "The run the cue at playback key k plays, or nil."
+  "The run the cue or show at playback key k plays, or nil."
   [state k]
   (get-in state [:playback :active-cues k :run]))
 
 (defn- key-on?
   [k run {:keys [type target] :as action}]
-  (and (= :trigger-cue type) (= k target) (= run (:run action))))
+  (and (contains? #{:trigger-cue :toggle-show} type) (= k target) (= run (:run action))))
 
 (defn- voices-on
   [state k run]
@@ -21,13 +21,13 @@
             bindings/cue-role?)))
 
 (defn key-holds?
-  "Does a While-held key or pad hold the cue that plays at k?"
+  "Does a While-held key or pad hold the cue or show that plays at k?"
   [state k]
   (let [run (run-of state k)]
     (boolean (and run (some #(key-on? k run %) (vals (get-in state [:trigger-runtime :activations])))))))
 
 (defn held?
-  "Does a While-held key or pad, or a vibe role, hold the cue that plays at k?"
+  "Does a While-held key or pad, or a vibe role, hold the cue or show that plays at k?"
   [state k]
   (or (key-holds? state k)
       (boolean (when-let [run (run-of state k)] (seq (voices-on state k run))))))

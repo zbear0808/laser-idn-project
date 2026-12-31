@@ -265,6 +265,13 @@
 
 (defn- play [state id] (handle state {:event/type :shows/play :show-id id}))
 
+(defn- send-event [state event] (:state (handle state event)))
+(defn- manual [state] (get-in state [:ui :shows :manual]))
+(defn- playing-shows-of [state]
+  (set (keep shows/key-show-id (keys (get-in state [:playback :active-cues])))))
+
+(defn- cue-starts [state] (get-in state [:playback :pulses :cue :id] 0))
+
 (deftest play-rules-test
   (let [ku (shows/play-key u)
         kv (shows/play-key v)
@@ -291,7 +298,7 @@
     (testing "v enabled: refused with a notice, nothing else changes"
       (let [s (with-shows (play-state) {u a-show v follower})
             result (play s v)]
-        (is (= "Follows timecode. Untick TC to play it by hand." (get-in result [:state :ui :notice :text])))
+        (is (= "Follows timecode. Set Sync to Off to play it by hand." (get-in result [:state :ui :notice :text])))
         (is (some? (:dispatch-later result)))
         (is (= (:playback s) (get-in result [:state :playback])))
         (is (= (get-in s [:ui :shows]) (get-in result [:state :ui :shows])))))
@@ -311,6 +318,31 @@
             s' (:state (play s u))]
         (is (true? (get-in s' [:playback :playing?])))
         (is (= #{ku} (set (keys (get-in s' [:playback :active-cues])))))))
+    (testing "one show by hand, from the table or the editor: another stops it, and ■ in Now Playing ends it"
+      (let [table (fn [id] {:event/type :shows/play :show-id id})
+            space (fn [id] {:event/type :timeline/play-from-cursor :show-id id})
+            pause (fn [id] {:event/type :timeline/toggle-play :show-id id})
+            pad (fn [id] {:event/type :shows/toggle-run :show-id id})
+            stop {:event/type :shows/stop}
+            blackout {:event/type :vibe/press :role :blackout}
+            walked (fn [events]
+                     (map (juxt playing-shows-of manual cue-starts)
+                          (rest (reductions #(:state (pipeline (assoc %2 :state %1 :time 1000))) (play-state) events))))]
+        (doseq [[what events expected]
+                [["the table, then the editor" [(table u) (space v) stop] [[#{u} u 1] [#{v} v 2] [#{} v 2]]]
+                 ["the editor, then the table" [(space u) (table v) stop] [[#{u} u 1] [#{v} v 2] [#{} v 2]]]
+                 ["two from the editor" [(space u) (space v)] [[#{u} u 1] [#{v} v 2]]]
+                 ["a pad's show the editor pauses and resumes is played by hand from then"
+                  [(table u) (pad v) (pause v) (pause v)] [[#{u} u 1] [#{u v} u 2] [#{u v} u 2] [#{v} v 2]]]
+                 ["a pad's show plays on" [(pad u) (space v)] [[#{u} nil 1] [#{u v} v 2]]]
+                 ["BLACKOUT, then another: the first doesn't come back" [(table u) blackout (space v)]
+                  [[#{u} u 1] [#{u} u 1] [#{v} v 2]]]]]
+          (is (= expected (walked events)) what))))
+    (testing "each start counts one \"any cue start\"; a resume none, nor a start under E-STOP"
+      (let [toggled #(:state (handle % {:event/type :shows/toggle-play}))]
+        (is (= [1 2 2 2] (map cue-starts (rest (reductions (fn [s f] (f s)) (play-state)
+                                                           [#(:state (play % u)) #(:state (play % u)) toggled toggled])))))
+        (is (= 0 (cue-starts (:state (play (assoc-in (play-state) [:vibe-runtime :estop?] true) u)))))))
     (testing "a missing show: nothing"
       (let [s (play-state)]
         (is (= {:state s} (play s #uuid "00000000-0000-0000-0000-0000000000ff")))))))
@@ -788,11 +820,6 @@
   (-> (play-state)
       (with-shows {show-a (assoc a-show :name "A") show-b (assoc a-show :name "B") show-c (assoc a-show :name "C")})))
 
-(defn- send-event [state event] (:state (handle state event)))
-(defn- manual [state] (get-in state [:ui :shows :manual]))
-(defn- playing-shows-of [state]
-  (set (keep shows/key-show-id (keys (get-in state [:playback :active-cues])))))
-
 (deftest play-keeps-a-pad-show-test
   (let [s (-> (play-state)
               (send-event {:event/type :shows/toggle-run :show-id u})
@@ -878,7 +905,8 @@
       (is (= {:state s} (handle s {:event/type :shows/seek :show-id v :beat 4.0})))
       (let [stopped (send-event s {:event/type :shows/stop})]
         (is (= {:state stopped} (handle stopped {:event/type :shows/seek :show-id u :beat 4.0}))))
-      (is (= {:state s} (handle s {:event/type :shows/seek :show-id u}))))))
+      (doseq [beat [nil ##NaN ##Inf "4"]]
+        (is (= {:state s} (handle s {:event/type :shows/seek :show-id u :beat beat})) (pr-str beat))))))
 
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
@@ -957,15 +985,23 @@
     (doseq [[sync show] [[:mtc follower] [:djlink cdj]]
             :let [manual (-> (with-shows (play-state) {u show v a-show})
                              (assoc-in [:ui :shows :manual] u))
+                  says (if (= :mtc sync)
+                         "Follows timecode. Set Sync to Off to play it by hand."
+                         "Follows the CDJs. Set Sync to Off to play it by hand.")
+                  refused? (fn [s]
+                             (let [s' (send-event s {:event/type :shows/toggle-play})]
+                               (= [(:playback s) (get-in s [:ui :shows]) says]
+                                  [(:playback s') (get-in s' [:ui :shows]) (get-in s' [:ui :notice :text])])))
                   driven (-> manual
                              (assoc-in [:playback :active-cues ku] {:chasing? true :timeline? true :chase-id [:d ku 0 nil 1]})
                              (assoc-in [:playback :playing?] true))]]
       (testing sync
-        (doseq [event [{:event/type :shows/toggle-play} {:event/type :shows/stop}
+        (is (refused? driven) "⏯ says why")
+        (doseq [event [{:event/type :shows/stop}
                        {:event/type :shows/seek :show-id u :beat 4.0} {:event/type :shows/next}]]
           (is (= {:state driven} (handle driven event)) (str (:event/type event))))
         (testing "and without a marker too"
-          (is (= {:state manual} (handle manual {:event/type :shows/toggle-play})))
+          (is (refused? manual))
           (is (nil? (intent (send-event manual {:event/type :shows/next}) (shows/play-key v)))))))))
 
 (deftest djlink-show-not-playable-by-hand-test

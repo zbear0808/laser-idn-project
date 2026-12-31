@@ -30,8 +30,8 @@
                            :fx/event press?})
         :toggle-show (when-let [id (shows/key-show-id target)]
                        (if press?
-                         {:event/type :timeline/play :show-id id :from 0.0}
-                         {:event/type :timeline/stop :show-id id}))
+                         {:event/type :timeline/play :show-id id :from 0.0 :run run}
+                         {:event/type :timeline/release :show-id id}))
         nil))))
 
 (def ^:private vibe-action?

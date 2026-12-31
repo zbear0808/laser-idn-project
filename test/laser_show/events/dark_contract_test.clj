@@ -517,9 +517,9 @@
         (let [chased (dc-vibe-world)
               dark (dark-contract-run chased [(dc-chase-on chased) (dc-press :blackout)] 2000)]
           (is (contains? (dc-held dark) dc-tc-key))
-          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play]
+          (doseq [type [:timeline/play-from-cursor :timeline/continue-play :timeline/toggle-play :shows/toggle-play]
                   :let [event {:event/type type :show-id dc-tc}
-                        s (dark-contract-run dark [event] 3000)]]
+                        s (dark-contract-run (assoc-in dark [:ui :shows :manual] dc-tc) [event] 3000)]]
             (is (= (dc-held dark) (dc-lit s)) (str type))
             (is (not (dc-blackout? s)) (str type))
             (is (= (:playback s) (:playback (dark-contract-run s [event] 4000))) (str type " while it plays: timecode's")))))
