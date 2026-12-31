@@ -11,7 +11,7 @@ You carry the request through: every step below, in order. All commands are `.ag
 
 ## 1. Choose the jobs
 
-Ready ones are in `jobs/timeline/`: L1 to L3 live, B1 to B3 busking, E1 to E5 building and editing, P1 to P3 from Pangolin BEYOND. For another part of the app, write 4 to 14 cards in a folder of their own, `jobs/<area>/<id>.md`:
+Ready ones are in `jobs/timeline/`: L1 to L3 live, B1 to B3 busking, E1 to E5 building and editing, P1 to P3 from Pangolin BEYOND. In `jobs/beyond/`, V1 to V14 are jobs BEYOND's own tutorials make look easy (the `beyond-tutorials` skill; `plans/2026-12-30-beyond-tutorials/00-overview.md` has BEYOND's count for each, to compare with). For another part of the app, write 4 to 14 cards in a folder of their own, `jobs/<area>/<id>.md`:
 
 - **Who:** two sentences. A name, their trade, the programs they know, and that this one is new to them. It decides where they look first, so mix them: a newcomer, someone who does this nightly, someone from a rival program. Copy one from the timeline cards when it fits.
 - **What they need, and why now,** in their words, with the numbers that make the result checkable (bars, BPM, names, how many).

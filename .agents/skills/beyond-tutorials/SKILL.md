@@ -12,6 +12,7 @@ description: Pangolin's official BEYOND tutorial videos as searchable text with 
 ```sh
 tutorials.py fetch                          # everything not here yet, about 5 s a video; stops when YouTube refuses, run it again later
 tutorials.py fetch --refresh                # look for new videos first
+tutorials.py hear                           # transcribe here the lessons YouTube has no words for: slow, and many are only music
 tutorials.py list                           # id, year, length, words, captions, title
 tutorials.py list --left-out                # what was left out, and why
 tutorials.py read qc6p4ZWjOPU               # one lesson's text
@@ -20,6 +21,7 @@ tutorials.py sheet qc6p4ZWjOPU 1:23 2:10 --every 4                # pictures of 
 ```
 
 - A lesson that should be in and isn't: add its id to `ALSO`. QuickShow, LD2000 and LivePRO are other programs and are left out, as are the German copies of English lessons.
+- A lesson with no words is usually music over a screen recording, and its pictures still teach: use sheets.
 - Captions mishear names ("quick show", "Beyond", "pango script"). Search for several spellings.
 - The year matters. Lessons go back to 2012, and a button may have moved since.
 - For anything you claim about how many steps a job takes, look at a sheet. The narrator skips clicks, and what was set up before the recording is never said. For small text, use fewer columns and more width: `--columns 1 --width 1280`.
