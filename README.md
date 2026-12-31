@@ -135,7 +135,7 @@ An add-on can also bring **exporters**, which write a cue, a timeline show, the 
 
 ### Lasers before other programs
 
-A laser goes dark for a moment when another program keeps the computer busy for longer than the laser's buffer lasts. So the app puts itself first each time it starts. There is nothing to set, and it can't be turned off.
+A laser can drop out or stutter for a moment when another program keeps the computer busy for longer than the laser's buffer lasts. So the app puts itself first each time it starts. There is nothing to set, and it can't be turned off.
 
 | | What the app does | What the installer adds |
 |---|---|---|
@@ -145,7 +145,7 @@ A laser goes dark for a moment when another program keeps the computer busy for 
 
 - **On Linux without the `.deb`** (the JAR, or from source) the app asks RealtimeKit, which most desktops have: enough for about 17 lasers. [`INSTALL.md`](INSTALL.md#linux) says what the `.deb` grants, to whom, its risk, and how to undo it.
 - **Is it on?** Open the log (**Help → Open Log Folder**) and look for `priority:`. If the system refuses, a warning there says so, and the app runs as an ordinary program.
-- **It helps most, not always.** On a show computer, still close what you don't need. On a Mac, quit Messages, Phone, Contacts and Photos, or use an account without an Apple Account: their syncing caused the longest stalls we saw. Leave Low Power Mode off.
+- **It can't do everything.** On a show computer, still close what you don't need. On a Mac, quit Messages, Phone, Contacts and Photos, or use an account without an Apple Account: their syncing caused the longest stalls we saw. Leave Low Power Mode off.
 
 How it works and what it measured: [`docs/PROCESS_PRIORITY.md`](docs/PROCESS_PRIORITY.md).
 
