@@ -11,6 +11,7 @@
             [laser-show.common.notice :as notice]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
+            [laser-show.triggers.holds :as holds]
             [laser-show.triggers.shuffle-bag :as bag]
             [laser-show.vibes.groups :as groups]
             [laser-show.vibes.library :as library]
@@ -28,13 +29,20 @@
         run (UUID. (long t) n)]
     [run (-> state
              (assoc-in [:vibe-runtime :started] (inc n))
-             (playback/start-cue k (merge (ex/start-opts state) opts {:run run})))]))
+             (playback/start-cue k (merge (ex/start-opts state) opts {:run run}))
+             (holds/pass-to-keys k (holds/run-of state k)))]))
 
-(defn- stop-voice
+(defn- cut-voice
   [state voice]
   (if (and voice (live? state voice))
     (update state :playback cue-timing/deactivate-cue (:cell voice))
     state))
+
+(defn- stop-voice
+  [state {:keys [cell] :as voice}]
+  (if (holds/key-holds? state cell)
+    state
+    (cut-voice state voice)))
 
 (defn- forget-stale
   [state]
@@ -263,7 +271,8 @@
 
       (= :sustain mode) state
 
-      (and (= :decay mode) tap?)
+      (and (= :decay mode) tap? (not (holds/key-holds? state cell))
+           (get-in state [:playback :active-cues cell :decay-beats]))
       (assoc-in state [:playback :active-cues cell :hold?] false)
 
       :else
@@ -288,12 +297,16 @@
                (assoc-in state [:vibe-runtime :duck] {})
                (get-in state [:vibe-runtime :duck]))))
 
-(defn- let-go-of-flash
-  [state]
+(defn- end-flash
+  [state stop]
   (let [voice (get-in state [:vibe-runtime :voices :flash])]
-    (-> (stop-voice state voice)
+    (-> (stop state voice)
         (switch-off (:fx-on voice))
         (update-in [:vibe-runtime :voices] dissoc :flash))))
+
+(defn- let-go-of-flash
+  [state]
+  (end-flash state stop-voice))
 
 (defn- let-go-of-flash-key
   [state]
@@ -309,7 +322,7 @@
   [state]
   (reduce (fn [s role]
             (let [voice (get-in s [:vibe-runtime :voices role])]
-              (if (and voice (live? s voice))
+              (if (and voice (live? s voice) (not (holds/key-holds? s (:cell voice))))
                 (cond-> (-> (stop-voice s voice) (update-in [:vibe-runtime :voices] dissoc role))
                   (not= :decay (:mode voice)) (assoc-in [:vibe-runtime :duck role] (select-keys voice [:cell :mode])))
                 s)))
@@ -378,7 +391,7 @@
 (defn- go-estop
   [state]
   (let [{:keys [voices fx-on]} (:vibe-runtime state)]
-    (darken (-> (reduce stop-voice state (vals voices))
+    (darken (-> state
                 (switch-off (concat fx-on (get-in voices [:flash :fx-on])))
                 (update :vibe-runtime assoc :estop? true :voices {} :fx-on [])
                 (update :playback cue-timing/let-go-all))
@@ -388,9 +401,9 @@
   [state t]
   (let [ducked-bed? (some? (get-in state [:vibe-runtime :duck :bed]))
         state (-> (reduce (fn [s role]
-                            (-> (stop-voice s (get-in s [:vibe-runtime :voices role]))
+                            (-> (cut-voice s (get-in s [:vibe-runtime :voices role]))
                                 (update-in [:vibe-runtime :voices] dissoc role)))
-                          (let-go-of-flash state)
+                          (end-flash state cut-voice)
                           [:hit :accent])
                   (assoc-in [:vibe-runtime :blackout?] true))]
     (darken (cond-> state
@@ -582,7 +595,7 @@
   (reduce (fn [s role]
             (let [{:keys [cell] :as voice} (get-in s [:vibe-runtime :voices role])]
               (if (and cell (playable s was cell) (not (playable s vibe cell)))
-                (let [s (stop-voice s voice)]
+                (let [s (cut-voice s voice)]
                   (if (= :flash role)
                     (update-in s [:vibe-runtime :voices :flash] dissoc :cell :run)
                     (update-in s [:vibe-runtime :voices] dissoc role)))

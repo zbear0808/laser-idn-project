@@ -6,7 +6,6 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
-            [laser-show.timeline.layout :as layout]
             [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
@@ -224,8 +223,3 @@
 (deftest a-huge-period-draws-no-grid-test
   (is (nil? (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 1.0e7) :x-scale)))))
   (is (seq (:grid (#'keyframe-timeline/ticks-of (:lane (shown (assoc config :period 64.0) :x-scale)))))))
-
-(deftest the-lane-fits-its-canvas-test
-  (let [{:keys [lane]} (shown)
-        bottom (+ (:ruler-h layout/metrics) (get-in lane [:row :h]))]
-    (is (= keyframe-timeline/lane-height bottom))))

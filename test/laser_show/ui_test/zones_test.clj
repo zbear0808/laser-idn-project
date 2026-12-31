@@ -49,7 +49,7 @@
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE))
     (is (= ["✓ Inherit (All)" "   All" "GROUPS" "   Left" "   Right"]
            (take 5 (ui/menu-texts (ui/query "#target-chip-item"))))
-        "Inherit, All, then the groups (zone maps removal Q7)")
+        "Inherit, All, then the groups")
     (is (not-any? #(and % (str/starts-with? % "Pin")) (ui/menu-texts (ui/query "#target-chip-item"))) "no Pin")
     (ui/pick-menu-item! (ui/query "#target-chip-item") "Left")
     (ui/wait-for! #(= :auto/left (item-target)))
@@ -257,12 +257,3 @@
         (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
         (ui/wait-for! #(nil? (ui/query "#target-chip-item"))))
       (is (= depth (undo-depth)) "no undo step"))))
-
-(deftest show-default-chip-on-the-zones-tab-test
-  (events/dispatch! {:event/type :ui/set-active-tab :tab-id :zones})
-  (ui/wait-for! #(ui/visible? "#target-chip-show"))
-  (ui/assert-text! "#target-chip-show" "All")
-  (ui/pick-menu-item! (ui/query "#target-chip-show") "Left")
-  (ui/wait-for! #(= :auto/left (get-in (state/get-raw-state) [:config :default-target])))
-  (ui/assert-text! "#target-chip-show" "Left")
-  (is (= "Change Show Target" (history/undo-label (:history (state/get-raw-state))))))

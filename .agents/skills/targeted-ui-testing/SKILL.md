@@ -22,7 +22,7 @@ clj -M:<platform>:test <part-of-test-name>
 - Use the shared helpers in `laser-show.ui-test.testfx`; do not cache JavaFX nodes across renders.
 - Put new UI tests in the feature namespace they belong to (or a new `laser-show.ui-test.<feature>-test`), with `(use-fixtures :once fixtures/with-toolkit)` and `(use-fixtures :each fixtures/with-app)` from `laser-show.ui-test.fixtures`, so each test mounts a fresh app and can run on its own.
 - Use `KeyCode/SHORTCUT` (Cmd on macOS, Ctrl elsewhere) for shortcut-modifier clicks; never hard-code `KeyCode/CONTROL`.
-- Tag a test or namespace `^:os-specific` when its outcome can differ by OS (also add-on jars and text that may be cut off; the rest of the list is in AGENTS.md). On a push CI's macOS jobs run only these (`.github/workflows/build-and-test.yml`).
+- Tag a test `^:os-specific` when its outcome can differ by OS (also add-on jars and text that may be cut off; the rest of the list is in AGENTS.md). On a push CI's macOS jobs run only these (`.github/workflows/build-and-test.yml`).
 - Wrap each state assertion after an interaction in `ui/wait-for!`; `ui/sync-fx!` gives only two FX rounds, not an event's round trip. When a control accepts or rejects an edit, wait for that, then re-query its displayed value (`ui/assert-text!`, or `ui/selected?`): an unchanged model doesn't prove the widget reverted.
 - Use `events/write-state!` for fixture setup, not for the edit under test; it bypasses undo, dirty and persistence effects. A direct `state/swap-state!` from the test thread throws while `with-app` runs. `events/flush!` waits for events ahead of its marker, not pending workers or renders. Wait for their observable result separately.
 - Failure screenshots: `test-results/<ns>/<test>.png`.

@@ -19,21 +19,21 @@
       (double (v mid)))))
 
 (defn tap
-  "state after a tap at timestamp-ms (options: default-options). A bounce,
-   or a tap from before the last one, returns state itself."
-  ([state timestamp-ms] (tap state timestamp-ms default-options))
-  ([state timestamp-ms {:keys [debounce-ms reset-ms max-taps min-bpm max-bpm]}]
-   (let [last-tap (peek (:taps state))
-         gap (when last-tap (- timestamp-ms last-tap))]
-     (if (and gap (< gap debounce-ms))
-       state
-       (let [series (if (and gap (> gap reset-ms)) [] (:taps state))
-             taps (conj series timestamp-ms)
-             taps (if (> (count taps) max-taps) (vec (take-last max-taps taps)) taps)
-             interval (when (next taps) (median (map - (rest taps) taps)))]
-         (assoc state
-                :taps taps
-                :bpm (if (and interval (pos? interval))
-                       (min (double max-bpm) (max (double min-bpm) (/ 60000.0 interval)))
-                       (:bpm state))
-                :last-tap timestamp-ms))))))
+  "state after a tap at timestamp-ms, by default-options. A bounce, or a tap
+   from before the last one, returns state itself."
+  [state timestamp-ms]
+  (let [{:keys [debounce-ms reset-ms max-taps min-bpm max-bpm]} default-options
+        last-tap (peek (:taps state))
+        gap (when last-tap (- timestamp-ms last-tap))]
+    (if (and gap (< gap debounce-ms))
+      state
+      (let [series (if (and gap (> gap reset-ms)) [] (:taps state))
+            taps (conj series timestamp-ms)
+            taps (if (> (count taps) max-taps) (vec (take-last max-taps taps)) taps)
+            interval (when (next taps) (median (map - (rest taps) taps)))]
+        (assoc state
+               :taps taps
+               :bpm (if (and interval (pos? interval))
+                      (min (double max-bpm) (max (double min-bpm) (/ 60000.0 interval)))
+                      (:bpm state))
+               :last-tap timestamp-ms)))))

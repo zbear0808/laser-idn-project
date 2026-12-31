@@ -69,7 +69,7 @@
         {:modifiers #{:alt}} pass
         {:held? true} repeat-down
         {:held? true :phase :released} release))
-    (testing "Escape cancels either kind of learn, only on a plain press, and then goes no further (dark-means-dark R5)"
+    (testing "Escape cancels either kind of learn, only on a plain press, and then goes no further"
       (are [ctx expected] (= expected (decide (assoc ctx :key-id :escape)))
         {} hold
         {:text-target? true} hold

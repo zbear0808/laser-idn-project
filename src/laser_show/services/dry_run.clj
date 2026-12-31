@@ -11,6 +11,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.common.process-priority :as process-priority]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
@@ -151,6 +152,7 @@
         interval (timing/fps->interval-nanos se/DEFAULT_FPS)
         !due (volatile! due)
         show! (fn [_ tick]
+                (process-priority/wait-if-late! @!due)
                 (timing/park-until @!due going?)
                 (if (going?)
                   (do (reset! !tick tick)

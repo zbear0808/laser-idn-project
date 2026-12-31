@@ -9,11 +9,13 @@
    [laser-show.animation.effects.shape]
    [laser-show.animation.effects.zone]
    [laser-show.output.driver]
+   [laser-show.input.djlink-fixtures :as djlink-fixtures]
    [laser-show.input.status :as input-status]
    [laser-show.state.domains :as domains]
    [laser-show.subs.input :as input-subs]
    [laser-show.test-support.grid :as tg]
-   [laser-show.test-support.subs :refer [base-state context waiting-to-learn comparison-context grid-cells counting]]))
+   [laser-show.test-support.subs :refer [base-state context waiting-to-learn comparison-context grid-cells counting]]
+   [laser-show.timeline.shows :as shows]))
 
 (def ^:private key-h {:source :keyboard :id :h})
 
@@ -122,3 +124,36 @@
     (is (= ["A" "B" "C"] (fx/sub-ctx ctx input-subs/midi-input-names)))
     (is (= {:state :running :bpm 128.0 :command :start}
            (:clock (fx/sub-ctx ctx input-subs/midi-clock-settings))))))
+
+(deftest djlink-decks-say-what-each-deck-gives-test
+  (let [opener #uuid "00000000-0000-4000-8000-000000000001"
+        unnamed {:precise? false :metadata? false :beats? false}
+        rows (fn [& decks]
+               (fx/sub-ctx (context (-> base-state
+                                        (assoc-in [:chains :shows opener] (shows/new-show {:name "Opener"}))
+                                        (assoc-in [:backend :djlink] {:driving 1 :decks (into {} (map (juxt :player identity)) decks)})))
+                           input-subs/djlink-decks))
+        row (fn [& kvs] (first (rows (apply djlink-fixtures/deck 1 kvs))))]
+    (is (= {:player 1 :model "CDJ-3000" :track "Strobe — deadmau5" :bpm "128.0" :playing? true :master? true :on-air? true
+            :quality "Exact" :show "Opener" :driving? true :warning nil}
+           (row :playing? true :master? true :on-air? true :show-id opener)))
+    (doseq [[why expected kvs]
+            [["paused, no show for its track" {:playing? false :master? false :show "no show"} []]
+             ["its show is gone" {:show "no show"} [:show-id (random-uuid)]]
+             ["a track without an artist" {:track "Strobe"} [:track {:title "Strobe"}]]
+             ["the tempo it plays at, to a tenth" {:bpm "117.8"} [:bpm 117.8]]
+             ["beats, but no positions" {:quality "Beat-estimated"} [:caps {:precise? false :metadata? true :beats? true}]]
+             ["a track it doesn't name" {:track "Not identified" :show "track not identified" :quality "—" :bpm "—"}
+              [:track nil :bpm nil :caps unnamed]]
+             ["nothing loaded" {:track "—" :show "—" :bpm "—"} [:loaded? false :track nil :bpm nil]]]]
+      (is (= expected (select-keys (apply row kvs) (keys expected))) why))
+    (let [[one two] (rows (djlink-fixtures/deck 2 :model "XDJ-RX2") (djlink-fixtures/deck 1))]
+      (is (= [[1 true false] [2 false true]] (map (juxt :player :driving? (comp some? :warning)) [one two]))
+          "by player, the one that drives, and a model that can't say what it plays"))))
+
+(deftest tempo-followed-while-a-device-sets-the-tempo-test
+  (doseq [[why path value followed?] [["Link, syncing" [:backend :link] {:link-enabled? true :sync-enabled? true} true]
+                                      ["Link, not syncing" [:backend :link] {:link-enabled? true :sync-enabled? false} false]
+                                      ["MIDI Clock" [:config :midi :clock-follow?] true true]
+                                      ["neither" [:config :midi :clock-follow?] false false]]]
+    (is (= followed? (boolean (fx/sub-ctx (context (assoc-in base-state path value)) input-subs/tempo-followed?))) why)))

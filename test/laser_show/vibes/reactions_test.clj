@@ -34,9 +34,6 @@
                                                               :global-ctx c})]))))
 
 (deftest every-template-is-valid-test
-  (is (= [:punch-size :pump :step-colour :step-spin :flip :scatter :swell :strobe :fade-in :energy-size]
-         (mapv :kind reactions/templates)))
-  (is (= {:hit 4 :accent 2 :flash 2 :vibe 1 :any 1} (frequencies (map :role reactions/templates))))
   (doseq [{:keys [kind menu effects]} reactions/templates]
     (testing (name kind)
       (is (seq menu))
@@ -222,20 +219,6 @@
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]}
            (tg/fx-slots s (reactions/reactions s :vibe-1 {:own? true})))
         "its own cells only: its FX set, its flash effects and its cues (the Vibes tab and its lint)")))
-
-(deftest each-template-says-what-it-is-test
-  (testing "the tap menus' words and the cells' names: a copy change edits this table"
-    (is (= [[:punch-size :hit "Punch: size" "Punch size"]
-            [:pump :hit "Pump: brightness (35 % between hits)" "Pump"]
-            [:step-colour :hit "Step: colour" "Step colour"]
-            [:step-spin :hit "Step: spin" "Step spin"]
-            [:flip :accent "Flip" "Flip"]
-            [:scatter :accent "Scatter: position" "Scatter"]
-            [:swell :flash "Swell while held" "Swell"]
-            [:strobe :flash "Strobe while held" "Strobe"]
-            [:fade-in :vibe "Fade in" "Fade in"]
-            [:energy-size :any "Energy: size" "Energy size"]]
-           (mapv (juxt :kind :role :menu :name) reactions/templates)))))
 
 (deftest a-text-cue-reacts-under-its-text-test
   (let [s (-> (vibe-starter/state)

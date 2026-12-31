@@ -5,7 +5,8 @@
             [idn-mock.receiver :as dac]
             [laser-show.common.timing :as timing]
             [laser-show.idn.hello :as hello]
-            [laser-show.test-support.alloc :as alloc]))
+            [laser-show.test-support.alloc :as alloc]
+            [laser-show.test-support.fake-dac :as fake-dac]))
 
 (def valid-scan-response
   (byte-array [0x11 0x00 0x00 0x00
@@ -365,8 +366,8 @@
       @answering)))
 
 (deftest scan-finds-units-over-loopback-test
-  (let [left (dac/start! {:name "Left"})
-        right (dac/start! {:name "Right" :services [{:id 3 :name "A"} {:id 4 :name "B"}]})]
+  (let [left (fake-dac/start! {:name "Left"})
+        right (fake-dac/start! {:name "Right" :services [{:id 3 :name "A"} {:id 4 :name "B"}]})]
     (try
       (with-redefs [hello/send-scan-request (fn [socket _ sequence]
                                               (doseq [{:keys [port]} [left right]]
@@ -409,7 +410,7 @@
           (is (= :silent (:state (hello/check-unit "127.0.0.1" 7300 50)))))))))
 
 (deftest check-unit-answers-test
-  (let [fake (dac/start! {:name "StageMate Truss"})]
+  (let [fake (fake-dac/start! {:name "StageMate Truss"})]
     (try
       (is (= {:state :answering :address "127.0.0.1" :unit-name "StageMate Truss"}
              (select-keys (hello/check-unit "127.0.0.1" (:port fake) 1000) [:state :address :unit-name])))
@@ -418,7 +419,7 @@
       (finally (dac/stop! fake)))))
 
 (deftest check-unit-silent-test
-  (let [fake (dac/start! {:respond? false})
+  (let [fake (fake-dac/start! {:respond? false})
         t0 (System/nanoTime)]
     (try
       (is (= {:state :silent :address "127.0.0.1"} (hello/check-unit "127.0.0.1" (:port fake) 200)))

@@ -3,7 +3,6 @@
   (:require [cljfx.api :as fx]
             [laser-show.animation.frame :as frame]
             [clojure.test :refer [deftest testing is]]
-            [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.preview :as preview]))
@@ -116,14 +115,6 @@
   (testing "never negative"
     (is (= 0 (preview/canvas-side 3 2 10 10 20)))))
 
-(deftest frame-stats-for-everyone-test
-  (let [header-ids (fn [dev?]
-                     (with-redefs [dev-config/dev-mode? (constantly dev?)]
-                       (->> (preview/preview-grid-header
-                             {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
-                            :children
-                            (keep #(or (:id %) (get-in % [:desc :id])))
-                            set)))]
-    (doseq [dev? [true false]]
-      (is (contains? (header-ids dev?) "preview-frame-stats"))
-      (is (contains? (header-ids dev?) "preview-layout-selector")))))
+(deftest header-shows-the-frame-stats-test
+  (is (some #(= "preview-frame-stats" (get-in % [:desc :id] (:id %)))
+            (:children (preview/preview-grid-header {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})))))

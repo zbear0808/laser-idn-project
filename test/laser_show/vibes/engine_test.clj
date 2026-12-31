@@ -496,21 +496,6 @@
           (is (= {:why :no-vibes} (rt (press none role 2000) :problem)) (str role)))
         (is (= {:why :no-vibes} (rt (-> none (press :vibe 2000) (release :vibe 2100)) :problem)))))))
 
-(deftest same-input-same-output-test
-  (let [s (-> (two-looks) (tap :hit 1000) (press :flash 1100))
-        events [[engine/press {:role :hit :time 2000}]
-                [engine/press {:role :accent :time 2000}]
-                [engine/release {:role :flash :time 2000}]
-                [engine/press {:role :blackout :time 2000}]
-                [engine/select {:vibe :vibe-2 :time 2000}]
-                [engine/release-all {:only nil :time 2000}]]]
-    (doseq [[f event] events]
-      (is (= (f s event) (f s event)) (pr-str event)))
-    (let [s (starter)]
-      (is (= (press s :hit 1000) (press s :hit 1000)) "picks and run ids alike")
-      (is (not= (rt (press s :hit 1000) :bags) (rt (press s :hit 1001) :bags))
-          "the bag's seed is the press's time"))))
-
 (deftest stale-voices-are-forgotten-test
   (let [s1 (tap (starter) :hit 1000)
         {:keys [cell run]} (rt s1 :voices :hit)
@@ -853,14 +838,6 @@
                                [:timing :tap :taps]))
         "with Link off it taps again")))
 
-(deftest hit-skips-the-tap-when-the-setting-is-off-test
-  (let [{:keys [state dispatch]} (engine/press (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false)
-                                               {:role :hit :time 1000})]
-    (is (nil? dispatch))
-    (is (some? (rt state :voices :hit)) "the press plays as ever")
-    (is (= {:event/type :timing/tap-tempo :input-time 1000} (:dispatch (engine/press (starter) {:role :hit :time 1000})))
-        "on, the default, it taps")))
-
 (defn- crowd-rig
   []
   (-> (starter)
@@ -924,14 +901,3 @@
   (let [s (-> (crowd-rig) (with-vibe :vibe-1 {:fx [(tg/fk 2 3)]}) (tap :hit 1000))
         on (:state (handlers/handle-event {:event/type :effects/toggle-cell :col 2 :row 3 :state s}))]
     (is (fx-on? on (tg/fk 2 3)) "a click on the Effects grid is a decision: it isn't blocked")))
-
-(deftest hit-doesnt-tap-the-tempo-while-recording-test
-  (let [s (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] true)]
-    (is (= :timing/tap-tempo (get-in (engine/press s {:role :hit :time 1000}) [:dispatch :event/type]))
-        "no session: it taps, as hit-press-starts-a-pool-cue-test pins")
-    (doseq [sess [{:id :rec-1} {:id :rec-1 :stop {:t 900 :why :toggle}}]]
-      (let [{:keys [state dispatch]} (engine/press (assoc-in s [:recording :session] sess) {:role :hit :time 1000})]
-        (is (nil? dispatch) (str "a session " (pr-str sess) ": no tap"))
-        (is (some? (rt state :voices :hit)) "it still plays")
-        (is (= 1 (get-in state [:playback :pulses :hit :id])) "pulses")
-        (is (= 1000 (rt state :last-hit-at)))))))

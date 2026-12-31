@@ -1,7 +1,6 @@
 (ns laser-show.ui-test.cue-load-test
   "A cue too heavy for a laser, from the show clock's estimate to the screen: ⚠ on its
-   cell, the tooltip naming the laser, and Decimate's advice; the clock ticked from the
-   test, nothing streams."
+   cell and the tooltip naming the laser; the clock ticked from the test, nothing streams."
   (:require [laser-show.test-support.grid :as tg]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -42,21 +41,3 @@
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings (tg/key-at (state/get-raw-state) [7 3])])))
         (Thread/sleep 400)
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
-
-(deftest decimate-that-keeps-the-count-is-named-test
-  (testing "Decimate at its 25 kpps in a 12 kpps laser's calibration chain keeps the cue at 833 points, 14 fps"
-    (laser!)
-    (events/write-state! #(-> %
-                              (assoc-in [:projectors :a :scan-rate] 12000)
-                              (assoc-in [:chains :projector-effects :a :items]
-                                        [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}])))
-    (fixtures/play! [7 3] {:items [ring]})
-    (fixtures/with-clock
-      (fn [_]
-        (let [advice "Laser A's Decimate keeps ~830 points: set its scan rate to Laser A's 12 kpps, or lower Laser A's minimum."]
-          (ui/wait-for! #(ui/visible? "#grid-cell-warning-7-3"))
-          (is (= (str "Too heavy for Laser A: about 14 fps (minimum 20)\n" advice "\nGroup: Blank (auto)") (cell-tooltip 7 3)) "the cell's tooltip")
-          (events/dispatch! {:event/type :cue-chain/open-editor :col 7 :row 3})
-          (ui/wait-for! #(ui/visible? "#cue-load-warning"))
-          (is (= (str "⚠ ~830 points: about 14 fps on Laser A (12 kpps). " advice) (ui/node-text "#cue-load-warning"))
-              "the editor's line"))))))

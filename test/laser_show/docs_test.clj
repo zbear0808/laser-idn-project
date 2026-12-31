@@ -190,6 +190,9 @@
 (def ^:private plan-pointer
   #"(?<![\w.-])\d{2}[a-z]? ?§|\bPR-[A-Z]\b|\bplan (?:\d+ )?§|[\w-]+\.md §|§ ?\d[\d.]*[a-z]?(?:'s)? (?:says|rows?|case|table|example)|\b(?:zones|reactivity|protocols|keyboard|rekordbox|target steps|timeline shows|safe-by-default|UX) plan\b|(?<![:\w])invariant \d|\b(?:S|D|R|RK|TS)-\d+\b")
 
+(def ^:private review-pointer
+  #"\breview (?:\d{2}|[A-Z]) (?:#?\d|[A-Z]\d)|\bfollow-up [A-Z]\d|\b(?:dark-means-dark|zone maps removal|space-time-modulation|beyond-import) [A-Z]\d")
+
 (def ^:private spec-name
   #"\b(?:IDN|Stream|Hello|IDTF|E1\.31|ITU-R|SVG|RP-013|MIDI|SMPTE|Art-Net|RFC|GPL|PIONEER\.md)\b")
 
@@ -203,6 +206,16 @@
                    (str file ":" (inc i) ": " (str/trim line)))]
     (is (zero? (count problems))
         (str "src/ and test/ point at no plan's section, row, invariant or decision: say what it says\n"
+             (str/join "\n" problems)))))
+
+(deftest code-cites-no-review-finding
+  (let [problems (for [file (mapcat #(files-under % #"\.(clj|cljc|edn)$") ["src" "test"])
+                       :when (not= "test/laser_show/docs_test.clj" file)
+                       [i line] (map-indexed vector (str/split-lines (slurp file)))
+                       :when (re-find review-pointer line)]
+                   (str file ":" (inc i) ": " (str/trim line)))]
+    (is (zero? (count problems))
+        (str "src/ and test/ point at no review's finding or plan's decision: say what it says\n"
              (str/join "\n" problems)))))
 
 (defn- safety-lane-doc-section

@@ -1,10 +1,12 @@
-(ns laser-show.common.process-priority-test
+(ns ^:os-specific laser-show.common.process-priority-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.common.app-dirs :as app-dirs]
             [laser-show.common.process-priority :as process-priority]
+            [laser-show.common.process-priority.ffi :as ffi]
+            [laser-show.common.process-priority.macos :as macos]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.services.buffer-calibration :as calibration]
@@ -14,23 +16,23 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.wait :as wait]))
 
-(def ^:private !mac @#'process-priority/!mac)
+(def ^:private !system @#'process-priority/!system)
 
-(use-fixtures :each (fn [f] (try (f) (finally (reset! !mac nil)))))
+(use-fixtures :each (fn [f] (try (f) (finally (reset! !system nil)))))
 
 (def ^:private os (:os (app-dirs/platform)))
 
-(deftest raise-asks-windows-and-leaves-other-systems-alone-test
+(deftest raise-answers-on-windows-and-raises-nobody-itself-on-linux-test
   (when-not (= :macos os)
     (is (= (when (= :windows os)
              {:raised? true :unthrottled? true})
            (process-priority/raise!)))))
 
 (deftest raise-that-cannot-reach-the-system-starts-the-app-anyway-test
-  (doseq [other (disj #{:windows :macos} os)]
+  (doseq [other (disj #{:windows :macos :linux} os)]
     (with-redefs [app-dirs/platform (constantly {:os other :arch :x86-64})]
       (is (nil? (process-priority/raise!)) other)
-      (is (nil? (process-priority/real-time!)) other))))
+      (is (nil? (process-priority/real-time! :sender)) other))))
 
 (defn- fake-mac
   [answers]
@@ -68,16 +70,16 @@
                   thread (Thread/currentThread)
                   thread-name (.getName thread)]]
       (with-redefs [app-dirs/platform (constantly {:os :macos :arch :aarch64})
-                    process-priority/mac-api (constantly (fake-mac answers))
+                    macos/mac-api (constantly (fake-mac answers))
                     log/log* (fn [_ level _ message] (swap! logged conj [level message]))]
         (try
           (.setName thread "main-test")
           (process-priority/raise!)
           (dotimes [_ 3] (process-priority/give-way!))
-          (dotimes [_ 3] (process-priority/real-time!))
+          (dotimes [_ 3] (process-priority/real-time! :sender))
           (finally
             (.setName thread thread-name)
-            (reset! !mac nil))))
+            (reset! !system nil))))
       (is (= expected (distinct @logged)) answers)
       (is (every? #{1} (vals (frequencies (filter (comp #{:warn} first) @logged)))) answers))))
 
@@ -109,15 +111,15 @@
 (deftest what-ticks-or-sends-asks-for-real-time-and-only-the-warm-up-gives-way-test
   (doseq [[run start! expected]
           [["a show" with-the-clock-and-a-laser
-            #{[:real-time "show-clock"] [:real-time "output-streaming-lit"]}]
+            #{[:clock "show-clock"] [:sender "output-streaming-lit"]}]
            ["the warm-up" (fn [f] (with-dry-driver #(do (warm-up/start! dry-rig) (f))))
             #{[:give-way "output-streaming-warm-up"]}]
            ["the buffer calibration" (fn [f] (with-dry-driver #(do (calibration/start! dry-rig {:warm-secs 1 :secs 1} (constantly nil)) (f))))
-            #{[:real-time "output-streaming-buffer-calibration"] [:real-time "buffer-calibration"]}]]
+            #{[:sender "output-streaming-buffer-calibration"] [:clock "buffer-calibration"]}]]
           :let [asked (atom #{})
-                asks (fn [what] #(swap! asked conj [what (str/replace (.getName (Thread/currentThread)) #"-\d+$" "")]))]]
-    (with-redefs [process-priority/real-time! (asks :real-time)
-                  process-priority/give-way! (asks :give-way)]
+                asks (fn [what] (swap! asked conj [what (str/replace (.getName (Thread/currentThread)) #"-\d+$" "")]))]]
+    (with-redefs [process-priority/real-time! asks
+                  process-priority/give-way! #(asks :give-way)]
       (start! #(wait/until (fn [] (= (count expected) (count @asked))) {:timeout-ms 10000})))
     (is (= expected @asked) run)))
 
@@ -140,14 +142,13 @@
 
 (defn- set-qos!
   [qos-class]
-  (let [int32 @#'process-priority/int32]
-    ((@#'process-priority/native-call (.defaultLookup (java.lang.foreign.Linker/nativeLinker))
-                                      "pthread_set_qos_class_self_np" int32 [int32 int32])
-     (int qos-class) (int 0))))
+  ((ffi/native-call (.defaultLookup (java.lang.foreign.Linker/nativeLinker))
+                    "pthread_set_qos_class_self_np" ffi/int32 [ffi/int32 ffi/int32])
+   (int qos-class) (int 0)))
 
 (deftest ^:os-specific threads-on-a-mac-get-their-priority-as-they-start-test
   (when (= :macos os)
-    (let [api (@#'process-priority/mac-api)
+    (let [api (@#'macos/mac-api)
           on-one (partial on-a-thread api)
           priorities #(update-vals % (fn [{:keys [priority]}] (priority)))
           of-the-system {:ui (on-one #(set-qos! QOS_CLASS_USER_INTERACTIVE))
@@ -158,7 +159,7 @@
           clamped? (< ordinary 31)
           [lifted lowered] (if clamped? [ordinary ordinary] [(+ ordinary 15) (dec ordinary)])
           raised (process-priority/raise!)
-          ours {:sender (on-one process-priority/real-time!)
+          ours {:sender (on-one #(process-priority/real-time! :sender))
                 :other (on-one (fn []))
                 :warm-up (on-one process-priority/give-way!)}
           threads (merge of-the-system ours {:untouched untouched})

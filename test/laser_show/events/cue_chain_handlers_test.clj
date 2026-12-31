@@ -221,7 +221,7 @@
     (is (= :graphics (get-in (cue-chain/handle {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id :circle
                                                  :fx/event {:id :graphics :name "Graphics"} :state with-items})
                              [:state :chains :cue-chains (tg/cid 0 0) :items 0 :target]))))
-  (testing "the item where it is when the choice is handled (follow-up R2): one made before a reorder sets its own item"
+  (testing "the item where it is when the choice is handled: one made before a reorder sets its own item"
     (let [reordered (tg/update-cue-in with-items [0 0] [:items] (comp vec reverse))]
       (is (= [[:pair nil] [:circle :auto/right]]
              (map (juxt :id :target) (get-in (:state (set-item-target reordered :circle :auto/right)) (tg/cue-path (:state (set-item-target reordered :circle :auto/right)) [0 0] :items)))))))
@@ -287,7 +287,7 @@
       (is (= {:red 0.0 :green 0.5 :blue 1.0}
              (select-keys (params-of (:state (preset-edit presets :cue-chain/update-preset-color :circle :color [0.0 0.5 1.0])) :circle)
                           [:red :green :blue]))))
-    (testing "one in a group, and an :int parameter's number whole (follow-up N1)"
+    (testing "one in a group, and an :int parameter's number whole"
       (is (= 7 (:spikes (params-of (:state (preset-edit presets :cue-chain/update-preset-param :star :param-key :spikes :fx/event 6.7)) :star)))))
     (testing "made before a reorder, handled after it: its own item, where it is now; the others as they were"
       (doseq [[type more] [[:cue-chain/update-preset-param {:param-key :radius :fx/event 0.3}]
@@ -434,7 +434,7 @@
                    (history-handlers/format-event-description (:event/type event)))
                  (history/undo-label (:history after)))
               "labelled as before"))))
-    (testing "its UI mode is kept under its id, so it stays with the effect (follow-up N15)"
+    (testing "its UI mode is kept under its id, so it stays with the effect"
       (is (= :numeric (get-in (pipeline/run-event moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
                               [:ui :dialogs :cue-chain-editor :ui-modes :fx-a]))))
     (testing "once its effect is gone, or its item, or another item is named: nothing ({})"

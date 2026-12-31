@@ -125,12 +125,9 @@
                :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}
                :var-patterns ["^laser-show\\.events\\.handlers\\.[a-z.-]+/handle$"]}
  :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance"}
-             :test-namespaces {laser-show.animation.safety-test "safety stage"
-                               laser-show.animation.safety-as-before-test "safety stage"
-                               laser-show.idn.frame-rules-test "safety stage"
-                               laser-show.idn.frame-rules-as-before-test "safety stage"
-                               laser-show.events.safety-guard-test "safety stage"
-                               laser-show.idn.reference-test "IDN oracle"
+             :test-files {"test/laser_show/(.*/)?[^/]*(safety|frame_rules|test_pattern|_dark_test)[^/]*" "safety stage"
+                          "test/laser_show/events/dark_contract_test[.]clj" "safety stage"}
+             :test-namespaces {laser-show.idn.reference-test "IDN oracle"
                                laser-show.backend.output-runtime-walk-test "output lifecycle walk"
                                laser-show.perf.scorecard-test "allocation scorecard"}
              :test-uses {idn-mock.wire "IDN oracle"}

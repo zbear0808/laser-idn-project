@@ -9,6 +9,7 @@
    [clj-font-awesome.core :as fa]
    [cljfx.api :as fx]
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.item-tree :as item-tree]
    [laser-show.common.text :as phrases]
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
@@ -454,7 +455,7 @@
 
 (defn- list-sidebar
   [{:keys [fx/context items labels menus header-label header-action empty-text component-id]}]
-  (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
+  (let [ui-state (subs/list-ui context component-id items)
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
         can-create-group? (< chain-depth chains/max-nesting-depth)
@@ -523,6 +524,11 @@
                                :list/delete-selected (zero? selection-count))]}
       items-content]}))
 
+(defn- anything-selected?
+  [^javafx.scene.Node node component-id]
+  (seq (:selected-ids (item-tree/live-selection (get-in (state/get-raw-state) [:list-ui component-id])
+                                                (::items (.getUserData node))))))
+
 (defn- setup-keyboard-handlers!
   [^javafx.scene.Node node]
   (keys/claim-keys! node #{:delete :escape})
@@ -557,7 +563,7 @@
                          (do (send-selection! :list/delete-selected address) true)
 
                          (and (= code javafx.scene.input.KeyCode/ESCAPE)
-                              (seq (get-in (state/get-raw-state) [:list-ui component-id :selected-ids])))
+                              (anything-selected? node component-id))
                          (do (clear-selection! component-id) true)
 
                          :else false)]
@@ -585,7 +591,8 @@
                                   (if (sequential? component-id)
                                     component-id
                                     [component-id]))))
-          :user-data {::address (u/->map component-id items-path on-change-event on-change-params)}
+          :user-data {::address (u/->map component-id items-path on-change-event on-change-params)
+                      ::items items}
           :children [(u/->map&
                       items header-label header-action empty-text component-id
                       :fx/type list-sidebar

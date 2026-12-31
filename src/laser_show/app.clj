@@ -298,7 +298,7 @@
   (gamepad/start! router/dispatch!
                   #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?] true))
 
-  (warm-up/start! (state/get-raw-state))
+  (process-priority/real-time-after! (warm-up/start! (state/get-raw-state)))
 
   (log/info "Laser Show application started, JavaFX" (System/getProperty "javafx.runtime.version"))
   @*app)
@@ -414,6 +414,11 @@
        (after-rig-loaded! rig)
        (reset! *test-mode true)
        app))))
+
+(defn running?
+  "Is an app mounted now, by start! or start-test!?"
+  []
+  (some? @*app))
 
 (defn test-mode?
   "Is the app running now one start-test! mounted? True from its end until

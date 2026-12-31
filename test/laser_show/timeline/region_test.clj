@@ -3,6 +3,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.param-curves :as curves]
             [laser-show.state.clipboard :as clipboard]
+            [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.takes :as takes]))
@@ -87,32 +88,64 @@
     (is (= [[1.0 2.0] [2.0 4.0] [4.0 6.0]] (spans restored t1)))
     (is (= [[2.0 4.0] [4.0 5.0]] (spans restored t2)))))
 
-(deftest no-overlap-invariant-region-walk-test
-  (let [seed (or (some-> (System/getenv "REGION_FUZZ_SEED") parse-long) 42)
-        rng (java.util.Random. (long seed))
-        no-overlap? (fn [cue]
-                      (every? (fn [tid]
-                                (let [ss (spans cue tid)]
-                                  (every? (fn [[[_ e1] [s2 _]]] (<= (double e1) (+ (double s2) 1e-9)))
-                                          (partition 2 1 ss))))
-                              [t1 t2]))]
-    (testing (str "seed " seed)
-      (loop [i 0
-             cue (make-cue [(make-clip c1 t1 0.0 4.0) (make-clip c2 t2 2.0 4.0)])]
-        (when (< i 40)
-          (let [op (.nextInt rng 4)
-                tid (if (zero? (.nextInt rng 2)) t1 t2)
-                s (* 0.5 (.nextInt rng 16))
-                len (* 0.5 (inc (.nextInt rng 8)))
-                rs [{:track tid :from s :to (+ s len)}]
-                cue' (case op
-                       0 (region/slice cue rs)
-                       1 (region/clear cue rs)
-                       2 (region/duplicate cue rs)
-                       3 (region/move cue rs (* 0.5 (- (.nextInt rng 9) 4))
-                                      (if (zero? (.nextInt rng 2)) t1 t2) nil))]
-            (is (no-overlap? cue') (str "overlap at step " i " op " op " rs " rs))
-            (recur (inc i) cue')))))))
+(defn- gen-region-step [^java.util.Random rng]
+  (let [half-beats (fn [n] (* 0.5 (.nextInt rng n)))
+        track (fn [] (if (zero? (.nextInt rng 2)) t1 t2))
+        from (half-beats 16)
+        to (+ from 0.5 (half-beats 8))]
+    (case (.nextInt rng 10)
+      0 [:slice (track) from to]
+      1 [:clear (track) from to]
+      2 [:duplicate (track) from to]
+      3 [:move (track) from to (- (half-beats 9) 2.0) (track)]
+      4 [:paste (track) from to (half-beats 24) (track)]
+      5 [:consolidate (track) from to]
+      6 [:insert-silence from (- to from)]
+      7 [:delete-time from to]
+      8 [:duplicate-time from to]
+      9 [:paste-time from to (half-beats 24)])))
+
+(defn- run-region-step [cue [op a b c d e]]
+  (let [regions [{:track a :from b :to c}]]
+    (case op
+      :slice (region/slice cue regions)
+      :clear (region/clear cue regions)
+      :duplicate (region/duplicate cue regions)
+      :move (region/move cue regions d e nil)
+      :paste (if-let [clip (region/copy cue regions)] (region/paste cue clip d e) cue)
+      :consolidate (region/consolidate cue regions)
+      :insert-silence (region/insert-silence cue a b)
+      :delete-time (region/delete-time cue a b)
+      :duplicate-time (region/duplicate-time cue a b)
+      :paste-time (if-let [clip (region/copy-time cue a b)] (region/paste-time cue clip c) cue))))
+
+(defn- region-walk-problem [cue]
+  (or (some (fn [track]
+              (some (fn [[[_ end] [start _] :as pair]] (when (> (double end) (+ (double start) 1e-9)) [:overlap pair]))
+                    (partition 2 1 (spans cue track))))
+            [t1 t2])
+      (some (fn [item] (when-not (< -1e-9 (takes/start-of item) (takes/end-of item)) [:span item])) (:items cue))
+      (when-not (apply distinct? nil (map :id (:items cue))) [:same-id (mapv :id (:items cue))])))
+
+(defn- replay-region-walk [steps]
+  (loop [cue (assoc (make-cue [(make-clip c1 t1 0.0 4.0) (make-clip c2 t2 2.0 4.0)]) :timeline/length 16.0)
+         [step & more] steps
+         i 0]
+    (when step
+      (let [cue (run-region-step cue step)]
+        (if-let [problem (region-walk-problem cue)]
+          {:step i :problem problem}
+          (recur cue more (inc i)))))))
+
+(deftest region-commands-keep-clips-apart-walk-test
+  (doseq [seed (walk/seeds "REGION_FUZZ" [42 1 2 3 4])]
+    (let [rng (java.util.Random. (long seed))
+          steps (vec (repeatedly 40 #(gen-region-step rng)))
+          failure (replay-region-walk steps)]
+      (is (nil? failure)
+          (when failure
+            (str "REGION_FUZZ_SEED=" seed ": " (:problem failure)
+                 "\nshrunk: " (pr-str (:steps (walk/shrink steps replay-region-walk)))))))))
 
 (deftest moving-time-carries-track-automation-test
   (let [e1 (java.util.UUID/fromString "00000000-0000-0000-0000-0000000000e1")
@@ -309,7 +342,7 @@
     (is (= [[0.0 2.0] [4.0 6.0]] (spans pasted t2)) "each clip back on its own track")))
 
 (deftest cutting-a-bent-segment-keeps-what-follows-test
-  (doseq [shape [-1.0 -0.9 -0.5 0.5 0.9 1.0 :step]
+  (doseq [shape [-1.0 -0.9 -0.5 0.5 0.9 1.0 :step :exp-decay :exp-grow :ease-in-out :sine]
           at [0.5 8.0 15.5]
           :let [points [[0.0 0.0 shape] [16.0 1.0]]
                 cue (automated-show points points points)
@@ -335,6 +368,11 @@
         clip (region/copy cue rs)]
     (testing "clear: a straight line between the edges"
       (is (= [[0.0 0.0] [8.0 0.8] [16.0 1.0]] (track-hue (op {:op :clear-region :regions rs})))))
+    (testing "clear of two clips: the gap between them keeps its automation"
+      (let [clips [(make-clip c1 t1 0.0 2.0) (make-clip c2 t1 8.0 4.0)]
+            cleared (region/clear (assoc cue :items clips) (region/clips->regions clips))]
+        (is (= [] (:items cleared)))
+        (is (< (Math/abs (- 0.5 (curves/value-at (track-hue cleared) 5.0))) 1e-9))))
     (testing "duplicate: the stretch again after itself"
       (is (= [[0.0 0.0] [10.0 1.0] [16.0 1.0] [16.0 0.8] [18.0 1.0] [24.0 1.0]]
              (track-hue (op {:op :duplicate-region :regions rs})))))

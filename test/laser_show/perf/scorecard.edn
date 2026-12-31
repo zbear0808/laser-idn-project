@@ -62,7 +62,7 @@
                   :chain-1fx 42258
                   :chain-4fx 45066
                   ;; Reveal at End 0.5, Spread on two waves, and a knob in a
-                  ;; Sine's Max (space-time-modulation S1-S3): counted on
+                  ;; Sine's Max: counted on
                   ;; macOS arm64 only, 2026-12-15, in the commit that adds them
                   ;; Raised on a Frame input (packed-frame P4, 2026-12-21):
                   ;; reveal and clip read the Frame as vectors and packed the
@@ -75,7 +75,7 @@
                   ;; (2026-12-24, macOS arm64): 141,570 -> 45,570, 48 B a point a wave
                   :chain-spread 45313
                   :chain-knob 44113
-                  ;; Clip keeping x -0.5..0.5 (beyond-import C3): counted on macOS
+                  ;; Clip keeping x -0.5..0.5: counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
                   :clip 43762
                   ;; A new projector's calibration chain (03 #3): counted on

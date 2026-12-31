@@ -343,7 +343,8 @@
   (let [owned (assoc sample-state
                      :vibe-runtime {:current :vibe-2 :entered-at 1000 :fx-on [(tg/fk 0 3)]
                                     :voices {:flash {:fx [(tg/fk 2 3)] :fx-on [(tg/fk 2 3)]}} :held {:flash {:at 1500}}}
-                     :trigger-runtime {:activations {{:source :midi :channel 0 :note 40} {:type :trigger-effect :target (tg/fk 4 3)}
+                     :trigger-runtime {:activations {{:source :midi :channel 0 :note 40} {:type :trigger-effect :target (tg/fk 4 3) :switched? true}
+                                                     {:source :midi :channel 0 :note 42} {:type :trigger-effect :target (tg/fk 5 3)}
                                                      {:source :midi :channel 0 :note 41} {:type :trigger-cue :target (tg/ck 4 3)}}})]
     (is (= {:fx-on [(tg/fk 0 3)] :look [:vibe-2 1000] :flash {:fx [(tg/fk 2 3)] :fx-on [(tg/fk 2 3)] :press 1500}
             :holds {{:source :midi :channel 0 :note 40} (tg/fk 4 3)}}

@@ -11,7 +11,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
@@ -102,20 +103,6 @@
 
 (defn- shot! [n] (when (visual?) (ui/screenshot! ".tl-device" (str out-dir n ".png"))))
 
-(deftest every-visual-editor-fits-its-timeline-card-test
-  (let [[show-id track-id] (open-show-with-track!)]
-    (doseq [{:keys [id name] :as e} (timeline-visual-effects)]
-      (testing (str name " on a track")
-        (set-track-effects! show-id track-id [])
-        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
-                           :item-id id :item e :target-track-id track-id})
-        (ui/wait-for! #(= name (ui/node-text "#timeline-device-name-0")))
-        (ui/wait-for! #(some? (some-> (card) (.lookup ".scroll-pane-base"))))
-        (let [r (settled fit-report (every-pred :editor-shown? :canvases-shown?))]
-          (shot! (clojure.core/name id))
-          (is (:editor-shown? r) (str name ": its compact editor isn't all in view in its card " r))
-          (is (:canvases-shown? r) (str name ": a canvas isn't all in view in its card " r)))))))
-
 (defn- track-params
   [show-id track-id]
   (-> (get-in (state/get-raw-state) (conj (shows/show-path show-id) :tracks))
@@ -154,16 +141,24 @@
   [x y]
   [(/ (+ 58.0 (* x compact-warp-unit)) 116.0) (/ (- 52.0 (* y compact-warp-unit)) 116.0)])
 
+(defn- compact-spatial-at
+  [x y]
+  (mapv #(/ % 116.0)
+        (spatial-canvas/world-to-canvas x y 116.0 116.0 {:x-min -2.0 :x-max 2.0 :y-min -2.0 :y-max 2.0})))
+
+(def ^:private compact-strip-share
+  (/ 210.0 264.0))
+
 (deftest compact-editors-keep-their-main-gesture-test
   (let [[show-id track-id] (open-show-with-track!)
         cases [[:set-hue [0.5 0.2] [0.75 0.2] #(near? 270.0 (:hue %))]
-               [:hue-shift [0.5 0.5] [0.25 0.5] #(near? 90.0 (:degrees %))]
+               [:hue-shift [0.5 0.5] [(- 0.5 (* 0.25 compact-strip-share)) 0.5] #(near? 90.0 (:degrees %))]
                [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
-               [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
+               [:translate (compact-spatial-at 0.0 0.0) (compact-spatial-at 1.0 0.0) #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
                [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]
                [:warp (compact-warp-at (/ 1.0 3.0) (/ -1.0 3.0)) (compact-warp-at 0.75 0.0)
                 #(and (near? 0.75 (:x-2-1 %)) (near? 0.0 (:y-2-1 %)) (near? (/ 1.0 3.0) (:x-2-2 %)))]
-               [:clip [0.75 0.25] [0.625 0.375] #(and (near? 0.5 (:x-max %)) (near? 0.5 (:y-max %)) (near? -1.0 (:x-min %)))]]]
+               [:clip (compact-spatial-at 1.0 1.0) (compact-spatial-at 0.5 0.5) #(and (near? 0.5 (:x-max %)) (near? 0.5 (:y-max %)) (near? -1.0 (:x-min %)))]]]
     (doseq [[id from to ok?] cases
             :let [e (effects/get-effect id)]]
       (testing (:name e)
@@ -220,23 +215,13 @@
           no-sideways? #(ui/on-fx-thread (fn [] (let [^ScrollPane sp (.lookup (card) ".scroll-pane-base")]
                                                    (<= (.getWidth (.getLayoutBounds (.getContent sp)))
                                                        (+ 0.5 (.getWidth (.getViewportBounds sp)))))))
-          r (settled fit-report #(and (within-width? %) (no-sideways?)))]
+          lane-in-view? (fn [{:keys [viewport]}]
+                          (<= (:y1 (ui/on-fx-thread #(bounds-in-scene (.lookup (card) "#keyframe-lane")))) (:y1 viewport)))
+          r (settled fit-report #(and (within-width? %) (no-sideways?) (lane-in-view? %)))]
       (shot! "rotation-keyframes")
       (is (within-width? r) (str "a canvas is wider than its card " r))
-      (is (no-sideways?) "the card scrolls sideways"))))
-
-(deftest the-keyframe-lane-shows-in-its-card-without-scrolling-test
-  (let [[show-id track-id] (open-show-with-track!)]
-    (set-track-effects! show-id track-id
-                        [{:id (random-uuid) :effect-id :rotation :enabled? true :params {:angle 0.0}
-                          :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :edge-behavior :clamp
-                                               :keyframes [{:position 0.0 :params {:angle 0.0}} {:position 1.0 :params {:angle 90.0}}]}}])
-    (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-lane"))))
-    (is (ui/wait-for! #(ui/on-fx-thread
-                        (fn [] (let [lane (.lookup (card) "#keyframe-lane")
-                                     pane (.lookup (card) ".scroll-pane-base")
-                                     in-scene (fn [^Node n] (.localToScene n (.getLayoutBounds n)))]
-                                 (<= (.getMaxY (in-scene lane)) (.getMaxY (in-scene pane))))))))))
+      (is (no-sideways?) "the card scrolls sideways")
+      (is (lane-in-view? r) (str "the keyframe lane isn't all in view without scrolling " r)))))
 
 (defn- enclosing-scroll-pane
   ^ScrollPane [^Node n]

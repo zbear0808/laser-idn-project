@@ -23,6 +23,10 @@ shared components the editors sit in (§ Shared components).
 - A drag with an undo transaction is one press (`gesture/capture!`): its
   gesture id goes on the begin, on every event the press sends, and on its
   commit, so they are one undo step and nothing else joins it.
+- A held arrow key is one undo step: what a plain arrow (no shortcut key or
+  Alt) dispatches carries a `:history/coalesce-key`, a new one after each
+  press and each key that changes drag-info (Tab), so two points nudged one
+  after the other are two steps. A handler's own coalesce key wins.
 - Every end of a press goes through one table (`press-end`): release, the
   canvas's blur, its window's, a menu asked for and the canvas going send
   the last value, then commit, then settle (show that value until app state
@@ -100,6 +104,16 @@ vector of them) and `:drag-updates` (keys merged into drag-info).
   `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Smart, Keyframes),
   `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
   with the parameters), `:strip-readouts?`, `:canvas-labels?`.
+
+## The spatial, rotation and hue shift canvases
+
+- The spatial canvas keeps its bounds `edge-inset` px inside its edge, so a
+  handle at a bound is drawn whole. A shape dragged by its inside stops at
+  the bounds and keeps its size.
+- The rotation dial follows the pointer's turns, so a drag past 180° goes on
+  to 181°, and stops at ±360°. A press on the handle changes nothing until it
+  moves; one elsewhere jumps there, the nearest turn within the range.
+- Hue Shift's strip stays under the pointer, and its shift wraps at ±180°.
 
 ## The warp canvas
 
@@ -317,8 +331,8 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 - `:modality` is `:none` (the default) or `:application-modal`; `:resizable`,
   `:width`, `:height`, `:min-width` and `:min-height` are the stage's.
 - `:on-close-request` is the window's close, `:ui/close-dialog` by default.
-- `:focus-default-button?`: the content's default button takes the focus
-  when the window opens. A question sets it: off macOS, Enter fires the focused
+- An `:application-modal` window is a question, and opens with the focus on its
+  content's default button, if it has one: off macOS, Enter fires the focused
   button, so a focused Cancel would make Enter cancel.
 - `:undo-keys?`: Shortcut+Z, Shift+Shortcut+Z and Shortcut+Y undo and redo
   (default true for `:none`, false for a modal question).
@@ -336,7 +350,7 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 **`laser-show.views.components.list/list-editor`**, the hierarchical list:
 
 - `:items` and `:component-id` are required; the selection lives in
-  `[:list-ui component-id]` (`subs/list-ui-state`).
+  `[:list-ui component-id]` (`subs/list-ui`).
 - The label: `:get-item-label` (item → string), or `:item-id-key` with
   `:item-registry-fn` (the registry entry's `:name`) and `:fallback-label`,
   required with them, for an item it doesn't know.

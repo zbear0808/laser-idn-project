@@ -552,7 +552,7 @@
   []
   (let [results (File/createTempFile "scorecard" ".edn")
         output (File/createTempFile "scorecard" ".log")
-        props (for [p ["laser-show.rig-file" "laser-show.addons-dir" "laser-show.strict-events"]
+        props (for [p ["laser-show.app-dir" "laser-show.addons-dir" "laser-show.strict-events"]
                     :let [v (System/getProperty p)]
                     :when v]
                 (str "-D" p "=" v))
