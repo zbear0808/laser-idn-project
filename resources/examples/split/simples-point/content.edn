@@ -1,0 +1,2443 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-000000000001"
+   {:items
+    [{:id #uuid "e6a3f4cb-9a63-3025-930c-b4545034bd4e",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e6e7419d-bb5f-339f-a388-ac507bf0ab33",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.81, :y 0.0}}],
+      :name "Part 1 of 4 (mirrored)",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c3c10571-c8c7-3ee1-8908-554377209917",
+        :enabled? true,
+        :effects
+        [{:id #uuid "d09e18a3-e8be-3c1e-82e2-d3000d24230d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "1fc0deaa-384f-3fea-82e4-44263e619759",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "a1740190-9a70-34ec-b3ed-06f1fd57f896",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "b4c13475-06d5-333c-9790-4bec60c80c37",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "266dc390-c34c-3580-abd9-4a97085175b8",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3d456d01-aeae-32e7-b92a-bb2427ac88b6",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.27, :y 0.0}}],
+      :name "Part 2 of 4",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "d7a34953-58d5-3ef1-ad21-caa6d25027fa",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f94a7df7-63ad-3d0b-8ae4-681ad9f1bd9b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "152010b2-1ada-33c9-b769-94e806a82c5f",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "bfac093c-c079-370d-864d-84b8207cb4fe",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "e146c58d-7f2b-39f8-95ee-9b3f3dea5553",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "af9bc473-965a-3b63-adc1-ce2efa98689b",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "6f502bc3-7a67-38cb-a153-ba5838aa3218",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a77ba6a0-bab8-3a1b-8d76-b94cf5b995bf",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.27, :y 0.0}}],
+      :name "Part 3 of 4 (mirrored)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "179f417c-9789-3dde-93db-653eff397f8b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "6795a2af-32a8-38e6-8640-b45fb0bca990",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "3acc4695-dab0-3313-8528-9153a2d32b43",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "bc6a79ef-37dc-3afd-8f50-e921ec132ee6",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "15b8fc76-7123-3884-9da3-02b47fb75c3b",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "fc932cd6-21de-35d2-9a1a-96d3b7128fe0",
+      :enabled? true,
+      :effects
+      [{:id #uuid "51ead897-8c9b-3a72-95ef-bf6099e59c83",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.81, :y 0.0}}],
+      :name "Part 4 of 4",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "ba3cf2eb-98ba-3206-a7ad-3e78cde89d8b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "3eb2cc33-2fb7-39c1-9913-3c5f90a8c085",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "f1b096fc-ed66-3d6a-9e64-392ae433eaec",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "7d59dda8-9615-3030-8748-5e9ec2805bf6",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "4 Cones"},
+   #uuid "63756500-0000-0000-0000-000000000fa3"
+   {:items
+    [{:id #uuid "bae3904a-bf17-30b2-97dd-95807fb4a429",
+      :enabled? true,
+      :effects
+      [{:id #uuid "ef8ab0e7-c8ab-3e84-939a-7bc1b8ae43ce",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.81, :y 0.0}}],
+      :name "Part 1 of 4 (mirrored)",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "9a54046d-db53-307b-a958-ec9c91cedea5",
+        :enabled? true,
+        :effects
+        [{:id #uuid "c5407709-61dd-3ba6-ab80-8dbd35cc5bf0",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "84a08b25-1dfa-36a1-a92d-9c94b169e8cf",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "529c1875-c570-3dfc-8564-d742216308a3",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "c308cb55-48a5-37e5-b73e-5597ea3f0365",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "b6815290-480a-359d-9051-c4d72fa34fd6",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 2.8439306358381504,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.3859537572254339,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8859537572254339,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8959537572254339,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8959537572254339,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "44e6fd97-13e6-3807-8e7c-aa49cef73007",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e4b07cea-d17d-3495-b4e7-22ad4f7df9cd",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.27, :y 0.0}}],
+      :name "Part 2 of 4",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "6e399ecb-cd3c-375b-b19a-3f9f205d9bc6",
+        :enabled? true,
+        :effects
+        [{:id #uuid "6755a93e-5cf7-3842-9d5f-7fcb19585874",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "07e3d93f-a79c-31c6-bd0d-10d4eafdf5da",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "76842b06-6b52-3142-acfc-57a65625e21f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "5e5c945b-bb7f-3f3c-9f89-b0518bbfce67",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "3ce87fb2-f9fa-341f-afbe-47f434b91fbe",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "d866cc63-b38e-32e3-bff1-1162471b1bb0",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 2.8439306358381504,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.3339306358381504,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8339306358381504,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8439306358381504,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8439306358381504,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "24bf5d84-5359-3a1e-80cd-9b3031c9c04a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "da26c1cb-9b44-3bd4-9b29-c0d45ad918e6",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.27, :y 0.0}}],
+      :name "Part 3 of 4 (mirrored)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "84601139-ccbd-3c28-aab8-1df47d0e8949",
+        :enabled? true,
+        :effects
+        [{:id #uuid "4bdc6821-22e1-3845-8253-0c15ceb63a4d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "f8338eaf-b95f-3744-9886-4675b7480002",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "ce48e09d-0a9f-3793-a984-cff22e0fc595",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "8bae4ff3-53f6-37cf-9ca0-dcda65f98ce1",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "43905522-9ddd-3077-b4f5-7c7b139dd62b",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 2.8439306358381504,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.43797687861271695,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.937976878612717,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.947976878612717,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.947976878612717,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "bb4f91d9-7f25-3c7d-a50d-4b150731ebe2",
+      :enabled? true,
+      :effects
+      [{:id #uuid "31497717-3ca0-3155-b52f-525a905e6c02",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.81, :y 0.0}}],
+      :name "Part 4 of 4",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b2e49672-27cf-3150-bf1c-17fc248b8377",
+        :enabled? true,
+        :effects
+        [{:id #uuid "90678715-6070-38eb-9e4d-4eace455a13f",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.2, :y 0.0}}
+         {:id #uuid "f6ed3ad0-bf61-3760-ab85-109cdc3122ac",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.4, :y 0.0}}
+         {:id #uuid "6883b63f-fdcf-3961-bbb0-2bbb180e904c",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.350000023841858,
+           :y-scale 1.350000023841858,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "2ac7f4ff-5261-370d-88f0-63962db7655c",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 2.8439306358381504,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.49,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.99,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "c29cb819927170a86f4df5c5d2a625284de2d9c584c9a50814b308e2cf879422",
+          :name "6 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "4 Cones 2"},
+   #uuid "63756500-0000-0000-0000-000000001389"
+   {:items
+    [{:id #uuid "e6fc1fe5-bea0-39d9-b31e-8d83bf42e9a4",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6eb12a69-76a0-33ba-9b9d-28437b59eb75",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 1.1E-5, :y 1.1E-5}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "0bfc3b80-82e5-33da-a5dc-8bbc062e4c8f",
+        :enabled? true,
+        :effects
+        [{:id #uuid "dc0939ef-cec4-3723-b11b-d752c53a564d",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "3d46a936c8708039f29aed393a5cef4d36ddfdf9ec4c68c3d8da72515882b581",
+          :name "8 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "bc40d6c8-3873-303b-b00a-cf19a9e1362a",
+      :enabled? true,
+      :effects
+      [{:id #uuid "339b0c76-0114-396d-abac-5640260efc8b",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -1.1E-5, :y 1.1E-5}}],
+      :name "Part 2 of 2 (turned 90°)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "a3297ba3-5a01-3ff2-bf4b-fe91f0cb4180",
+        :enabled? true,
+        :effects
+        [{:id #uuid "d2f4bcbe-9601-313b-8c47-683c587432f1",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "50f596bf48ddae5b7da3a00c75fa971e01230fb2648e69c4d96cba19f207c803",
+          :name "8 beams on an upright line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue 70"},
+   #uuid "63756500-0000-0000-0000-0000000003e9"
+   {:items
+    [{:id #uuid "128a1b35-ca7b-371c-86fa-b2f007fafd83",
+      :enabled? true,
+      :effects
+      [{:id #uuid "fa57bdb9-7f9c-3242-ac1e-9415ac29cc29",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.78, :y 0.0}}],
+      :name "Part 1 of 4 (mirrored)",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "78ba42c2-34a1-3b3d-b1db-4f1a91a0d0cb",
+        :enabled? true,
+        :effects
+        [{:id #uuid "9dfe0339-3c7d-3652-9e4e-f6f54d4315aa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "b441b2ea-08dd-3223-8cd8-ef0a660a93dc",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "260f8aae-c4a4-3267-a1dd-a3180c686c54",
+      :enabled? true,
+      :effects
+      [{:id #uuid "867fba5d-3285-3f2d-95db-73310aa4ee2d",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.78}}],
+      :name "Part 2 of 4 (mirrored)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "6f74437e-bab6-36ac-80e7-02f6a4ff28dd",
+        :enabled? true,
+        :effects
+        [{:id #uuid "d515ecfa-0bce-3e6d-80db-f6e66e23261b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "6c69f2c5-0f4b-3d56-9df7-2f894b57b834",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "c6c62b94-73ec-3da4-86de-7269a3278186",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "ef083d4f-d76f-3138-a57d-f8e2c4f17919",
+      :enabled? true,
+      :effects
+      [{:id #uuid "98ee834f-d3e8-358d-aa18-727466b4ab3e",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.78}}],
+      :name "Part 3 of 4 (turned -90°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "24f76dd0-e9a7-355c-b946-9b04b175991b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "29193816-ca83-301c-9b9f-066daa029785",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "a5ae4b10-16ef-39b6-ac5b-2034c9d14d31",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "a7774743-e7a7-31b3-9a1b-4f61034bf8da",
+      :enabled? true,
+      :effects
+      [{:id #uuid "57333a9e-3cdc-37e0-bcb9-dac4156c65c9",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.78, :y 0.0}}],
+      :name "Part 4 of 4",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "3cc68d92-8c81-3885-a3e0-5c9bdd5fca26",
+        :enabled? true,
+        :effects
+        [{:id #uuid "a388e779-1bb1-3268-97e5-a546b5501458",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cross Cones"},
+   #uuid "63756500-0000-0000-0000-00000000138b"
+   {:items
+    [{:id #uuid "edb2a1a3-f0d8-3aa7-b84b-db50245ea5ec",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6a6888df-2b4e-3331-a5e7-b1115219ffa2",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.78, :y 0.0}}],
+      :name "Part 1 of 4 (mirrored)",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "0c0be197-bc93-3ea3-a766-fe0e81177894",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8fade86e-fa9e-312d-bab3-30bf4348fa63",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "dec0513b-f682-3fd0-9333-bba627814f83",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "0c4c8c1d-0647-31ca-bb2d-a71ded60f823",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 0.7157360406091371,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.22857868020304573,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.23857868020304573,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.23857868020304573,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.7285786802030457,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "5e4155a8-a1f0-30ff-a485-b5f4266685eb",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3e11b096-2db1-3dcd-8113-bc347d95cc2a",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.78}}],
+      :name "Part 2 of 4 (mirrored)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "a1d56e05-8bea-30d4-90ea-7283cd7458fa",
+        :enabled? true,
+        :effects
+        [{:id #uuid "dce565ac-5624-3f4d-926c-f851be10da75",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "e0a40b3d-903c-38a5-a9aa-aadaeda810b1",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}
+         {:id #uuid "f6582bbf-a3b5-3130-b650-5b2124d58657",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}
+         {:id #uuid "e840a40a-0811-362c-b95b-49d3cd18ccad",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 0.7157360406091371,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.20573604060913708,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.7057360406091371,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.7157360406091371,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.7157360406091371,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "d88f0b6b-a821-3e13-bb7e-6c8ad05fa165",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f77e3edc-b73c-3630-8cec-1d373f214b3c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.78}}],
+      :name "Part 3 of 4 (turned -90°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "8a6aa16f-dd55-3879-a770-9515efd93b15",
+        :enabled? true,
+        :effects
+        [{:id #uuid "61995f90-5500-3115-bff0-1499e38ffbfa",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "d94b79a7-e594-3a3f-abb0-63f243e01ec1",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}
+         {:id #uuid "51c66a65-8ad7-3ef1-bc5e-20dacfcca096",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 0.7157360406091371,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.46715736040609146,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.47715736040609147,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.47715736040609147,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9671573604060915,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "ab8c7edb-c669-3ffb-a472-a2c811dbae29",
+      :enabled? true,
+      :effects
+      [{:id #uuid "18ba5fc3-71a6-3703-88fc-cd27c0fbe408",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.78, :y 0.0}}],
+      :name "Part 4 of 4",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "fde61f6a-5388-3ae9-ae0e-e1fb6f617af4",
+        :enabled? true,
+        :effects
+        [{:id #uuid "5f1b8010-604b-389d-9be3-5f4746325ee1",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.78, :y 0.0}}
+         {:id #uuid "19fcc044-6229-30e1-bb9c-d4b7edc2ecd2",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 0.7157360406091371,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.49,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.99,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "2f31ef3fe418aa991bb8425c81e39ffe285ebab23359f99b7e24f6377e198dec",
+          :name "4 beams on a circle.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cross Cones 2"},
+   #uuid "63756500-0000-0000-0000-0000000003ec"
+   {:items
+    [{:id #uuid "a6e3e53b-cf94-3ef7-a667-c22d04ce0888",
+      :enabled? true,
+      :effects
+      [{:id #uuid "49f5e2e1-de17-3b47-bdee-cbd7b6145b0c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 1.1E-5, :y 1.1E-5}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c63e35ee-1c70-37f6-87c8-32a65092756a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "ab93bb82-5588-33b2-b5e7-2f3a9a0b7b20",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.4813278008298756,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.49,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.99,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "002ee199-5dd1-3034-b38a-292c8838e4ef",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "3d46a936c8708039f29aed393a5cef4d36ddfdf9ec4c68c3d8da72515882b581",
+          :name "8 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "26715346-4304-398c-889a-568b6332caee",
+      :enabled? true,
+      :effects
+      [{:id #uuid "81a586d6-e2f3-3219-951e-c40bcce60554",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -1.1E-5, :y 1.1E-5}}],
+      :name "Part 2 of 2 (turned 90°)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "93cdd55b-8bbf-328b-acf4-219b57ab3f82",
+        :enabled? true,
+        :effects
+        [{:id #uuid "384777ca-cc9c-3b3b-94fe-1bbe5dd87fda",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 0.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 1.4813278008298756,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.4713278008298756,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.4813278008298756,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.4813278008298756,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9713278008298756,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "937e126e-46cc-36cc-a357-070913000c71",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 45.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "50f596bf48ddae5b7da3a00c75fa971e01230fb2648e69c4d96cba19f207c803",
+          :name "8 beams on an upright line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Cue 70 2"},
+   #uuid "63756500-0000-0000-0000-0000000007d1"
+   {:items
+    [{:id #uuid "ebdfdc5b-6fb7-34f6-b8fb-c13f9004024f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "9a0fddaf-99cf-329b-8a44-734fb2dadc72",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.98, :y 0.0}}],
+      :name "Part 1 of 5",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "45bccd3a-120d-3ce6-91ad-fdd533e005b7",
+        :enabled? true,
+        :effects
+        [{:id #uuid "48365325-6e35-38bf-abbf-e010ec83bdde",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y -0.98}}
+         {:id #uuid "ab4f1d53-b748-3717-b43f-3ce0d181bd90",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "21dc6d5a-ff50-3900-8924-2a883d904ceb",
+      :enabled? true,
+      :effects
+      [{:id #uuid "f7338aaf-5ec2-3c11-8981-bb59fd062d56",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.49, :y 0.0}}],
+      :name "Part 2 of 5",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "8df7aed8-63b0-3460-aead-1259c612680d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f27a8779-5e06-35d7-8ea9-adb5263bbede",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y -0.49}}
+         {:id #uuid "8fc33d49-c66a-3fcd-b469-9fab4bdfbe5a",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "078ee7b8-e306-3509-89d5-e15c756e4683",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a2d1487a-8119-3b40-9b27-98fc7af56848",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 3 of 5",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "1e2249c0-adaa-3e2c-90ec-585bc2779c83",
+        :enabled? true,
+        :effects
+        [{:id #uuid "aa8acf00-bbe1-335f-9b8a-83d78fe7a1d6",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "b001373b-8d8c-3947-a2dc-1160ee312c37",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "5c967c9f-1371-376c-86dd-c7e0acb6c3f9",
+      :enabled? true,
+      :effects
+      [{:id #uuid "4f3a59bf-aa75-3b22-90a7-336ef364e286",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.49, :y 0.0}}],
+      :name "Part 4 of 5",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "22160979-8392-36a3-99e1-a0cfd9c7ca65",
+        :enabled? true,
+        :effects
+        [{:id #uuid "82201fe8-7bb0-37a9-b33b-aa9f6ab5bfd4",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.49}}
+         {:id #uuid "843ba96f-e0e2-3158-a0ed-1675f884cd92",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "d6a2d580-2b6e-3bc7-ae3a-842af1380416",
+      :enabled? true,
+      :effects
+      [{:id #uuid "27edc9fa-8310-3711-ac94-ec8299cc8f87",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.98, :y 0.0}}],
+      :name "Part 5 of 5",
+      :target :beyond-zone-5,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "a9f7f8f9-67c0-35f0-88b9-5e03fe62cebe",
+        :enabled? true,
+        :effects
+        [{:id #uuid "aac9a9e1-c2a1-3c16-b4a4-3e83da52386b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.98}}
+         {:id #uuid "e2c21f10-102a-3544-932e-358cb0de8d92",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "5 Lines"},
+   #uuid "63756500-0000-0000-0000-000000001773"
+   {:items
+    [{:id #uuid "550165ef-beda-3732-99c5-66e075399ea1",
+      :enabled? true,
+      :effects
+      [{:id #uuid "475d8ee2-969c-3495-92cd-86f5fc1d9857",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.98, :y 0.0}}],
+      :name "Part 1 of 5",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "fc96177e-7910-314c-991e-5a2b49a5bea9",
+        :enabled? true,
+        :effects
+        [{:id #uuid "700196a9-d132-3906-98db-8917713542d5",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y -0.98}}
+         {:id #uuid "1251b732-6929-3b91-989b-85e4cc6a4ae9",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8562874251497006,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.49,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.99,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "527c71c8-1be0-33b9-8f85-51c6f92296b0",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3192eaca-aeca-3800-b9c3-d8e281da20d7",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d261f962-ea7d-372f-9012-a9b5aae5f939",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.49, :y 0.0}}],
+      :name "Part 2 of 5",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "679c4aa1-c8f2-3483-b473-b3e1452844fe",
+        :enabled? true,
+        :effects
+        [{:id #uuid "038daea5-29e8-3118-a7cc-308a008e694a",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y -0.49}}
+         {:id #uuid "39f42f85-31c6-353e-bb0f-6c68b057b74a",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8562874251497006,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.4540718562874251,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.9540718562874251,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9640718562874251,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9640718562874251,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "8a30e1f9-6b25-30c8-ae2b-32c2d9868303",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "4585068c-a44e-371e-8372-24f9a651326d",
+      :enabled? true,
+      :effects
+      [{:id #uuid "5b65311d-a63b-3782-9c8f-a0b80534afd5",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.0}}],
+      :name "Part 3 of 5",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "02faabb7-4ca8-3543-a449-338efb26c477",
+        :enabled? true,
+        :effects
+        [{:id #uuid "f9550e95-9648-370b-a7b4-e74ac8dd4668",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.0}}
+         {:id #uuid "70f23375-17d3-3d79-b287-f2328df94806",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8562874251497006,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.41814371257485017,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.9181437125748502,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9281437125748502,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9281437125748502,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "0b012676-9aa4-3873-bd75-171f194b6b68",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "f2266b38-be60-3523-bf6d-d59c55013627",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e3e36805-dbb1-344b-be9f-3e40498a508f",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.49, :y 0.0}}],
+      :name "Part 4 of 5",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b95908de-1113-3459-b07a-b4deec2cf850",
+        :enabled? true,
+        :effects
+        [{:id #uuid "30672073-10e1-32af-b6c1-67155e0f3e59",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.49}}
+         {:id #uuid "5fa00ba1-c450-37be-9b1f-fda8c4ef39a0",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8562874251497006,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.3822155688622748,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8822155688622748,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8922155688622748,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8922155688622748,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "a2f1e397-ee3c-392f-86ee-3653b8163827",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "69fd90ce-70e9-3c7a-8f58-e2cc69e9ce09",
+      :enabled? true,
+      :effects
+      [{:id #uuid "0652d403-542c-3b6e-bfd7-33d7813888ca",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.98, :y 0.0}}],
+      :name "Part 5 of 5",
+      :target :beyond-zone-5,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "6b97b444-550c-38d1-8af2-db6138147522",
+        :enabled? true,
+        :effects
+        [{:id #uuid "51bd2c5f-c939-322b-8bcd-4e7042c69f64",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.0, :y 0.98}}
+         {:id #uuid "e52a8e40-20dc-3b93-90b5-4f5d3e39c14f",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8562874251497006,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.34628742514970035,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8462874251497003,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8562874251497004,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8562874251497004,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "3c06908d-8527-3841-90b4-4ba52b1860b8",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle -90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "5c375d75aa03ec4cbf6a8e25536a4412204a96968558833157de0ae8f54547b8",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "5 Lines 2"},
+   #uuid "63756500-0000-0000-0000-000000001b59"
+   {:items
+    [{:id #uuid "201f551b-cde0-3716-92da-f920598edb1b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a4b55e04-372f-3950-8b80-a5b71efd9ce5",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.62, :y 0.0}}],
+      :name "Part 1 of 4",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "0c0ea44d-d4db-3619-9221-a181de9132f3",
+        :enabled? true,
+        :effects
+        [{:id #uuid "34fbc2e1-a5a8-3c78-a80d-438e704ed648",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "3d2af645-72a1-33c5-a049-ed8a6e8893ea",
+      :enabled? true,
+      :effects
+      [{:id #uuid "773dc62e-2bda-3db4-8c6a-663ae187b530",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.62}}],
+      :name "Part 2 of 4 (turned -90°)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "755450a4-51c7-312d-9265-2460d6fa6bba",
+        :enabled? true,
+        :effects
+        [{:id #uuid "bb8ca47b-f14c-3364-a543-f076270dbdc8",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "f88c21d7-d6a1-38ff-848e-ce800926141c",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 270.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "f805b7f8-315f-30ee-9736-7d8cebe08883",
+      :enabled? true,
+      :effects
+      [{:id #uuid "66788d3b-e7ea-32a4-a3e4-97428477e449",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.62}}],
+      :name "Part 3 of 4 (turned 90°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "0027934f-9851-3057-a496-bcfc4135b2cf",
+        :enabled? true,
+        :effects
+        [{:id #uuid "6b6e2b67-d996-368e-8c6a-7d647d3cb8bb",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "60e67dd6-bd75-3a6b-b037-6fc76970b702",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "96b1cd05-f99d-37aa-8516-b3fb125288f2",
+      :enabled? true,
+      :effects
+      [{:id #uuid "cf8237b7-2be5-32b6-8165-5fa5f6a2db9f",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.62, :y 0.0}}],
+      :name "Part 4 of 4 (turned 180°)",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "b9fe88c3-5b05-329e-a51e-e413d735dea7",
+        :enabled? true,
+        :effects
+        [{:id #uuid "8f0b09fc-dad8-3489-9d8f-eaea15f02b78",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "d40044d8-25ad-305a-a72e-dde7f9f71a9d",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 180.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "81b3ac5a-d950-38e1-a0f3-b19d4e6998f0",
+      :enabled? true,
+      :effects
+      [{:id #uuid "0586b2c0-ddb3-3b46-b271-be7bb5c2db2a",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 45.0}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "944a5745e4f054d82c664183698513590856bfa322a918207035a7fe6a3551e1",
+        :name "4 beams on a circle.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Cue 80"},
+   #uuid "63756500-0000-0000-0000-000000000bbc"
+   {:items
+    [{:id #uuid "88e7b6e0-d44d-343f-84f4-16e7c39ec2d9",
+      :enabled? true,
+      :effects
+      [{:id #uuid "9787fe16-f9af-32c5-adae-867798ea63e2",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.62, :y 0.0}}],
+      :name "Part 1 of 4",
+      :target :beyond-zone-1,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "784ea3d4-7440-3e9e-bf84-68d241f3132d",
+        :enabled? true,
+        :effects
+        [{:id #uuid "5f70e53e-77fb-3448-bd4b-b4b4917b4455",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "757754ad-5fa0-3097-92de-3a86cdc7974a",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8461538461538463,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.49,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.99,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "65e60594-7eac-32d3-80d8-306f6317efb2",
+      :enabled? true,
+      :effects
+      [{:id #uuid "3cc1e838-0723-3af7-a852-828bd62adbc3",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.62}}],
+      :name "Part 2 of 4 (turned -90°)",
+      :target :beyond-zone-2,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "9158c37b-a6c1-37c3-bb4d-97ae175e49fc",
+        :enabled? true,
+        :effects
+        [{:id #uuid "23378142-5aa5-3dd4-aa94-455e4f1b815a",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "d7f29d4f-e1b4-360d-a15a-044009740d09",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 270.0}}
+         {:id #uuid "9803a9a0-2b1d-374a-a169-1a1cbfca3e75",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8461538461538463,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.3361538461538458,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8361538461538458,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8461538461538458,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8461538461538458,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "cd652854-6197-3544-952d-5548504c732f",
+      :enabled? true,
+      :effects
+      [{:id #uuid "8594d050-8275-31ec-bffb-da776009e986",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.62}}],
+      :name "Part 3 of 4 (turned 90°)",
+      :target :beyond-zone-3,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "714ec011-ca24-3442-880f-d660323d9fb6",
+        :enabled? true,
+        :effects
+        [{:id #uuid "ae2f7f05-6f9e-3fca-8a10-1103854e820c",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "11940547-7067-3a65-b160-63d0f838f733",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 90.0}}
+         {:id #uuid "f858c290-2dd7-390f-b2c4-5c01cca30025",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8461538461538463,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.4387179487179489,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.9387179487179489,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9487179487179489,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.9487179487179489,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "5e31247a-0a2f-3adc-8b34-7520fdf6cd53",
+      :enabled? true,
+      :effects
+      [{:id #uuid "a97f4f80-6247-3cfb-ad4d-c9877619840b",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.62, :y 0.0}}],
+      :name "Part 4 of 4 (turned 180°)",
+      :target :beyond-zone-4,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "40189795-ada0-3e84-bac9-d3af912e6336",
+        :enabled? true,
+        :effects
+        [{:id #uuid "fdfcca2c-f2b8-3cb8-bfa7-dab24a31fcd8",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x -0.62, :y 0.0}}
+         {:id #uuid "534754dd-0ebc-3f36-ae2e-9c2a3a0a1eb8",
+          :type :effect,
+          :effect-id :rotation,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:angle 180.0}}
+         {:id #uuid "ed64bc04-d1ea-37ac-8b19-46ce1bf72452",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 1.0, :green 1.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.8461538461538463,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.3874358974358978,
+             :interpolation :step,
+             :params {:red 1.0, :green 0.0, :blue 0.0}}
+            {:position 0.8874358974358978,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8974358974358978,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.8974358974358978,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "848cce09bd133f7dab206f16fff908c3bd7214fa40bb968a586363f9384d2d05",
+          :name "4 beams on a line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "0a893a72-3da3-3362-8126-9ab7ce54eb71",
+      :enabled? true,
+      :effects
+      [{:id #uuid "e4e1a4c9-8ab4-35d7-9b49-69e2498cdb7a",
+        :type :effect,
+        :effect-id :set-color,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:red 1.0, :green 0.0, :blue 0.0},
+        :keyframe-modulator
+        {:repeats 4.0,
+         :loop-mode :loop,
+         :time-unit :beats,
+         :enabled? true,
+         :normalize? true,
+         :scroll 0.0,
+         :keyframes
+         [{:position 0.0,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.0}}
+          {:position 0.2759999847412109,
+           :interpolation :step,
+           :params {:red 1.0, :green 1.0, :blue 1.0}}
+          {:position 0.7759999847412109,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.0}}
+          {:position 1.0,
+           :interpolation :step,
+           :params {:red 1.0, :green 0.0, :blue 0.0}}],
+         :edge-behavior :clamp,
+         :period 4.0,
+         :driver :point-index}}
+       {:id #uuid "0a5eaea4-f5bc-330f-93d4-1faa4f63f4af",
+        :type :effect,
+        :effect-id :rotation,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:angle 45.0}}],
+      :type :preset,
+      :preset-id :ilda,
+      :params
+      {:file
+       {:sha
+        "944a5745e4f054d82c664183698513590856bfa322a918207035a7fe6a3551e1",
+        :name "4 beams on a circle.ild",
+        :frames 1},
+       :playback :loop,
+       :timing :fps,
+       :fps 30.0,
+       :beats 4.0}}],
+    :name "Cue 80 2"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}

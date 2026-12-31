@@ -17,20 +17,23 @@
 (def ^:private at-zero
   {:effective-beats 0.0 :accumulated-beats 0.0 :time-ms 0.0 :accumulated-ms 0.0 :phase-offset 0.0 :bpm 120.0 :trigger-time 0})
 
+(def ^:private shipped
+  (concat examples/examples examples/split-examples))
+
 (def ^:private examples-read
-  (delay (into {} (map (juxt :id (comp examples/read-example :id))) examples/examples)))
+  (delay (into {} (map (juxt :id (comp examples/read-example :id))) shipped)))
 
 (defn- targets
   [x]
   (into #{} (keep :target) (tree-seq coll? seq x)))
 
 (deftest every-example-reads-test
-  (doseq [{:keys [id]} examples/examples]
+  (doseq [{:keys [id]} shipped]
     (is (= "file" (.getProtocol ^java.net.URL (io/resource (str (examples/folder id) "content.edn")))) (name id))
     (is (seq (get-in (@examples-read id) ["content.edn" :chains :cue-chains])) (str id " has cues"))))
 
 (deftest every-example-ships-the-ilda-files-it-plays-test
-  (doseq [{:keys [id]} examples/examples
+  (doseq [{:keys [id]} shipped
           :let [played (set (keys (persistent/referenced-ilda (examples/read-example id))))]]
     (is (= (set (map ilda-files/zip-member played))
            (set (map #(str "ilda/" %) (.list (io/file "resources" (examples/folder id) "ilda")))))
@@ -38,18 +41,20 @@
     (is (= played (set (keys (ilda-store/bytes-of played)))) (str id ": reading it puts them in the store"))))
 
 (deftest every-example-folder-is-listed-test
-  (is (= (conj (set (map (comp name :id) examples/examples)) "effects")
-         (set (keep #(when (.isDirectory ^java.io.File %) (.getName ^java.io.File %))
-                    (.listFiles (io/file "resources" examples/resource-folder)))))
+  (is (= (into #{"examples/effects/"} (map (comp examples/folder :id)) shipped)
+         (set (for [under ["" "split/"]
+                    ^java.io.File f (.listFiles (io/file "resources" (str examples/resource-folder under)))
+                    :when (and (.isDirectory f) (not= "split" (.getName f)))]
+                (str examples/resource-folder under (.getName f) "/"))))
       "a folder File > Open Example doesn't list would ship unseen"))
 
 (deftest every-example-fits-the-grid-test
-  (doseq [{:keys [id]} examples/examples
+  (doseq [{:keys [id]} shipped
           [col row :as cell] (keys (get-in (@examples-read id) ["project-metadata.edn" :grid :cues]))]
     (is (and (< -1 col 8) (< -1 row ex/max-cue-rows)) (str id " " cell " is on the 8-column grid"))))
 
 (deftest examples-round-trip-test
-  (doseq [{:keys [id]} examples/examples
+  (doseq [{:keys [id]} shipped
           :let [contents (@examples-read id)]]
     (is (= contents (persistent/default-show-files (persistent/default-show-state (domains/build-initial-state) contents)))
         (str "resources/" (examples/folder id) " isn't what this build writes for it: run (laser-show.default-show/export-example! "
@@ -63,13 +68,28 @@
 (deftest shipped-cues-draw-on-all-test
   (testing "no cue keeps a BEYOND zone: each follows its column and the show, then All"
     (doseq [[label contents] (cons ["the default show" @persistent/default-show]
-                                   @examples-read)
+                                   (select-keys @examples-read (map :id examples/examples)))
             :let [cues (get-in contents ["content.edn" :chains :cue-chains])]]
       (is (= #{} (targets cues)) (str label))
       (is (= #{:graphics :crowd} (set (keys (get-in contents ["hardware.edn" :zone-groups])))) (str label))
       (doseq [[cell cue] cues]
         (is (= #{:all} (set (keys (frame-service/generate-frames-by-zone cue at-zero {}))))
             (str label " " cell " draws on All"))))))
+
+(deftest split-cues-draw-on-their-own-zones-test
+  (doseq [{:keys [id]} examples/split-examples
+          :let [contents (@examples-read id)
+                cues (get-in contents ["content.edn" :chains :cue-chains])
+                groups (set (keys (get-in contents ["hardware.edn" :zone-groups])))
+                sides #{:auto/left :auto/right}
+                numbered (into #{} (map #(keyword (str "beyond-zone-" %))) (range 1 9))]]
+    (is (= (count cues) (count (into #{} (map :name) (vals cues)))) (str id " names each cue once"))
+    (is (= groups (into #{:graphics :crowd} (remove sides) (targets cues))) (str id " ships the groups its cues name"))
+    (doseq [[cell cue] cues
+            :let [zones (targets cue)]]
+      (is (or (= sides zones)
+              (and (< 2 (count zones)) (= zones (into #{} (take (count zones)) (sort numbered)))))
+          (str id " " cell " " (:name cue) " " zones)))))
 
 (deftest default-show-cues-come-from-the-examples-test
   (let [example-cues (into #{} (comp (mapcat #(vals (get-in % ["content.edn" :chains :cue-chains])))
@@ -79,7 +99,7 @@
       (is (contains? example-cues (dissoc cue :name)) (str cell " " (:name cue) " is an example's cue, renamed")))))
 
 (deftest browser-lists-each-examples-cues-test
-  (doseq [{:keys [id]} examples/examples
+  (doseq [{:keys [id]} shipped
           :let [path (examples/folder id)
                 contents (@examples-read id)
                 cues (get-in contents ["content.edn" :chains :cue-chains])
@@ -87,7 +107,9 @@
                 {:keys [entries]} (examples/list-folder path)]]
     (is (examples/browser-path? path))
     (is (= (sort-by (fn [[c r]] [r c]) (keys layout)) (map :cell entries)) (str id ": every cue, row by row"))
-    (is (every? #(and (= :example-cue (:kind %)) (= path (:path %)) (= (get cues (get layout (:cell %))) (:cue %)) (seq (:name %))) entries)
+    (is (every? #(and (= :example-cue (:kind %)) (= path (:path %)) (= (get cues (get layout (:cell %))) (:cue %)) (seq (:name %))
+                      (= (set (keys (:zone-groups %)))
+                         (set (filter (set (keys (get-in contents ["hardware.edn" :zone-groups]))) (targets (:cue %)))))) entries)
         (str id))))
 
 (deftest browser-listing-refuses-what-isnt-an-example-test
