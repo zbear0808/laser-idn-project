@@ -77,6 +77,15 @@
       (not (contains? #{nil :own} (:restart-on km))) (str "restart on " (get modulators/source-labels (:restart-on km) "a press"))
       :else "timed in seconds")))
 
+(defn playing-curves
+  "The keys of effect fx's curves that play: with points, and not overridden by hand."
+  [fx]
+  (let [specs (effects/automatable-specs (:effect-id fx))]
+    (into []
+          (comp (filter (fn [[k points]] (and (seq points) (contains? specs k) (not (contains? (:automation-off fx) k)))))
+                (map key))
+          (:automation fx))))
+
 (defn waves
   "{key wave} of what moves effect fx beside curves and poses, in its parameters' order: each
    switched-on modulator no curve plays over ({:param :spec :name :note :band? :lo :hi :cycle}),
@@ -85,7 +94,7 @@
   (let [km (:keyframe-modulator fx)
         effect-def (effects/get-effect (:effect-id fx))
         specs (effects/number-specs (:effect-id fx))
-        curved? (fn [k] (and (seq (get-in fx [:automation k])) (not (contains? (:automation-off fx) k))))]
+        curved? (set (playing-curves fx))]
     (cond
       (poses/posed? fx) {}
       (:enabled? km) (if (seq (:keyframes km))
@@ -98,6 +107,18 @@
                             (when (and spec (mod/modulator-config? v) (reg/active-modulator? v) (not (curved? k)))
                               [k (wave-of v spec)]))))
                   (:parameters effect-def)))))
+
+(defn movers
+  "How much moves effect fx: {:curves :overridden :modulators}, how many of each, and
+   :keyframes?. A modulator that a curve or keyframes play over isn't counted."
+  [fx]
+  (let [km (:keyframe-modulator fx)
+        specs (effects/automatable-specs (:effect-id fx))
+        keyframes? (boolean (and (:enabled? km) (seq (:keyframes km))))]
+    {:curves (count (playing-curves fx))
+     :overridden (count (filter #(and (contains? specs %) (seq (get-in fx [:automation %]))) (:automation-off fx)))
+     :keyframes? keyframes?
+     :modulators (if keyframes? 0 (count (waves fx)))}))
 
 (defn player
   "(fn [own-beat]) of wave at tempo bpm: what it plays there, 0 to 1 of its parameter's range,

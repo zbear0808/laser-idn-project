@@ -658,6 +658,31 @@
          (grouped items by-fx #{:fx :press})
          (grouped items group-key)))))
 
+(defn- lane-shift
+  [cue clip-ids anchor-id to-track]
+  (let [order (tracks/lane-order (:tracks cue []))
+        lane (zipmap order (range))
+        clips (top-level-clips cue clip-ids)
+        anchor (or (u/seek #(= anchor-id (:id %)) clips) (first clips))
+        lanes (map #(lane (:track-id %)) clips)]
+    (if (and (lane to-track) (seq lanes) (every? some? lanes))
+      (Math/clamp (- (long (lane to-track)) (long (lane (:track-id anchor))))
+                  (- (long (apply min lanes)))
+                  (- (dec (count order)) (long (apply max lanes))))
+      0)))
+
+(defn- shifted-track
+  [tracks track-id shift]
+  (let [order (tracks/lane-order tracks)]
+    (nth order (+ (long (u/index-where #(= track-id %) order)) (long shift)))))
+
+(defn landing-track
+  "The track clip anchor-id lands on when clip-ids are dragged with it onto to-track: every
+   clip moves as many tracks down or up, so one at the top or the bottom holds the rest back."
+  [cue clip-ids anchor-id to-track]
+  (when-let [clip (top-level-clip cue anchor-id)]
+    (shifted-track (:tracks cue []) (:track-id clip) (lane-shift cue clip-ids anchor-id to-track))))
+
 (defn- move-clips
   [cue {:keys [clip-ids delta start to-track to-take anchor-id]} snap-opts]
   (let [ids (with-partners (:items cue []) clip-ids (:tracks cue))
@@ -676,15 +701,21 @@
             lane (when (and leaf? (some? to-take)
                             (some #(= to-take (:id %)) (:takes (find-track (:tracks cue []) to-track))))
                    to-take)
+            shift (if leaf? (lane-shift cue clip-ids anchor-id to-track) 0)
+            dest (fn [item]
+                   (if (and leaf? (contains? lands (:id item)))
+                     (shifted-track (:tracks cue []) (:track-id item) shift)
+                     (:track-id item)))
             land (fn [item]
-                   (let [item (assoc item :track-id to-track)]
-                     (if lane (assoc item :take-id lane) (dissoc item :take-id))))
+                   (let [to (dest item)
+                         item (assoc item :track-id to)]
+                     (if (and lane (= to-track to)) (assoc item :take-id lane) (dissoc item :take-id))))
             stretches (when-not (zero? applied)
                          (into []
                                (keep (fn [item]
                                        (let [tid (:track-id item)
                                              same-track? (or (not (and leaf? (contains? lands (:id item))))
-                                                             (and (= to-track tid) (nil? lane)))]
+                                                             (and (= tid (dest item)) (nil? lane)))]
                                          (when (and same-track?
                                                     (nil? (:take-id item))
                                                     (not (contains? takes/no-own-light-types (:type item)))
@@ -852,29 +883,29 @@
       cue)))
 
 (defn- set-target
-  [items id target]
+  [items ids target]
   (let [t (when-not (= :inherit target) (targets/normalize-target target))]
-    (update-items-by-id items #{id} #(if (some? t) (assoc % :target t) (dissoc % :target)))))
+    (update-items-by-id items ids #(if (some? t) (assoc % :target t) (dissoc % :target)))))
 
 (defn- update-effects
-  [cue {:keys [clip-id track-id]} f]
-  (let [g #(update % :effects (fn [fx] (f (vec fx))))]
+  [cue {:keys [clip-ids track-id]} f]
+  (let [g (fn [owner] (update owner :effects #(f (vec %) (:id owner))))]
     (cond
-      clip-id (update cue :items update-items-by-id #{clip-id} g)
+      clip-ids (update cue :items update-items-by-id clip-ids g)
       track-id (update-track cue track-id g)
       :else cue)))
 
 (defn- with-effect-enabled
-  [node id enabled?]
+  [node ids enabled?]
   (cond-> node
-    (seq (:effects node)) (update :effects update-items-by-id #{id} #(assoc % :enabled? enabled?))
-    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % id enabled?)))))
+    (seq (:effects node)) (update :effects update-items-by-id ids #(assoc % :enabled? enabled?))
+    (seq (:items node)) (update :items (partial mapv #(with-effect-enabled % ids enabled?)))))
 
 (defn- set-effect-enabled
-  [cue {:keys [clip-id track-id effect-instance-id enabled?]}]
-  (let [f #(with-effect-enabled % effect-instance-id (boolean enabled?))]
+  [cue {:keys [clip-ids track-id effect-instance-ids enabled?]}]
+  (let [f #(with-effect-enabled % effect-instance-ids (boolean enabled?))]
     (cond
-      clip-id (update cue :items update-items-by-id #{clip-id} f)
+      clip-ids (update cue :items update-items-by-id clip-ids f)
       track-id (update-track cue track-id f)
       :else cue)))
 
@@ -1203,14 +1234,15 @@
     :import-notes (import-notes cue o)
     :convert-notes (convert-notes cue o)
     :replace-content (replace-content cue o)
-    :add-effect (update-effects cue o #(insert-effect % (:index o)
-                                                      {:id (or (:effect-instance-id o) (random-uuid))
-                                                       :effect-id (:effect-id o)
-                                                       :params (:params o)
-                                                       :enabled? true}))
-    :remove-effect (update-effects cue o #(remove-ids % #{(:effect-instance-id o)}))
+    :add-effect (update-effects cue o (fn [effects owner-id]
+                                        (insert-effect effects (:index o)
+                                                       {:id (or (get (:new-ids o) owner-id) (random-uuid))
+                                                        :effect-id (:effect-id o)
+                                                        :params (:params o)
+                                                        :enabled? true})))
+    :remove-effect (update-effects cue o (fn [effects _] (remove-ids effects (:effect-instance-ids o))))
     :set-effect-enabled (set-effect-enabled cue o)
-    :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
+    :move-effect (update-effects cue o (fn [effects _] (move-effect effects (:effect-instance-id o) (:to o))))
     :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
                           (and (contains? clip-tracks (:track-id o))
                                (contains? clip-tracks (:track-id (top-level-clip cue (:clip-id o))))))
@@ -1218,11 +1250,12 @@
                         (update cue :items update-items-by-id moved
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
                       cue)
-    :set-clip-target (update cue :items set-target (:id o) (:target o))
-    :set-clip-params (if (and (map? (:params o)) (:preset-id (item-tree/find-by-id (:items cue []) (:clip-id o))))
-                       (update cue :items update-items-by-id #{(:clip-id o)} #(update % :params merge (:params o)))
+    :set-clip-target (update cue :items set-target (:clip-ids o) (:target o))
+    :set-clip-params (if (map? (:params o))
+                       (update cue :items update-items-by-id (:clip-ids o)
+                               #(cond-> % (:preset-id %) (update :params merge (:params o))))
                        cue)
-    :set-track-target (update cue :tracks set-target (:id o) (:target o))
+    :set-track-target (update cue :tracks set-target #{(:id o)} (:target o))
     :add-track (add-track cue o)
     :add-folder (add-track cue (assoc o :folder? true))
     :delete-tracks (delete-tracks cue o)
@@ -1408,13 +1441,13 @@
     :convert-notes "Convert Notes to Clips"
     :replace-content (str "Replace " (n-clips (count (:contents o))))
     :quantize (if pass "Record Quantization" (str "Quantize " (n-clips (count clip-ids))))
-    :add-effect "Add Effect"
-    :remove-effect "Remove Effect"
+    :add-effect (str "Add Effect" (when (next clip-ids) (str " to " (n-clips (count clip-ids)))))
+    :remove-effect (str "Remove Effect" (when (next clip-ids) (str " from " (n-clips (count clip-ids)))))
     :set-effect-enabled "Toggle Effect"
     :move-effect "Move Effect"
     :set-clip-track "Move Clip to Track"
-    :set-clip-target "Change Clip Target"
-    :set-clip-params "Edit Clip"
+    :set-clip-target (if (= 1 (count clip-ids)) "Change Clip Target" (str "Change Target of " (n-clips (count clip-ids))))
+    :set-clip-params (str "Edit " (n-clips (count clip-ids)))
     :set-track-target "Change Track Target"
     :add-track "Add Track"
     :add-folder "Add Folder"

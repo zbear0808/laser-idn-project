@@ -45,6 +45,17 @@
       (:paused? t) :paused
       :else :playing)))
 
+(defn- loop-on?
+  [state show-id]
+  (boolean (:enabled? (:loop (shows/show-at state show-id)))))
+
+(defn loop-state
+  "Show show-id's Loop: {:on? :range (shows/loop-range) :playing?}."
+  [context show-id]
+  {:on? (fx/sub-val context loop-on? show-id)
+   :range (fx/sub-val context shows/loop-range show-id)
+   :playing? (= :playing (fx/sub-ctx context timeline-transport show-id))})
+
 (defn automation-overridden?
   "Has an operator's input handed a playing show's recorded look and bed
    back to the live vibe, or a fader move its curve back to the live fader

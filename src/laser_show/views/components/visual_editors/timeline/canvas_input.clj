@@ -9,6 +9,7 @@
             [laser-show.common.text :as phrases]
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.bars :as bars]
             [laser-show.timeline.hits :as hits]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -38,6 +39,13 @@
     (when (and (some? b) (some? v) (:moved? g) (:spec g))
       {:x (layout/beat->x view b) :y (layout/value-y view (:row g) v) :text (draw/readout-text (:spec g) v)})))
 
+(defn- loop-readout
+  [g cue view]
+  (when-let [[start end] (when (#{:loop-move :loop-trim-start :loop-trim-end} (:kind g)) (model/loop-brace cue))]
+    {:x (layout/beat->x view (if (= :loop-trim-end (:kind g)) end start))
+     :y (:ruler-h layout/metrics)
+     :text (str "Loop " (bars/range-name start end))}))
+
 (defn- picks-after
   [value {:keys [clip-id effect-instance-id] :as op}]
   (let [clip (u/seek #(= clip-id (:id %)) (:items (:cue value)))]
@@ -46,8 +54,8 @@
 
 (defn preview-value
   "The canvas value while gesture g is under way: the marquee, the scrub beat, the time
-   selection, or the show with its op applied, its rows and selection, and a dragged
-   point's :readout and :guide-beat."
+   selection, or the show with its op applied, its rows and selection, a dragged
+   point's :readout and :guide-beat, and a dragged loop's bars."
   [value g]
   (let [marquee (gesture/marquee-rect g)]
     (cond
@@ -59,12 +67,13 @@
       (and (= :clip-time-select (:kind g)) (:selecting-time g)) (assoc value :time-selection (:selecting-time g))
       (and (= :pose-sweep (:kind g)) (:swept g)) (assoc value :pose-swept (:swept g))
       (and (:moved? g) (:op g))
-      (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})]
+      (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})
+            read (or (readout g (:view value)) (loop-readout g cue (:view value)))]
         (cond-> (assoc value
                        :cue cue
                        :rows (layout/shown-rows cue value)
                        :selection (into (:selection value) (:clip-ids g)))
-          (readout g (:view value)) (assoc :readout (readout g (:view value)))
+          read (assoc :readout read)
           (= :edit-poses (:op (:op g))) (assoc :pose-picks (picks-after value (:op g)))
           (:guide-beat g) (assoc :guide-beat (:guide-beat g))))
       :else value)))
@@ -304,12 +313,12 @@
    take lane's clip, and the edits every item has."
   [{:keys [show-id cue] :as value} hit ids]
   (let [{:keys [clip row]} hit
-        edited (region/clips-to-edit cue (:time-selection value) ids (:id clip))
-        lit (count (filter #(and (contains? edited (:id %)) (takes/makes-light? %)) (:items cue)))]
+        edited #(region/clips-to-edit cue (:time-selection value) ids (:id clip) %)
+        lit (count (edited takes/makes-light?))]
     (cond-> []
       (pos? lit)
       (into (replace-menu-items value (:id clip) lit))
-      (seq (notes/selected-notes cue edited))
+      (seq (edited takes/note?))
       (into (note-menu-items value (:id clip)))
       true
       (into [{:id :timeline-clip-cut

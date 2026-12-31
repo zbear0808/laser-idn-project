@@ -71,7 +71,7 @@ Some findings are the same issue seen from two areas (§ 2). Of the 16 checked, 
 
 **T7 · Each control reads its value its own way.** Five readers of an event's value (03 #3), about ten number parsers (11 #5), four answers to a late render over typed text (02 #2), and a copy of the parameter controls for modulators (02 #5). *Fix:* one reader and one live text field first; the controls after.
 
-**T8 · A tick's render is put together by hand in three places** (07 F2, 09 #6). `plans/2026-12-29-editor-preview` is about to add a fourth caller. *Fix:* one `render-cues`, before that plan's P2.
+**T8 · A tick's render is put together by hand in three places** (07 F2, 09 #6). `plans/2026-12-29-editor-preview@98bd263f` is about to add a fourth caller. *Fix:* one `render-cues`, before that plan's P2.
 
 ## 3. Ranked priorities
 

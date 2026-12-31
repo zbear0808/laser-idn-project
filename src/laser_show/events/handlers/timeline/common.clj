@@ -69,10 +69,17 @@
       (not-any? #(= lane (:id %)) (layout/shown-rows cue (editor-defaults/view (get-in state (view-path show-id))))) (update-in (view-path show-id) dissoc :auto-point))
     state))
 
+(defn move-cursor
+  "The cursor put at beat by hand: no point stays picked, and the preview goes with it
+   (:cursor-led?) until something is selected."
+  [state show-id beat]
+  (update-in state (view-path show-id)
+             #(-> % (assoc :cursor-beat beat :cursor-led? true) (dissoc :auto-point))))
+
 (defn set-selection
   [state show-id selection]
   (-> (view-assoc state show-id :selection selection)
-      (update-in (view-path show-id) dissoc :auto-point)
+      (update-in (view-path show-id) dissoc :auto-point :cursor-led?)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
 (defn- drop-selections
@@ -221,7 +228,13 @@
 (defn show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
 
-(defn set-clip-params [state show-id clip-id new-params]
-  (if (some? new-params)
-    (op-effects state show-id {:op :set-clip-params :clip-id clip-id :params new-params})
+(defn show-clips
+  "The clips of show-id with one of clip-ids that are still there, in the show's order, one
+   inside a grid cue's clip too."
+  [state show-id clip-ids]
+  (item-tree/collect-by-ids (:items (shows/show-at state show-id) []) clip-ids))
+
+(defn set-clip-params [state show-id clip-ids new-params]
+  (if (and (some? new-params) (seq clip-ids))
+    (op-effects state show-id {:op :set-clip-params :clip-ids clip-ids :params new-params})
     {:state state}))

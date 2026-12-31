@@ -189,18 +189,19 @@
 (defn stale?
   "Whether snapshot, the show clock's newest tick, is too old to draw; nil isn't."
   [snapshot]
-  (boolean (and snapshot (show-time/stale? snapshot (System/nanoTime) (System/currentTimeMillis)))))
+  (boolean (and snapshot (nil? (clock-view/fresh-tick snapshot)))))
 
 (defn draw-pane!
   "Draws on canvas what a pane, :target called :target-name, shows of a picture: a tick's
-   :preview (frame-service/preview-data) and the :cues it is of, or with :stale? that there is
-   none. Draws nothing when that is what canvas shows."
-  [^Canvas canvas {:keys [stale? preview cues]} {:keys [target target-name width height]}]
-  (let [points (cell-points preview {:target target})
+   :preview (frame-service/preview-data) and the :cues it is of, its :message instead, or with
+   :stale? that there is none. Draws nothing when that is what canvas shows."
+  [^Canvas canvas {:keys [stale? preview cues] said :message} {:keys [target target-name width height]}]
+  (let [points (when-not said (cell-points preview {:target target}))
         points? (frame/any-points? points)
         dark-ms (dark-ms! canvas (and points? (master-dark? cues points)))
-        message (empty-message {:stale? stale? :playing? (seq cues) :drawn? (frame/any-points? (:points preview)) :target-name target-name
-                                :points? points? :dark-ms dark-ms})
+        message (or said
+                    (empty-message {:stale? stale? :playing? (seq cues) :drawn? (frame/any-points? (:points preview))
+                                    :target-name target-name :points? points? :dark-ms dark-ms}))
         drawn [(when-not message points) message width height]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))

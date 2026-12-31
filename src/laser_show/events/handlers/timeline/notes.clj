@@ -83,9 +83,9 @@
   (if-let [content (clip-content state item)]
     (let [cue (shows/show-at state show-id)
           ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
-                                    (tc/view-get state show-id :selection) clip-id)
+                                    (tc/view-get state show-id :selection) clip-id takes-it?)
           bpm (playback/cue-bpm cue (ex/bpm state))
-          made (contents-for (filter #(and (contains? ids (:id %)) (takes-it? %)) (:items cue)) content timing-keys bpm)
+          made (contents-for (filter #(contains? ids (:id %)) (:items cue)) content timing-keys bpm)
           result (tc/op-effects state show-id {:op op :contents (update-vals made :item)})
           text (keyframe-curves/notice-text (into #{} (mapcat :notes) (vals made)) bpm)]
       (cond-> result
@@ -97,7 +97,7 @@
    :grid): those of region/clips-to-edit. Keyframes become automation over
    the note's beats."
   [event]
-  (give-content event :convert-notes #(= :note (:type %)) [:timeline/start :timeline/duration]))
+  (give-content event :convert-notes takes/note? [:timeline/start :timeline/duration]))
 
 (defn handle-replace-content
   "Makes the clips of region/clips-to-edit draw :item, a browser item (:kind

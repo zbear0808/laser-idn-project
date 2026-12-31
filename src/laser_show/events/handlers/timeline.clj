@@ -10,6 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
+            [laser-show.animation.param-specs :as param-specs]
             [laser-show.animation.presets :as presets]
             [laser-show.common.notice :as notice]
             [laser-show.common.text :as phrases]
@@ -127,8 +128,7 @@
   [{:keys [show-id beat snap? state]}]
   (if-let [b (cue-timing/finite beat)]
     (let [val (if (false? snap?) (max 0.0 (double b)) (max 0.0 (model/snap b (tc/snap-opts state))))]
-      {:state (-> (tc/view-assoc state show-id :cursor-beat val)
-                  (update-in (tc/view-path show-id) dissoc :auto-point))})
+      {:state (tc/move-cursor state show-id val)})
     {:state state}))
 
 (defn- leaf-at [cue track-id]
@@ -289,8 +289,9 @@
   (tc/op-effects state show-id {:op :set-track-target :id track-id :target target}))
 
 (defn- handle-set-clip-target
-  [{:keys [show-id item-id target state]}]
-  (tc/op-effects state show-id {:op :set-clip-target :id item-id :target target}))
+  [{:keys [show-id clip-ids target state]}]
+  (tc/op-effects state show-id {:op :set-clip-target :target target
+                                :clip-ids (into #{} (map :id) (tc/show-clips state show-id clip-ids))}))
 
 (defn- handle-add-track
   [{:keys [show-id target state]}]
@@ -399,55 +400,59 @@
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
     (phrases/parse-number-text text (:min event) (:max event) (:is-int? event))
-    (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
+    (let [value (params/param-value spec (h/first-some (:fx/event event) (:value event)))]
+      (when (or (not (params/numeric-spec? spec)) (cue-timing/finite value)) value))))
+
+(defn- clips-taking
+  [clips param-key spec]
+  (into #{} (comp (filter #(= spec (param-specs/item-param-spec % param-key))) (map :id)) clips))
 
 (defn- handle-update-clip-param
-  [{:keys [show-id clip-id param-key state] :as event}]
-  (let [spec (params/item-param-spec (tc/show-clip state show-id clip-id) param-key)
+  [{:keys [show-id clip-ids param-key state] :as event}]
+  (let [clips (tc/show-clips state show-id clip-ids)
+        spec (param-specs/item-param-spec (first clips) param-key)
         value (when (and (some? spec) (contains? clip-param-types (:type spec :float)))
                 (clip-param-value spec event))]
-    (tc/set-clip-params state show-id clip-id (when (some? value) {param-key value}))))
+    (tc/set-clip-params state show-id (clips-taking clips param-key spec) (when (some? value) {param-key value}))))
 
 (defn- handle-update-clip-color
-  [{:keys [show-id clip-id state] :as event}]
-  (let [clip (tc/show-clip state show-id clip-id)]
-    (tc/set-clip-params state show-id clip-id
-                        (when-let [[r g b] (when (:color-group? (params/item-param-spec clip :red))
-                                             (params/color-value event))]
-                          {:red r :green g :blue b}))))
+  [{:keys [show-id clip-ids state] :as event}]
+  (tc/set-clip-params state show-id
+                      (into #{} (comp (filter param-specs/has-color?) (map :id))
+                            (tc/show-clips state show-id clip-ids))
+                      (when-let [[r g b] (params/color-value event)]
+                        {:red r :green g :blue b})))
 
 (defn- handle-apply-clip-look
   [{:keys [show-id clip-id look-id state]}]
   (let [look (presets/look-params (:preset-id (tc/show-clip state show-id clip-id)) look-id)
-        result (tc/set-clip-params state show-id clip-id look)]
+        result (tc/set-clip-params state show-id #{clip-id} look)]
     (cond-> result
       (:history/description result) (assoc :history/description "Apply Look"))))
 
 (defn- handle-add-effect-to-timeline-item
-  [{:keys [show-id item-id target-item-id target-track-id index select-target? state]}]
-  (if-let [params (when (and (or target-item-id target-track-id)
-                             (not (and target-item-id
-                                       (contains? takes/no-own-light-types
-                                                  (:type (item-tree/find-by-id (:items (shows/show-at state show-id) []) target-item-id))))))
-                    (effects/get-default-params item-id))]
-    (let [result (tc/op-effects state show-id
-                                (cond-> {:op :add-effect
-                                         :effect-id item-id
-                                         :params params}
-                                  target-item-id (assoc :clip-id target-item-id)
-                                  (not target-item-id) (assoc :track-id target-track-id)
-                                  (some? index) (assoc :index index)))]
-      (if (and select-target? (not (identical? state (:state result))))
-        (update result :state
-                (fn [s]
-                  (if target-item-id
-                    (let [clip (item-tree/find-by-id (get-in s (conj (shows/show-path show-id) :items) []) target-item-id)]
-                      (-> (tc/select-clips s show-id #{target-item-id})
-                          (tc/select-track-in-sidebar show-id (:track-id clip))))
-                    (-> (tc/select-clips s show-id #{})
-                        (tc/select-track-in-sidebar show-id target-track-id)))))
-        result))
-    {:state state}))
+  [{:keys [show-id item-id target-item-ids target-track-id index select-target? state]}]
+  (let [clips (filterv #(and (contains? target-item-ids (:id %)) (takes/takes-effects? %)) (:items (shows/show-at state show-id)))
+        clip-ids (into #{} (map :id) clips)
+        params (when (or (seq clips) target-track-id) (effects/get-default-params item-id))]
+    (if-not params
+      {:state state}
+      (let [result (tc/op-effects state show-id
+                                  (cond-> {:op :add-effect
+                                           :effect-id item-id
+                                           :params params}
+                                    (seq clips) (assoc :clip-ids clip-ids)
+                                    (empty? clips) (assoc :track-id target-track-id)
+                                    (some? index) (assoc :index index)))]
+        (if (and select-target? (not (identical? state (:state result))))
+          (update result :state
+                  (fn [s]
+                    (if (seq clips)
+                      (-> (tc/select-clips s show-id clip-ids)
+                          (tc/select-track-in-sidebar show-id (:track-id (first clips))))
+                      (-> (tc/select-clips s show-id #{})
+                          (tc/select-track-in-sidebar show-id target-track-id)))))
+          result)))))
 
 (defn- unless-chasing [handler {:keys [show-id state] :as event}]
   (if (playback/chases? (shows/show-at state show-id))
@@ -509,8 +514,7 @@
 (defn- handle-seek
   [{:keys [show-id beat state]}]
   (if-let [beat (cue-timing/finite beat)]
-    {:state (-> (tc/view-assoc state show-id :cursor-beat (max 0.0 (double beat)))
-                (update-in (tc/view-path show-id) dissoc :auto-point)
+    {:state (-> (tc/move-cursor state show-id (max 0.0 (double beat)))
                 (playback/seek-show show-id beat))}
     {:state state}))
 
@@ -725,6 +729,7 @@
    :timeline/toggle-clip-effects ta/handle-toggle-clip-effects
    :timeline/toggle-effect-row ta/handle-toggle-effect-row
    :timeline/reveal-effect ta/handle-reveal-effect
+   :timeline/fold-cards ta/handle-fold-cards
    :timeline/toggle-write-curves ta/handle-toggle-write-curves
    :timeline/select-poses tp/handle-select-poses
    :timeline/focus-poses tp/handle-focus-poses

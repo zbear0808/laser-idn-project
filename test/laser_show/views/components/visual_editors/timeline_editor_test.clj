@@ -160,7 +160,9 @@
     (is (= [[true "Nothing to loop yet"] [true "Nothing to loop yet"]]
            (map (fn [id] [(:disable (desc/by-id tree id)) (desc/tooltip tree id)]) ["timeline-loop-toggle" "timeline-loop"]))
         "an empty show")
-    (is (= ["0.00" "16.00"] (map #(:text (desc/by-id loopable %)) ["timeline-loop-start" "timeline-loop-length"]))
+    (is (= ["Loop bars 1–4 (off)" "1–4" "1–4"]
+           (cons (desc/tooltip loopable "timeline-loop-toggle")
+                 (map #(:text (desc/by-id loopable %)) ["timeline-loop-range" "timeline-overflow-loop-range-field"])))
         "with no range yet, the one Loop would turn on")
     (testing "E-STOP and BLACKOUT are the main window's, under ids of their own"
       (let [events (juxt :on-mouse-pressed :on-mouse-released :on-touch-pressed :on-touch-released)

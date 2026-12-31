@@ -75,6 +75,23 @@
       (is (= ["across Position X" "across Point Index" "restart on HIT" "timed in seconds"]
              (mapv note [{:driver :pos-x} {:driver :point-index} {:restart-on :hit} {:time-unit :seconds}]))))))
 
+(deftest movers-test
+  (let [sine (mod-defs/build-default-modulator :sine x-scale)
+        km {:enabled? true :driver :time :time-unit :beats :period 4.0 :keyframes [{:position 0.0 :params {:x-scale 1.0}}]}
+        curves {:x-scale [[0.0 0.5]] :y-scale [[0.0 0.5]] :no-such [[0.0 0.5]]}
+        of (juxt :curves :overridden :keyframes? :modulators)]
+    (doseq [[why expected effect] [["nothing" [0 0 false 0] (fx 1.0)]
+                                   ["two curves" [2 0 false 0] (fx 1.0 {:automation curves})]
+                                   ["one of them overridden" [1 1 false 0] (fx 1.0 {:automation curves :automation-off #{:y-scale}})]
+                                   ["poses" [0 0 true 0] (fx 1.0 {:keyframe-modulator km})]
+                                   ["keyframes across X, no modulator beside them" [0 0 true 0] (fx sine {:keyframe-modulator (assoc km :driver :pos-x)})]
+                                   ["keyframes off" [0 0 false 0] (fx 1.0 {:keyframe-modulator (assoc km :enabled? false)})]
+                                   ["a modulator" [0 0 false 1] (fx sine)]
+                                   ["one a curve plays over" [1 0 false 0] (fx sine {:automation {:x-scale [[0.0 0.5]]}})]
+                                   ["an effect from a missing add-on" [0 0 false 0] (assoc (fx sine {:automation curves}) :effect-id :no-such)]
+                                   ["a group" [0 0 false 0] {:id :g :type :group :items [(fx sine)]}]]]
+      (is (= expected (of (waves/movers effect))) why))))
+
 (deftest bad-values-draw-nothing-that-throws-test
   (doseq [bad [##NaN "abc" nil {} ##Inf {:type :no-such} {:type :sine :active? true :period "abc"} 7]
           k [:min :max :period :phase :spread :duration :duty-cycle :once-periods :across :time-unit :values :source]

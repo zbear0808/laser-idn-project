@@ -220,7 +220,7 @@
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
         clip-ids (region/clips-to-edit cue (tc/view-get state show-id :time-selection)
-                                       (tc/view-get state show-id :selection) nil)]
+                                       (tc/view-get state show-id :selection) nil any?)]
     (if (seq clip-ids)
       (let [clips (filterv #(contains? clip-ids (:id %)) (:items cue []))
             all-muted? (and (seq clips) (every? #(true? (:muted? %)) clips))]
@@ -265,18 +265,14 @@
 (defn handle-toggle-loop
   [{:keys [show-id state]}]
   (let [cue (shows/show-at state show-id)
-        whole (model/whole-loop cue)
-        selected (shows/time-selection-at state (shows/play-key show-id))]
+        [s e :as beats] (shows/loop-range state show-id)]
     (cond
       (get-in cue [:loop :enabled?]) (tc/op-effects state show-id {:op :set-loop :enabled? false})
-      (nil? whole) {:state state}
+      (nil? beats) {:state state}
       (model/loop-brace cue) (tc/op-effects state show-id {:op :set-loop :enabled? true})
       :else
       (tc/op-effects state show-id
-                     (merge {:op :set-loop :enabled? true}
-                            (if-let [[s e] (region/span-of cue selected nil)]
-                              {:start s :duration (- (double e) (double s))}
-                              whole))))))
+                     {:op :set-loop :enabled? true :start s :duration (- (double e) (double s))}))))
 
 (defn handle-loop-selection
   [{:keys [show-id state]}]

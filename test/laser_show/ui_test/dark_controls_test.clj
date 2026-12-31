@@ -187,6 +187,16 @@
      :titled (TitledPane. "more" (Button. "in"))
      :scroll (ScrollPane. (Button. "in"))}))
 
+(defn- dark-controls-select-two-clips!
+  []
+  (events/dispatch! {:event/type :ui/show-panel :panel :timeline/preset})
+  (doseq [size [0.3 0.9]]
+    (events/dispatch! {:event/type :timeline/add-preset-to-track :item-id :square :start (* 100.0 size) :params {:size size}}))
+  (events/flush!)
+  (let [state (state/get-raw-state)
+        items (get-in state [:chains :shows (get-in state [:ui :dialogs :timeline-cue-editor :show-id]) :items])]
+    (events/dispatch! {:event/type :timeline/select-items :ids (map :id (filter #(= :square (:preset-id %)) items))})))
+
 (def ^:private dark-controls-focus-rows
   [{:window "Laser Show" :own ["#main-layout" "#bpm-input" "#preview-layout-selector"] :menu-bar "#transport-menu"}
    {:window "Laser Show" :tab :vibes :menus ["#vibe-add"]}
@@ -198,7 +208,11 @@
     :own ["#set-color-picker" "#keyframe-param" "#keyframe-enabled" (fixtures/list-selector (tg/fx-list 0 0))]}
    {:window "Timeline Editor" :open {:event/type :shows/new-from-cue :col 0 :row 0}
     :own ["#timeline-canvas" "#timeline-tc-fps" "#timeline-tempo-lock-button"] :menus ["#timeline-quantize-menu"]
-    :boxes ["#timeline-length"] :not-added [:text :area :typing-spinner]}])
+    :boxes ["#timeline-length" "#timeline-loop-range"]
+    :menu-box ["#timeline-overflow" "#timeline-overflow-loop-range-field"] :not-added [:text :area :typing-spinner]}
+   {:window "Timeline Editor" :open {:event/type :shows/new-from-cue :col 0 :row 0}
+    :then dark-controls-select-two-clips!
+    :cancels {"#timeline-clips-color" 1 "#param-size-slider" 1 "#timeline-clips-length" 2 "#param-size-field" 2}}])
 
 (def ^:private dark-controls-effect #uuid "00000000-0000-0000-0000-0000000000e1")
 
@@ -236,10 +250,13 @@
                  (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage) (.requestFocus node)))
                  (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (identical? node (.getFocusOwner (.getScene stage))))))))]
     (events/write-state! dark-controls-lit-show)
-    (doseq [{:keys [window tab open own menus menu-bar boxes not-added]} dark-controls-focus-rows]
+    (doseq [{:keys [window tab open then own menus menu-bar boxes menu-box cancels not-added]} dark-controls-focus-rows]
       (when tab (events/dispatch! {:event/type :ui/set-active-tab :tab-id tab}))
       (when open (events/dispatch! open))
-      (ui/wait-for! #(and (some? (ui/stage-titled window)) (every? (partial in-window (ui/stage-titled window)) (concat own menus))))
+      (when then
+        (ui/wait-for! #(some? (ui/stage-titled window)))
+        (then))
+      (ui/wait-for! #(and (some? (ui/stage-titled window)) (every? (partial in-window (ui/stage-titled window)) (concat own menus (keys cancels)))))
       (let [stage (ui/stage-titled window)]
         (testing (str window (some->> tab name (str ", ")))
           (doseq [selector own]
@@ -250,7 +267,7 @@
           (doseq [selector menus
                   :let [^MenuButton button (in-window stage selector)]]
             (ui/on-fx-thread #(do (.toFront stage) (.requestFocus stage)))
-            (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isDisabled button)))))
+            (ui/wait-for! #(ui/on-fx-thread (fn [] (and (.isFocused stage) (not (.isDisabled button))))))
             (ui/scroll-into-view! selector)
             (ui/on-fx-thread #(do (when (.isFocusTraversable button) (.requestFocus button)) (.show button)))
             (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing button))))
@@ -267,6 +284,28 @@
             (up!)
             (is (= [false false] (dark)) (str selector ": the first press leaves the box"))
             (goes-dark! (str selector ", left")))
+          (when-let [[menu box] menu-box]
+            (ui/set-size! stage 580 700)
+            (let [^MenuButton button (in-window stage menu)]
+              (ui/on-fx-thread #(.show button))
+              (ui/wait-for! #(ui/visible? box))
+              (ui/on-fx-thread #(.requestFocus ^Node (ui/query box)))
+              (lit!)
+              (down!)
+              (up!)
+              (is (= [false false] (dark)) (str box ": its open menu keeps the key"))
+              (is (not (ui/on-fx-thread #(.isShowing button))) box)
+              (goes-dark! (str box ", its menu closed"))))
+          (doseq [[selector presses] cancels]
+            (then)
+            (ui/wait-for! #(some? (in-window stage selector)))
+            (focus! stage (in-window stage selector))
+            (lit!)
+            (dotimes [_ presses]
+              (down!)
+              (up!))
+            (is (= [false false] (dark)) (str selector ": Escape leaves a box, then the selection"))
+            (goes-dark! (str selector ", nothing selected")))
           (when menu-bar
             (let [^MenuButton button (in-window stage menu-bar)
                   open? #(ui/on-fx-thread (fn [] (.isShowing button)))]
@@ -295,7 +334,7 @@
               (is (= [false false] (dark)) "the menu bar chosen and an effect selected: deselects only")
               (is (empty? (get-in (state/get-raw-state) chosen)))
               (goes-dark! "and the next one")))
-          (when-not tab
+          (when-not (or tab then)
             (let [controls (ui/on-fx-thread added-controls)
                   ^Pane root (ui/on-fx-thread #(.getRoot (.getScene stage)))
                   box (ui/on-fx-thread #(doto (VBox. ^"[Ljavafx.scene.Node;" (into-array Node (vals controls))) (.setMaxHeight 80.0)))]

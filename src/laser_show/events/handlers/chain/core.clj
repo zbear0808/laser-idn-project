@@ -42,7 +42,7 @@
     :chain/update-color-param :chain/reset-params})
 
 (defn- marker-edit
-  [{:keys [domain entity-key effect-instance-id state]}]
+  [{:keys [domain entity-key effect-instance-id shared-with state]}]
   (let [show-id (chain-paths/show-of-edit domain entity-key)
         cue (when show-id (shows/show-at state show-id))]
     (when (and cue (some? effect-instance-id) (not (param-recording/records? state show-id effect-instance-id)))
@@ -52,14 +52,15 @@
            :cue cue
            :beat cursor-beat
            :shown (marker/with-values cue effect-instance-id (marker/values-at cue effect-instance-id cursor-beat))
-           :points? (and (contains? write-curves effect-instance-id)
+           :points? (and (nil? shared-with)
+                         (contains? write-curves effect-instance-id)
                          (not (:enabled? (:keyframe-modulator effect)))
                          (not (playback/running? (shows/live-timing state show-id))))})))))
 
 (defn value-edit
   "The result of handler for event, a hand edit of an effect's parameter values. In a show it starts
-   from the curves' values at the marker, then sets points there (the effect in :write-curves, the show
-   not playing) or overrides what it moved (marker/edited); elsewhere with-automation-override."
+   from the curves' values at the marker, then sets points there (one effect's edit, in :write-curves, the
+   show not playing) or overrides what it moved (marker/edited); elsewhere with-automation-override."
   [{:keys [effect-instance-id state] :as event} handler]
   (if-let [{:keys [path cue shown beat points?]} (marker-edit event)]
     (let [result (handler (assoc event :state (assoc-in state path shown)))

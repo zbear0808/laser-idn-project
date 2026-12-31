@@ -68,7 +68,7 @@ The IDN driver declares a Service field, but neither form shows it. A second out
 
 **Where they disagree.** With the timeline editor open, a track soloed and a take auditioned, the clock renders with `{:audition … :soloed …}` and offline with `{:audition …}` only. So an export honours the auditioned take and ignores Solo. Solo arrived on 2026-12-25 (`7f5ed7629`) and changed the clock's copy, not the older offline one.
 
-**What it costs.** `854a43b77` (preset cache) and `b0339c627` (chain cache) each had to edit the clock, offline render and frame service together. `3c827fefc` fixed an offline copy that didn't pass its input values. `plans/2026-12-29-editor-preview` P2 is about to add another caller.
+**What it costs.** `854a43b77` (preset cache) and `b0339c627` (chain cache) each had to edit the clock, offline render and frame service together. `3c827fefc` fixed an offline copy that didn't pass its input values. `plans/2026-12-29-editor-preview@98bd263f` P2 is about to add another caller.
 
 **Fix.**
 1. One `render-cues` beside `cue-render`. It takes the state, inputs, clock, runs, pulses, routing context, recording and last tick's memo, plus what to do when a cue throws. It returns `{:cues :projector-ctx :memo}`.

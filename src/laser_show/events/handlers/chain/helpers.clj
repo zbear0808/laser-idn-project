@@ -1,11 +1,13 @@
 (ns laser-show.events.handlers.chain.helpers
   "Chain event helpers with no other chain sub-module dependency: a handler
    run only while its owner is there (for-owner), where an effect instance or
-   a list's items are now, and the pipeline step that finds an edit's
-   effect by its instance. Where each chain lives: animation.chain-paths."
+   a list's items are now, and the pipeline steps that find an edit's
+   effect by its instance and make it on several clips' effects. Where each
+   chain lives: animation.chain-paths."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.chains :as chains]))
+            [laser-show.animation.chains :as chains]
+            [laser-show.timeline.shared-effects :as shared-effects]))
 
 (defn- missing-owner?
   [state domain entity-key]
@@ -81,3 +83,35 @@
         (handler (assoc event :effect-path path))
         {})
       (handler event))))
+
+(defn- with-result
+  [result {:keys [state] :history/keys [recording]}]
+  (cond-> result
+    (some? state) (assoc :state state)
+    (some? recording) (update :history/recording #(if % (update % :moves into (:moves recording)) recording))))
+
+(defn- effect-path-in-state
+  [state {:keys [domain entity-key] :as address}]
+  (some->> (resolve-effect-instance-path state address)
+           (into (:items-path (chain-paths/chain-config domain entity-key)))))
+
+(defn- aligned-state
+  [state from {:keys [param-key] :as event}]
+  (let [path (when (and from param-key) (effect-path-in-state state event))]
+    (cond-> state path (update-in path shared-effects/aligned from param-key))))
+
+(defn wrap-shared-effect
+  "Pipeline step just outside wrap-effect-instance-target: an event is handled for its own effect, then for
+   each of :shared-with ({:owner-id :effect-instance-id}) on the state so far, as one event. The :param-key
+   of each starts as the first's was (shared-effects/aligned)."
+  [handler]
+  (fn [{:keys [shared-with state] :as event}]
+    (if (empty? shared-with)
+      (handler event)
+      (let [from (some->> (effect-path-in-state state event) (get-in state))]
+        (reduce (fn [result address]
+                  (let [event (merge event address)
+                        so-far (if (some? (:state result)) (:state result) state)]
+                    (with-result result (handler (assoc event :state (aligned-state so-far from event))))))
+                (handler event)
+                shared-with)))))

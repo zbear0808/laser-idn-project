@@ -97,7 +97,7 @@
    {:event/type :cue-chain/set-target :cue-key (tg/ck 0 0) :target :auto/left}
    {:event/type :cue-chain/set-item-target :cue-key (tg/ck 0 0) :item-id a1-item :target :auto/right}
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
-   {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
+   {:event/type :timeline/set-clip-target :show-id timeline-u :clip-ids #{:c1} :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
    {:event/type :reroute/new-cell :col 5 :row 2}
    {:event/type :zone-step/clear-control}

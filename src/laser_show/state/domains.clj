@@ -114,7 +114,7 @@
                :doc "BLACKOUT was pressed and nothing has played since: timing/wrap-dark clears it once a result plays; auto-advance and vibe edits wait while it is on"}
    :latch-gen {:on-open :keep
                :default nil
-               :doc "The dark latch generation BLACKOUT's last press engaged (backend.dark-latch), released by the show clock once it has published a tick of a state that holds it"}
+               :doc "The newest dark latch generation a BLACKOUT press engaged (backend.dark-latch), released by the show clock once it has published a tick of a state that holds it"}
    :held {:default {}
           :doc "role -> {:at ms :src :input|:pad}: the roles pressed and not let go yet, and :estop for E-STOP's hold"}
    :voices {:default {}

@@ -62,9 +62,9 @@
     (seq (:dispatch-n result)) (update :dispatch-n #(conj (pop (vec %)) (assoc (peek (vec %)) :dark-latch/blackout gen)))))
 
 (defn wrap-latch-gen
-  "handler whose result, for an event with :dark-latch/blackout, passes the generation on to what it
-   dispatches, or else holds it at [:vibe-runtime :latch-gen] for the show clock to release once E-STOP
-   is off: the chain's last state has it, whatever its handlers did. Outermost in the pipeline."
+  "handler whose result, for an event with :dark-latch/blackout, passes the generation on to what it dispatches, or
+   else keeps it at [:vibe-runtime :latch-gen], unless a newer one is there, for the show clock to release once
+   E-STOP is off: the chain's last state has it, whatever its handlers did. Outermost in the pipeline."
   [handler]
   (fn [{:keys [state] :as event}]
     (let [result (handler event)
@@ -73,5 +73,5 @@
       (cond
         (not (int? gen)) result
         (or (:dispatch result) (seq (:dispatch-n result))) (carry-blackout result gen)
-        (some? s) (assoc result :state (assoc-in s [:vibe-runtime :latch-gen] gen))
+        (some? s) (assoc result :state (update-in s [:vibe-runtime :latch-gen] (fnil max gen) gen))
         :else result))))
