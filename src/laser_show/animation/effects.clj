@@ -5,6 +5,7 @@
    kernel reads a param at a point with at, unboxed."
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.frame :as frame]
    [laser-show.animation.kernel :as k]
    [laser-show.animation.kernel-run :as kr]
@@ -725,6 +726,17 @@
   (let [[a base idx] (repeatedly gensym)]
     `(kernel [~a ~base ~idx] ~(assoc opts :rgb rgb)
        ~(k/ending-in body 3 (fn [to-r to-g to-b] `(k/set-rgb! ~a ~base ~to-r ~to-g ~to-b))))))
+
+(def blank-lit-kernel
+  "A PointKernel putting out each lit point where it is."
+  (kernel [a base _] {:lit-only? true}
+    (k/zero-rgb! a base)))
+
+(defn declared-number
+  "Param k of params as its spec in specs, an effect's :parameters, declares
+   it (cue-timing/finite-in-spec)."
+  ^double [specs params k]
+  (cue-timing/finite-in-spec (get params k) (u/seek #(= k (:key %)) specs)))
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
