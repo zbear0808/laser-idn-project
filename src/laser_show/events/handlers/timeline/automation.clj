@@ -203,13 +203,13 @@
       (let [own (- (double beat) (double origin))]
         (-> (tc/op-effects state show-id (assoc op :edit :set :point [own (marker/value-now cue e k own (playback/cue-bpm cue (ex/bpm state)))]))
             (assoc :history/description "Add Automation")
-            (update :state #(tc/view-assoc % show-id :auto-point (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
+            (update :state #(tc/select-point % show-id (automation/point-at (shows/show-at % show-id) lane beat nil))))))))
 
 (defn handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
   (if-let [{:keys [clip]} (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)]
     (-> state
-        (tc/set-selection show-id #{(:id clip)})
+        (tc/select-clips show-id #{(:id clip)})
         (open-lanes show-id clip-id effect-instance-id)
         (update-lanes show-id :hidden-lanes clip-id (without-lane [effect-instance-id param-key]))
         (with-first-point show-id clip-id effect-instance-id param-key))
@@ -226,7 +226,7 @@
                                   :param-key param-key :param-spec (get (effects/number-specs (:effect-id fx)) param-key)})]
     (if (:state result)
       (cond-> (assoc result :history/description (if on? "Add Wave" "Turn Wave Off"))
-        on? (update :state #(-> (tc/set-selection % show-id #{clip-id})
+        on? (update :state #(-> (tc/select-clips % show-id #{clip-id})
                                 (open-lanes show-id clip-id effect-instance-id))))
       {:state state})))
 
@@ -252,7 +252,7 @@
 (defn handle-reveal-effect
   [{:keys [show-id clip-id node-id state]}]
   {:state (-> state
-              (tc/set-selection show-id #{clip-id})
+              (tc/select-clips show-id #{clip-id})
               (tc/view-assoc show-id :revealed {:effect-id node-id :n (inc (long (:n (tc/view-get state show-id :revealed) 0)))}))})
 
 (defn handle-toggle-write-curves
@@ -269,7 +269,7 @@
               (let [beat (Math/clamp (double beat) (double lo) (double hi))]
                 (-> state
                     (tc/view-assoc show-id :cursor-beat beat)
-                    (tc/view-assoc show-id :auto-point (automation/point-at cue lane beat index))))
+                    (tc/select-point show-id (automation/point-at cue lane beat index))))
               state)}))
 
 (defn handle-delete-point
@@ -293,8 +293,7 @@
               given)
         sel (update sel :lanes (partial filterv (tc/shown-lanes state show-id cue)))]
     {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
-              (-> (tc/view-assoc state show-id :auto-selection sel)
-                  (update-in (tc/view-path show-id) dissoc :time-selection :auto-point))
+              (tc/select-automation state show-id sel)
               (update-in state (tc/view-path show-id) dissoc :auto-selection))}))
 
 (defn handle-move-automation-selection

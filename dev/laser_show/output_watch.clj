@@ -33,7 +33,7 @@
   (let [s (state/get-raw-state)
         projector (get-in s [:projectors projector-id])]
     (cond
-      (nil? @@#'app/*app)
+      (not (app/running?))
       "No app is mounted. Call (laser-show.app/start-test!) first."
 
       (not (app/test-mode?))
@@ -124,7 +124,7 @@
    (when-let [why (refusal projector-id)]
      (throw (ex-info why {:projector-id projector-id :test-mode? (app/test-mode?)})))
    (let [id (or projector-id temporary-id)
-         fake (dac/start! {:keep keep-n})]
+         fake (fake-dac/start! {:keep keep-n})]
      (try
        (let [before (:projectors (state/get-raw-state))
              projectors (watched before id (:port fake))

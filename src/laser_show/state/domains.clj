@@ -62,7 +62,7 @@
   {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held cue's or show's carries :at, its press (ms), and a cue's :run, the run it started (triggers.bindings/hold); held :max-hold-secs, it ends as if released (:trigger/expire, vibes.watchdog), and a cue some other press started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected or pulled out (that input's keys only), MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held cue's or show's and a HIT, ACCENT or FLASH key's carry :at, its press (ms), and a cue's :run, the run it started or a later held press started in its place (triggers.bindings/hold, triggers.holds), and an effect cell's :switched?, that its press switched the cell on, so its release switches it off; held :max-hold-secs, one with :at ends as if released (:trigger/expire, vibes.watchdog; a role goes on while another key holds it), and a cue some other press started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected or pulled out (that input's keys only), MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
 
 (register-domain! :recording
   "Recording the vibe pads into a show (timeline.recording). Session only:
@@ -160,8 +160,6 @@
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
                                               :name nil
-                                              :host nil
-                                              :port nil
                                               :driver-config nil}
                        :zone-group-editor (assoc new-zone-group
                                                  :open? false

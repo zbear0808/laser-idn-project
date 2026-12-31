@@ -134,7 +134,7 @@
                       (assoc-in [:grid :selected-cell] [0 0]))]
         (is (= :grid/activate-key (get-in (input draft :note-on) [:dispatch :event/type])))
         (is (= (grid-outcome draft) (grid-outcome (routed draft (note :note-on)))))))
-    (testing "held twice, emptied, let go twice: a release ends the intent that is there"
+    (testing "held twice, emptied, let go twice: the last release ends the intent that is there"
       (let [run #(get-in % [:playback :active-cues (tg/ck 0 0) :run])
             two-keys (-> state
                          (tg/assoc-cue-in [0 0] [:trigger-mode] :toggle)
@@ -150,8 +150,8 @@
         (is (not= (run s1) (run s2)) "a momentary press starts it again, whatever its :toggle says")
         (is (= [{:id 1} {:id 2}] (map #(get-in % [:playback :pulses :cue]) [s1 s2])))
         (is (= {(tg/ck 0 0) {:run (run s2)}} (get-in emptied [:playback :active-cues])) "its items gone, its intent not")
-        (is (= {} (get-in let-go [:playback :active-cues])) "the release ends it, though the cell has no cue now")
-        (is (= (:playback let-go) (:playback let-go-again)) "the second release does nothing")
+        (is (= (:playback emptied) (:playback let-go)) "the first release does nothing: the second key holds it")
+        (is (= {} (get-in let-go-again [:playback :active-cues])) "the second ends it, though the cell has no cue now")
         (is (= {:id 2} (get-in let-go-again [:playback :pulses :cue])) "nor does either pulse")
         (testing "cleared first: the release has nothing to end"
           (let [cleared (:state (handlers/handle-event {:event/type :grid/clear-cell :col 0 :row 0 :state s2}))]
@@ -279,7 +279,7 @@
     (is (= {:event/type :vibe/press :role :hit :input-time 1000} (select-keys press [:event/type :role :input-time])))
     (is (= {:event/type :vibe/release :role :hit :input-time 1090} (select-keys release [:event/type :role :input-time]))
         "every role hears its release")
-    (is (= {:type :vibe :role :hit} (:source-trigger press)) "so history skips it"))
+    (is (= {:type :vibe :role :hit :at 99999} (:source-trigger press)) "so history skips it"))
   (testing "a binding that selects a vibe does so on its press"
     (let [state (pad-state {:type :vibe-select :vibe :vibe-2})
           pressed (pad state :note-on 1000)]
@@ -296,7 +296,7 @@
         pressed (:state (pad state :note-on 1000))
         released (:state (pad pressed :note-off 1090))]
     (is (= (bookkeeping state) (bookkeeping pressed)) "no held input, tap or active trigger")
-    (is (= {pad-key {:type :vibe :role :hit}} (get-in pressed [:trigger-runtime :activations]))
+    (is (= {pad-key {:type :vibe :role :hit :at 99999}} (get-in pressed [:trigger-runtime :activations]))
         "only what the key holds, for its release")
     (is (= (bookkeeping state) (bookkeeping released)))
     (is (empty? (get-in released [:trigger-runtime :activations]))))
@@ -483,6 +483,93 @@
         (is (nil? (playing s [0 0])) "and let go of at once: a bang is a tap")
         (is (empty? (activations s)))))))
 
+(defn- held-world
+  [bindings]
+  (tg/assoc-cue-in (world bindings) [0 0] [:trigger-mode] :held))
+
+(defn- pad-event
+  [type]
+  {:event/type :grid/pointer :col 0 :row 0
+   :fx/event (MouseEvent. type 10.0 10.0 10.0 10.0 MouseButton/PRIMARY 1 false false false false
+                          true false false false false true nil)})
+
+(deftest a-cue-plays-until-every-hold-on-it-is-let-go-test
+  (let [hit {:type :vibe :role :hit}
+        h {:source :midi :channel 0 :note 36}
+        j {:source :midi :channel 0 :note 37}
+        k {:source :keyboard :id :k}
+        s0 (fn [mode]
+             (-> (held-world {note-60 a1
+                              {:source :midi :channel 0 :note 61} a1
+                              k a1
+                              h hit j hit
+                              {:source :keyboard :id :l} hit})
+                 (assoc-in [:config :vibes :library :vibe-1 :flash] {:cue (tg/ck 0 0) :fx [] :solo? true})
+                 (update-in [:config :vibes :library :vibe-1 :hit] merge {:cells [(tg/ck 0 0)] :mode mode :beats 4.0})))
+        lit? #(let [cue (playing % [0 0])]
+                (and (some? cue) (not (false? (:hold? cue))) (true? (get-in % [:playback :playing?]))))
+        [a+ b+ h+ j+] (map #(midi-note % 100) [60 61 36 37])
+        [a- b- h- j-] (map #(midi-note % 0) [60 61 36 37])
+        [k+ k-] (map #(keyboard :k %) [:pressed :released])
+        [l+ l-] (map #(keyboard :l %) [:pressed :released])
+        [pad+ pad-] (map pad-event [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED])
+        click {:event/type :grid/trigger-cell :col 0 :row 0}
+        expire (fn [k] #(expiry % k))
+        midi-gone {:event/type :trigger/retire :source :midi}
+        f+ {:event/type :vibe/press :role :flash}
+        blackout {:event/type :vibe/press :role :blackout}
+        play {:event/type :transport/play}
+        hit-stuck (fn [s] {:event/type :vibe/release :role :hit :reason :watchdog :pulse (get-in s [:playback :pulses :hit :id])})
+        walked (fn [mode events]
+                 (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) (s0 mode) events)))]
+    (doseq [[what events expected]
+            [["two keys, first down first up" [a+ b+ a- b-] [true true true false]]
+             ["two keys, last down first up" [a+ b+ b- a-] [true true true false]]
+             ["a key and the cue's grid pad" [a+ pad+ a- pad-] [true true true false]]
+             ["the grid pad and a key" [a+ pad+ pad- a-] [true true true false]]
+             ["a key, then HIT picks its cue; the key up first" [a+ h+ a- h-] [true true true false]]
+             ["a key, then HIT picks its cue; HIT up first" [a+ h+ h- a-] [true true true false]]
+             ["HIT, then a key on its cue; HIT up first" [h+ a+ h- a-] [true true true false]]
+             ["HIT, then a key on its cue; the key up first" [h+ a+ a- h-] [true true true false]]
+             ["HIT on two keys, last down first up" [h+ j+ j- h-] [true true true false]]
+             ["HIT on two keys, first down first up" [h+ j+ h- j-] [true true true false]]
+             ["a key held, and HIT again on its cue" [a+ h+ h- h+ h- a-] [true true true true true false]]
+             ["a key held past the limit" [a+ (expire note-60)] [true false]]
+             ["a key held past the limit, another down" [a+ b+ (expire note-60) b-] [true true true false]]
+             ["the last key left, past the limit" [a+ b+ b- (expire note-60)] [true true true false]]
+             ["MIDI gone, the keyboard down" [k+ a+ midi-gone k-] [true true true false]]
+             ["MIDI gone, HIT down on the keyboard" [l+ h+ midi-gone l-] [true true true false]]
+             ["HIT's first key stuck and let go of by the limit" [h+ hit-stuck j+ j-] [true false true false]]
+             ["HIT's first key's release lost, the second tapped: off at the first's limit" [h+ j+ j- j+ j- (expire h) play]
+              [true true true true true false false]]
+             ["HIT's first key's release lost, its limit while the second is down" [h+ j+ (expire h) j- play] [true true true false false]]
+             ["HIT's limit under a key on its cue" [h+ a+ (expire h) a-] [true true true false]]
+             ["a key's limit in BLACKOUT, then Play" [a+ blackout (expire note-60) play] [true false false false]]
+             ["a key and HIT, BLACKOUT, then Play: HIT's cue is gone" [a+ h+ blackout play] [true true false false]]
+             ["a key and FLASH, BLACKOUT, then Play: FLASH's cue is gone" [a+ f+ blackout play] [true true false false]]]
+            mode [:gate :decay]]
+      (testing (str what ", HIT's length " mode)
+        (is (= expected (map lit? (walked mode events))))))
+    (testing "a hold that ends under another says nothing"
+      (is (nil? (get-in (last (walked :gate [a+ b+ (expire note-60)])) [:ui :notice]))))
+    (testing "a click's run is no hold's: a key held since before it doesn't keep it on"
+      (let [s (assoc-in (s0 :gate) [:config :cue :trigger-mode] :retrigger)]
+        (is (= [true true true false] (map lit? (rest (reductions played s [a+ click b+ b-])))))))
+    (testing "an edit that takes HIT's cue from the audience ends it under a held key"
+      (let [s (-> (s0 :gate)
+                  (tg/assoc-cue-in [0 0] [:target] :crowd)
+                  (assoc-in [:config :vibes :library :vibe-1 :allow-audience?] true))
+            taken {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value false}]
+        (is (= [true true false false] (map lit? (rest (reductions played s [a+ h+ taken h-])))))))
+    (testing "dark at once, and the releases light nothing"
+      (doseq [[what dark] [["BLACKOUT" blackout]
+                           ["E-STOP" {:event/type :vibe/press :role :estop}]
+                           ["Stop" {:event/type :transport/stop}]]
+              events [[a+ b+ h+ dark a- h- b-] [h+ a+ j+ b+ dark b- a- j- h-]]]
+        (testing what
+          (is (= (map #(not (some #{dark} %)) (rest (reductions conj [] events)))
+                 (map lit? (walked :gate events)))))))))
+
 (defn- disconnected
   [state stale?]
   (let [latest (random-uuid)]
@@ -631,10 +718,6 @@
         (is (every? keyword? in-source) (str "a type the table works out: " (pr-str (remove keyword? in-source))))
         (is (= c-performer-events (set (filter keyword? in-source))))))))
 
-(defn- held-world
-  [bindings]
-  (tg/assoc-cue-in (world bindings) [0 0] [:trigger-mode] :held))
-
 (def ^:private a1-follow {:type :trigger-cue :target (tg/ck 0 0)})
 
 (deftest a-follow-binding-on-a-held-cue-plays-while-held-test
@@ -736,12 +819,6 @@
                                :available-devices ["APC40" "Pad"]})]
         (is (= #{"Pad" "APC40"} (get-in back [:backend :input :midi :connected-devices])))
         (is (some? (playing back [1 0])))))))
-
-(defn- pad-event
-  [type]
-  {:event/type :grid/pointer :col 0 :row 0
-   :fx/event (MouseEvent. type 10.0 10.0 10.0 10.0 MouseButton/PRIMARY 1 false false false false
-                          true false false false false true nil)})
 
 (deftest a-blurred-window-lets-go-of-a-held-pad-test
   (let [pressed (played (held-world {{:source :keyboard :id :h} b1})

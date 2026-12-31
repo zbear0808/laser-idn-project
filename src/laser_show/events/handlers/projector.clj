@@ -307,8 +307,8 @@
       (assoc-in [:ui :dialogs :add-projector-manual] {:open? false})))
 
 (defn- add-manual-idn
-  [state projector-id {:keys [name host port]}]
-  (let [projector (make-projector-config {:name (or name host) :host host :port port})]
+  [state projector-id {:keys [name host port service-id]}]
+  (let [projector (make-projector-config (u/->map& host port service-id :name (or name host)))]
     (h/with-checks {:state (added state projector-id projector)} [projector-id] nil)))
 
 (defn- handle-projectors-add-manual
@@ -344,26 +344,22 @@
   [{:keys [key value state]}]
   {:state (assoc-in state (into manual-dialog-path [:driver-config key]) value)})
 
-(defn- manual-port
-  [text]
-  (let [n (some-> text str str/trim parse-long)]
-    (when (and n (<= 1 n 65535)) n)))
-
 (defn- manual-form-add
-  [{:keys [driver name host port driver-config] :as form}]
-  (if (rig/idn? form)
-    (when-not (str/blank? (str host))
-      {:name (if (str/blank? (str name)) host name)
-       :host host
-       :port (manual-port port)})
-    {:driver driver
-     :name (when-not (str/blank? (str name)) name)
-     :driver-config (or driver-config {})}))
+  [state {:keys [driver name driver-config] :as form}]
+  (let [name (when-not (str/blank? (str name)) name)]
+    (if (rig/idn? form)
+      (let [{specs :fields :as descriptor} (descriptor-of state :idn)
+            {:keys [config errors]} (driver/coerce-config specs driver-config)]
+        (when (and descriptor (empty? errors))
+          (assoc config :name name)))
+      {:driver driver
+       :name name
+       :driver-config (or driver-config {})})))
 
 (defn- handle-projectors-submit-manual-form
   [{:keys [state time]}]
   (let [form (get-in state manual-dialog-path)]
-    (if-let [add (and (:open? form) (manual-form-add form))]
+    (if-let [add (and (:open? form) (manual-form-add state form))]
       (handle-projectors-add-manual (assoc add :state state :time time))
       {:state state})))
 

@@ -368,6 +368,11 @@
         clip (region/copy cue rs)]
     (testing "clear: a straight line between the edges"
       (is (= [[0.0 0.0] [8.0 0.8] [16.0 1.0]] (track-hue (op {:op :clear-region :regions rs})))))
+    (testing "clear of two clips: the gap between them keeps its automation"
+      (let [clips [(make-clip c1 t1 0.0 2.0) (make-clip c2 t1 8.0 4.0)]
+            cleared (region/clear (assoc cue :items clips) (region/clips->regions clips))]
+        (is (= [] (:items cleared)))
+        (is (< (Math/abs (- 0.5 (curves/value-at (track-hue cleared) 5.0))) 1e-9))))
     (testing "duplicate: the stretch again after itself"
       (is (= [[0.0 0.0] [10.0 1.0] [16.0 1.0] [16.0 0.8] [18.0 1.0] [24.0 1.0]]
              (track-hue (op {:op :duplicate-region :regions rs})))))

@@ -699,9 +699,15 @@
         (is (ui/wait-for! #(let [v (param-of :kpps)]
                              (and (whole? v) (== v (value-of s)) (= (str v) (text-of "#param-kpps-field")))))
             "released: a whole number on the slider, in its field and stored")
-        (let [before (param-of :kpps)]
-          (right-key! s)
-          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one"))))))
+        (let [before (param-of :kpps)
+              pressed (atom [])
+              press! (fn [] (fixtures/record-dispatches! pressed #(right-key! s)))]
+          (press!)
+          (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one")
+          (press!)
+          (is (ui/wait-for! #(= (+ 2 before) (param-of :kpps))))
+          (is (= [:slider-key] (map first (distinct (map :history/coalesce-key @pressed))))
+              "held, its presses share the key that makes them one undo step"))))))
 
 (deftest spread-and-across-show-for-waves-test
   (open-amount-editor! {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0})

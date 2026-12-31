@@ -35,16 +35,26 @@
     (ui/assert-visible! "#add-projector-confirm-button")
     (ui/assert-disabled! "#add-projector-confirm-button")
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
-    (ui/wait-for! #(= "10.0.0.5" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :host])))
+    (ui/wait-for! #(= "10.0.0.5" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :driver-config :host])))
     (ui/assert-enabled! "#add-projector-confirm-button")
     (ui/fill! robot "#add-projector-name-field" "Stage left")
     (ui/fill! robot "#add-projector-port-field" "7300")
-    (ui/wait-for! #(= {:name "Stage left" :host "10.0.0.5" :port "7300"}
-                      (select-keys (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual]) [:name :host :port])))
+    (ui/wait-for! #(= {:name "Stage left" :driver-config {:host "10.0.0.5" :port "7300"}}
+                      (select-keys (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual]) [:name :driver-config])))
+    (testing "a bad port is said under its field, and Add waits for a good one"
+      (ui/fill! robot "#add-projector-port-field" "72x")
+      (ui/assert-text! "#add-projector-port-field-error" "Port must be a whole number")
+      (ui/wait-for! #(not (ui/enabled? "#add-projector-confirm-button")))
+      (ui/fill! robot "#add-projector-port-field" "7300")
+      (ui/wait-for! #(nil? (ui/query "#add-projector-port-field-error"))))
+    (ui/assert-text! "#add-projector-service-field" "")
+    (ui/fill! robot "#add-projector-service-field" "2")
+    (ui/wait-for! #(= "2" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :driver-config :service-id])))
+    (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(some? (added)))
-    (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :enabled? false}
-           (select-keys (added) [:name :host :port :enabled?]))
+    (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :service-id 2 :enabled? false}
+           (select-keys (added) [:name :host :port :service-id :enabled?]))
         "added off, like a scanned one")
     (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
     (ui/assert-text! "#projector-config-title" "Stage left")
@@ -92,8 +102,8 @@
       (ui/fill! robot "#add-projector-name-field" "Stage left")
       (ui/fill! robot "#add-projector-host-field" "10.0.0.9")
       (ui/fill! robot "#add-projector-port-field" "7300")
-      (ui/wait-for! #(= {:name "Stage left" :host "10.0.0.9" :port "7300"}
-                        (select-keys (form) [:name :host :port])))
+      (ui/wait-for! #(= {:name "Stage left" :driver-config {:host "10.0.0.9" :port "7300"}}
+                        (select-keys (form) [:name :driver-config])))
       (ui/click! robot "#add-projector-cancel-button")
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (open-blank!))
@@ -109,7 +119,7 @@
       (ui/wait-for! #(nil? (:driver-config (form)))))
     (testing "Esc cancels too"
       (ui/fill! robot "#add-projector-host-field" "10.0.0.9")
-      (ui/wait-for! #(= "10.0.0.9" (:host (form))))
+      (ui/wait-for! #(= "10.0.0.9" (get-in (form) [:driver-config :host])))
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (is (not-any? #(= "10.0.0.9" (:host %)) (vals (:projectors (state/get-raw-state)))))

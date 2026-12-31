@@ -6,6 +6,8 @@
            [javafx.event EventHandler]
            [javafx.scene Scene]
            [javafx.scene.control Label]
+           [javafx.scene.input KeyCode MouseEvent]
+           [javafx.scene.layout Pane Region]
            [javafx.stage Stage]
            [javafx.util Duration]))
 
@@ -44,4 +46,40 @@
           (is (false? (ui/holds-for! 10000 absent?)))
           (is (some? @stage))
           (is (< (ms-since t0) 5000))))
+      (finally (close! stage)))))
+
+(deftest mouse-helpers-land-where-they-say-test
+  (let [seen (atom [])
+        stage (atom nil)
+        target (Region.)
+        robot (ui/robot)
+        landed (fn [helper!]
+                 (reset! seen [])
+                 (helper!)
+                 (ui/sync-fx!)
+                 (set (map (fn [^MouseEvent e] [(Math/round (.getX e)) (Math/round (.getY e)) (.isSynthesized e)]) @seen)))]
+    (try
+      (ui/on-fx-thread
+       #(do (doto target
+              (.setId "testfx-test-target")
+              (.setPrefSize 100 40)
+              (.relocate 300 200)
+              (.addEventHandler MouseEvent/ANY
+                                (reify EventHandler
+                                  (handle [_ e]
+                                    (when (#{MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED MouseEvent/MOUSE_CLICKED
+                                             MouseEvent/MOUSE_DRAGGED MouseEvent/DRAG_DETECTED} (.getEventType ^MouseEvent e))
+                                      (swap! seen conj e))))))
+            (reset! stage (doto (Stage.)
+                            (.setScene (Scene. (doto (Pane.) (-> .getChildren (.add target))) 500 400))
+                            (.show)))))
+      (doseq [[helper helper!]
+              {"press-node!" #(ui/press-node! robot "#testfx-test-target")
+               "release-node!" #(ui/release-node! robot "#testfx-test-target")
+               "modifier-click-node!" #(ui/modifier-click-node! robot target KeyCode/SHIFT)
+               "fire-double-click!" #(ui/fire-double-click! target)
+               "fire-drag-detected!" #(ui/fire-drag-detected! target)
+               "fire-mouse-at!" #(ui/fire-mouse-at! target MouseEvent/MOUSE_PRESSED 50 20)}]
+        (is (= #{[50 20 false]} (landed helper!)) helper))
+      (is (= #{[50 20 false] [60 20 false] [70 20 false]} (landed #(ui/fire-drag! target 20 0 :steps 2))))
       (finally (close! stage)))))

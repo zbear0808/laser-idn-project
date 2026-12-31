@@ -134,8 +134,10 @@
       (Platform/runLater
        #(let [after (.getValue slider)]
           (when (and (not= before after) (nil? (capture slider)))
-            (when-let [template (:on-value-changed (declared slider))]
-              (events/dispatch! (assoc template :fx/event after)))))))))
+            (let [{:keys [source-id on-value-changed]} (declared slider)]
+              (when on-value-changed
+                (events/dispatch! (assoc on-value-changed :fx/event after
+                                         :history/coalesce-key [:slider-key source-id]))))))))))
 
 (defn- set-model-value!
   [^Slider slider value]
@@ -166,8 +168,8 @@
 
 (defn slider
   "A :slider whose drag is one gesture, one undo step, ended by release, focus or window
-   loss, or its :gesture :label or :source-id changing; a key's change is a discrete edit,
-   the model's value coming back none."
+   loss, or its :gesture :label or :source-id changing; its keys' changes, each soon after
+   the last, are one step too, the model's value coming back none."
   [{:keys [gesture value] :as props}]
   (wrap-owner {:fx/type with-slider-props
                :props {:gesture gesture :model-value value}

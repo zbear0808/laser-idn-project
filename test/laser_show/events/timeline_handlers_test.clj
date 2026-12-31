@@ -1,5 +1,6 @@
 (ns laser-show.events.timeline-handlers-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.set :as set]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
@@ -1303,16 +1304,38 @@
       (is (nil? (auto-sel cleared)))
       (is (seq (open-lanes cleared)) "the envelope stays open"))))
 
-(deftest one-time-selection-at-a-time-test
-  (let [view #(select-keys (get-in % [:ui :timeline-editor u]) [:auto-selection :time-selection])
-        select-time #(:state (run % {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}))
-        s0 (auto-sel-state)]
-    (is (= [:auto-selection] (keys (view (select-auto s0)))))
-    (is (= [:time-selection] (keys (view (select-time (select-auto s0))))) "time on a track replaces a lane's, so ⌘C copies the clips")
-    (is (= [:auto-selection] (keys (view (select-auto (select-time s0) :lanes [track-lane])))) "and a lane's replaces a track's")
-    (doseq [mode [:replace :add :toggle]]
-      (is (empty? (view (:state (run (select-time s0) {:event/type :timeline/select-items :ids [pa-c1] :mode mode}))))
-          (str "a clip selected with " mode ": Delete follows the clip, not the time selected before")))))
+(deftest one-current-selection-test
+  (let [live (fn [s] (into #{} (keep (fn [[k v]] (when (seq v) k)))
+                           (select-keys (get-in s [:ui :timeline-editor u]) [:selection :auto-selection :auto-point :time-selection :range])))
+        do! (fn [s event] (:state (run s event)))
+        time {:event/type :timeline/select-time :from 1.0 :to 3.0 :lanes [{:track pa-t1}]}
+        range {:event/type :timeline/select-range :track-id pa-t1 :start 1.0 :end 3.0}
+        clip {:event/type :timeline/select-items :ids [pa-c2] :mode :replace}
+        point {:event/type :timeline/select-point :lane track-lane :beat 0.0 :index 0}
+        s0 (-> (auto-sel-state)
+               (assoc-in [:ui :timeline-editor u :selection] #{pa-c1})
+               (update-in [:chains :shows u] model/apply-op {:op :set-loop :enabled? true :start 0.0 :duration 4.0}))]
+    (doseq [[label event expected]
+            [["a clip" clip #{:selection}]
+             ["a clip added" (assoc clip :mode :add) #{:selection}]
+             ["a clip toggled" (assoc clip :mode :toggle) #{:selection}]
+             ["a clip added to the show" {:event/type :timeline/add-preset-to-track :item-id :star :track-id pa-t1 :start 20.0} #{:selection}]
+             ["a clip's effect" {:event/type :timeline/reveal-effect :clip-id pa-c1 :node-id pa-e1} #{:selection}]
+             ["nothing" {:event/type :timeline/clear-selection} #{}]
+             ["time" time #{:time-selection}]
+             ["the loop" {:event/type :timeline/select-loop} #{:time-selection}]
+             ["a range for takes" range #{:range}]]
+            [before s] {"automation" (select-auto s0 :lanes [track-lane]) "time" (do! s0 time)}]
+      (is (= expected (live (do! s event))) (str label ", after " before)))
+    (is (= #{:time-selection} (live (-> s0 (do! range) (do! time)))) "time, after a range")
+    (is (= #{:time-selection} (live (-> s0 (do! (assoc time :to 1.0)) (do! {:event/type :timeline/nudge-selection :direction :right :extend? true}))))
+        "Shift+arrow gives the time a length: it replaces the clips")
+    (doseq [event [time range]]
+      (is (= #{:auto-selection} (live (select-auto (do! s0 event) :lanes [track-lane]))) "automation, after time or a range")
+      (is (= #{:auto-point} (live (-> s0 (do! event) (do! point)))) "a point, after time or a range"))
+    (is (= #{:auto-point :selection} (live (do! s0 point))) "a point keeps the clips too")
+    (is (= #{:auto-selection :selection} (live (select-auto s0)))
+        "automation keeps the clips, whose effects' card stays open")))
 
 (deftest move-automation-selection-test
   (let [s1 (select-auto (auto-sel-state))
@@ -1325,7 +1348,6 @@
 (deftest prune-drops-a-gone-lane-from-the-selection-test
   (let [s1 (select-auto (auto-sel-state) :lanes [env-lane track-lane])]
     (is (= [track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/toggle-clip-effects :clip-id pa-c1}))))) "its clip's effects closed")
-    (is (= [env-lane track-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
     (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7}})))))
         "removing the effect drops its track envelope lane")
     (let [only-env (select-auto (auto-sel-state))]
@@ -1695,6 +1717,73 @@
     (is (some? (:clipboard/write cut-res)))
     (is (= [[0.0 4.0]] (mapv (juxt :timeline/start :timeline/duration) (filter #(= pa-t1 (:track-id %)) (:items (show-of s1))))))
     (is (= [[0.0 2.0] [2.0 8.0]] (sort-by first (mapv (juxt :timeline/start :timeline/duration) pasted))))))
+
+(def ^:private pa-t2 #uuid "00000000-0000-4000-8000-0000000f0002")
+
+(defn- picked-state
+  [middle]
+  (let [clip (fn [id preset-id track from to]
+               {:id id :type :preset :preset-id preset-id :track-id track :enabled? true :params {} :effects []
+                :timeline/start from :timeline/duration (- to from)})]
+    (-> (show-state (model/normalize-timeline-cue
+                     {:editor-type :timeline
+                      :tracks [{:id pa-t1 :type :track :name "Track 1"} {:id pa-t2 :type :track :name "Track 2"}]
+                      :items [(clip :a :circle pa-t1 0.0 4.0)
+                              (apply clip :m :square pa-t1 middle)
+                              (clip :b :triangle pa-t1 8.0 12.0)
+                              (clip :n :wave pa-t1 25.0 27.0)
+                              (clip :x :star pa-t2 2.0 10.0)]}))
+        (assoc-in [:ui :timeline-editor u :selection] #{:a :b})
+        (assoc-in [:ui :timeline-editor u :cursor-beat] 20.0))))
+
+(defn- clip-spans [s]
+  (into #{} (map (fn [{:keys [preset-id type] :timeline/keys [start duration]}] [(or preset-id type) start (+ start duration)]))
+        (:items (show-of s))))
+
+(deftest clip-commands-take-the-picked-clips-alone-test
+  (doseq [[layout middle] {"a clip between them" [5.0 7.0] "a clip over them both" [2.0 10.0]}
+          :let [s0 (picked-state middle)
+                do! (fn [s type & {:as more}] (:state (run s (merge {:event/type type} more))))
+                all (clip-spans s0)
+                picked #{[:circle 0.0 4.0] [:triangle 8.0 12.0]}
+                rest-of (set/difference all picked)
+                pasted (-> s0 (do! :timeline/copy-region) (do! :timeline/paste-region))
+                at-20 (into all [[:circle 20.0 24.0] [:triangle 28.0 32.0]])]]
+    (testing layout
+      (is (= rest-of (clip-spans (do! s0 :timeline/cut-region))) "Cut leaves the others whole")
+      (is (= at-20 (clip-spans pasted)) "Copy, then Paste: the two, as far apart")
+      (is (= all (clip-spans (do! pasted :timeline/cut-region))) "what was pasted is picked, not the time it spans")
+      (is (= (into all [[:circle 12.0 16.0] [:triangle 20.0 24.0]]) (clip-spans (do! s0 :timeline/duplicate-region))) "Duplicate")
+      (is (= at-20 (clip-spans (do! s0 :timeline/copy-move-clips :clip-ids #{:a :b} :delta 20.0))) "Alt-drag")))
+  (let [s0 (picked-state [5.0 7.0])
+        others #{[:star 2.0 10.0] [:wave 25.0 27.0]}]
+    (is (= (conj others [:group 0.0 12.0]) (clip-spans (:state (run s0 {:event/type :timeline/consolidate}))))
+        "Consolidate merges the whole stretch")
+    (is (= others (clip-spans (:state (run (-> (assoc-in s0 [:ui :timeline-editor u :selection] #{})
+                                               (assoc-in [:ui :timeline-editor u :time-selection] {:from 0.0 :to 12.0 :lanes [{:track pa-t1}]}))
+                                           {:event/type :timeline/cut-region}))))
+        "Cut of a time selection takes all in it"))
+  (testing "a recorded clip's press goes with it, and adds no time where it outlasts the clip"
+    (let [recorded {:session :rec-1 :pass 1}
+          s0 (update-in (picked-state [5.0 7.0]) [:chains :shows u :items]
+                        (fn [items]
+                          (conj (mapv #(cond-> % (= :a (:id %)) (assoc :recorded (assoc recorded :role :hit))) items)
+                                {:id :p :type :press :role :hit :press {:src :input} :track-id pa-t1 :recorded recorded
+                                 :timeline/start 0.0 :timeline/duration 6.0})))
+          s0 (assoc-in s0 [:chains :shows u :tracks 0 :effects]
+                       [{:id pa-e7 :effect-id :scale :enabled? true :params {} :automation {:x-scale [[0.0 0.2] [5.0 0.8] [6.0 0.4]]}}])
+          starts (fn [s] (sort-by (juxt first (comp str second))
+                                  (keep #(when (or (= :press (:type %)) (= :circle (:preset-id %))) [(:timeline/start %) (:type %)]) (:items (show-of s)))))]
+      (doseq [picked [#{:a} #{:a :p}]
+              :let [do! (fn [s type] (:state (run s {:event/type type})))
+                    s0 (assoc-in s0 [:ui :timeline-editor u :selection] picked)
+                    cut (do! s0 :timeline/cut-region)
+                    pasted (-> s0 (do! :timeline/copy-region) (do! :timeline/paste-region))]]
+        (testing (pr-str picked)
+          (is (= [] (starts cut)))
+          (is (some #{[5.0 0.8]} (get-in (show-of cut) [:tracks 0 :effects 0 :automation :x-scale])) "automation after the clip stays")
+          (is (= [[0.0 :preset] [0.0 :press] [4.0 :preset] [4.0 :press]] (starts (do! s0 :timeline/duplicate-region))))
+          (is (= 24.0 (get-in pasted [:ui :timeline-editor u :cursor-beat])) "Paste ends where the clip does"))))))
 
 (deftest deactivate-toggles-clip-muted-test
   (let [s0 (assoc-in (show-state (pa-show)) [:ui :timeline-editor u :selection] #{pa-c1})
