@@ -160,7 +160,7 @@
   [show {:keys [clip-id track-id] :as owner} effects envelope-op next-id]
   (reduce (fn [show {:keys [envelope] :as effect}]
             (let [effect-id (next-id :effect)
-                  owner-id (if clip-id clip-id track-id)
+                  owner-id (or clip-id track-id)
                   added (model/apply-op show (merge {:op :add-effect :new-ids {owner-id effect-id}}
                                                     (if clip-id {:clip-ids #{clip-id}} owner)
                                                     (select-keys effect [:effect-id :params])))]

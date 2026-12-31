@@ -25,6 +25,7 @@
   (testing "off the sixteenths: the nearest, never empty; a saved number that is no place in a show still has a text"
     (is (= "9–12" (bars/range-text 32.1 47.95)))
     (is (= "9.1.1" (bars/range-text 32.0 32.05)))
+    (is (= ["9.2.2" "9.2.1"] [(bars/range-text 33.2 33.5) (bars/bar-beat-sub 33.2)]) "a readout names the sixteenth it is in")
     (is (every? string? [(bars/range-text -8.0 1e300) (bars/range-text 1e300 1e301)])))
   (testing "in a sentence"
     (is (= ["bars 9–12" "bar 9"] [(bars/range-name 32.0 48.0) (bars/range-name 32.0 36.0)]))))

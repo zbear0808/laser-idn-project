@@ -12,6 +12,10 @@
            [javafx.scene.control ComboBox]
            [javafx.util StringConverter]))
 
+(def mixed
+  "What a control shows for a value the items it edits don't share (its :mixed?)."
+  "Mixed")
+
 (defn id-text
   "An id as part of a node id: a keyword's name, else the id as text."
   [id]

@@ -1,5 +1,5 @@
 (ns laser-show.timeline.bars
-  "A range of beats as the bars an operator says: \"9–12\" is the start of bar 9 to the
+  "Beats as the bars an operator says. A range \"9–12\" is the start of bar 9 to the
    end of bar 12. A place is bar[.beat[.sixteenth]], each from 1, and a range includes
    the last one it names. Pure."
   (:require [clojure.string :as str]
@@ -29,6 +29,12 @@
   (str/join "." (take depth [(inc (quot at per-bar))
                              (inc (quot (rem at per-bar) per-beat))
                              (inc (rem at per-beat))])))
+
+(defn bar-beat-sub
+  "The sixteenth beats is in, as the readouts write it: bar.beat.sixteenth, rounded down
+   where a range takes the nearest."
+  [beats]
+  (place (long (Math/floor (* (double per-beat) (max 0.0 (double beats))))) 3))
 
 (defn- length-at
   ^long [^long depth]

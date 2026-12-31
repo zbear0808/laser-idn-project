@@ -99,10 +99,6 @@
       (str (long d))
       (str d))))
 
-(def mixed-text
-  "What a control shows for a value the items it edits don't share (its :mixed?)."
-  "Mixed")
-
 (defn param-slider
   "A numeric parameter's slider and text field (int-slider for :int): a modulator shows
    its static value, a stored value that isn't finite the default (static-value); after
@@ -132,7 +128,7 @@
                {:fx/type number-field
                 :id (str "param-" (name param-key) "-field")
                 :text (cond
-                        mixed? mixed-text
+                        mixed? view-text/mixed
                         is-int? (int-text value)
                         :else (format "%.2f" (double value)))
                 :pref-width 55
@@ -162,7 +158,7 @@
                                                :id (str "param-" (name param-key) "-choice")
                                                :items (vec choices)
                                                :pref-width (if labels 180 150)}
-                                        mixed? (assoc :prompt-text mixed-text))
+                                        mixed? (assoc :prompt-text view-text/mixed))
                                       [choice-text labels])})))
 
 (defn- param-checkbox

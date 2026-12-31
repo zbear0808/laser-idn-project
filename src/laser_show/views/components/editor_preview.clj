@@ -4,10 +4,10 @@
   (:require [clojure.tools.logging :as log]
             [laser-show.services.editor-picture :as editor-picture]
             [laser-show.state.core :as state]
+            [laser-show.timeline.bars :as bars]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.measured :as measured]
-            [laser-show.views.components.preview :as preview]
-            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
+            [laser-show.views.components.preview :as preview])
   (:import [javafx.scene Node]))
 
 (def ^:private redraw-ms 33)
@@ -20,7 +20,7 @@
     stale? ""
     paused? "Paused"
     live? "Playing"
-    :else (str (toolbar/bar-beat-sub beat) " · not sent")))
+    :else (str (bars/bar-beat-sub beat) " · not sent")))
 
 (defn- draw-or-say!
   [canvas picture pane]

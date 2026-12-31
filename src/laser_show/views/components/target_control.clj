@@ -10,7 +10,8 @@
             [laser-show.routing.targets :as targets]
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.vibes :as vibe-subs]
-            [laser-show.views.components.applied-value :as applied-value]))
+            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.text :as view-text]))
 
 (def ^:private every-row-scopes #{:item :group :track :clip :cue :column :show})
 
@@ -150,7 +151,7 @@
                                 :cue-key (when (= :cue scope) cue-key) :steps? (some? steps)))
         own (targets/normalize-target own)
         text (cond
-               mixed? "Mixed"
+               mixed? view-text/mixed
                (and (nil? own) (= :show scope)) "All"
                :else (chip-text names own inherited compact? steps))]
     (cond-> {:fx/type :menu-button

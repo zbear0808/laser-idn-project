@@ -17,6 +17,7 @@
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.bars :as bars]
             [laser-show.timeline.poses :as poses]
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shared-effects :as shared-effects]
@@ -27,8 +28,7 @@
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.visual-editors.timeline.add-automation :as add-automation]
             [laser-show.views.components.visual-editors.timeline.drop :as drop]
-            [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
-            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar])
+            [laser-show.views.components.visual-editors.timeline.inspector :as inspector])
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
            [javafx.scene Node Parent]
@@ -78,7 +78,7 @@
    :style-class ["toggle-button" "tl-device-write"]
    :focus-traversable false
    :min-width :use-pref-size
-   :text (if (and write? beat) (str "◆ " (toolbar/bar-beat-sub beat)) "◆")
+   :text (if (and write? beat) (str "◆ " (bars/bar-beat-sub beat)) "◆")
    :selected (boolean write?)
    :disable (or (empty? (effects/automatable-params effect-def)) (boolean (get-in effect [:keyframe-modulator :enabled?])))
    :tooltip {:fx/type :tooltip
@@ -94,7 +94,7 @@
    :style-class ["button" "tl-device-write"]
    :focus-traversable false
    :min-width :use-pref-size
-   :text (str "+◆ " (toolbar/bar-beat-sub beat))
+   :text (str "+◆ " (bars/bar-beat-sub beat))
    :tooltip {:fx/type :tooltip :text "Add a pose at the insert marker: every value as it plays there, for the editor below to change"}
    :on-action {:event/type :timeline/add-pose :show-id show-id :clip-id clip-id :effect-instance-id (:id effect)}})
 
