@@ -118,6 +118,13 @@
       (input :note-on 3000)
       (is (latching-rt :estop?))
       (is (= (dark-latch/generation) (latching-rt :latch-gen))))
+    (testing "two presses at once, handled in the other order, leave the newest: an older one could never release the latch"
+      (let [queued (atom [])
+            press (latching/latching #(swap! queued conj %))]
+        (dotimes [_ 2]
+          (press {:event/type :vibe/press :role :blackout :input-time 4000}))
+        (run! events/event-handler (rseq @queued))
+        (is (= (dark-latch/generation) (latching-rt :latch-gen)))))
     (testing "a press its handler plays nothing for still leaves its generation"
       (let [w (latching/wrap-latch-gen (constantly {}))
             s (domains/build-initial-state)]
