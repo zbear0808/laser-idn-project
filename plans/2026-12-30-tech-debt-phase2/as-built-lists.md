@@ -12,7 +12,7 @@ Branch `tech-debt-phase2/lists`, base `6db522e6b`. All three phases, and the doc
 | `b52e8326e` | The lock's Reroute rows as list events, on the old code |
 | `3982c17bf` | Two retrigger tests name no effect that isn't there (see Deviations) |
 | `4957d7e2e` | Phase 3: one address, one event; docs, plorer skill |
-| the next one | Deslop: `list-handlers/select-sole`, used by both `open-editor`s |
+| `031d9e537` | Deslop: `list-handlers/select-sole`, used by both `open-editor`s |
 
 ## Red first
 
@@ -23,7 +23,7 @@ Branch `tech-debt-phase2/lists`, base `6db522e6b`. All three phases, and the doc
 
 ## Tests, at the last source commit
 
-- Unit, warm JVM: 45 namespaces, 865 tests, 0 failures. Before the deslop commit also `services.open-sweep`, `events.{recording-handlers,rig-handlers,zone-step-handlers,core}`, `views.vibes-desc`, `animation.chain-paths`.
+- Unit, warm JVM: 44 namespaces, 865 tests, 0 failures. Before the deslop commit also `services.open-sweep`, `events.{recording-handlers,rig-handlers,zone-step-handlers,core}`, `views.vibes-desc`, `animation.chain-paths`.
 - UI, fresh JVM: `cue-chain-list clipboard item-effects calibration-editor projectors-layout modulator-editor dialogs zones dark-controls main-window timeline-editor canvas-interaction color-picker compact-editors preset-param-editor setup-dialogs transform-clamp grid reroute`: 238 tests, 0 failures.
 - kondo (`src test scripts`, `dev`, `.agents/skills`) clean; reflection check passes. Render counts in `chain-editor-subscriptions-test` didn't change.
 - Not run: the full suites, any 200-seed sweep (`history-walk-test` now deletes, groups, reorders and selects list items: sweep `UNDO_FUZZ_SEEDS=200`), the UI gallery (its two rename events changed; only linted).
@@ -44,7 +44,7 @@ Branch `tech-debt-phase2/lists`, base `6db522e6b`. All three phases, and the doc
 
 ## The shared stash
 
-This lane used `git stash` seven times up to about 19:15, the last ones when two other lanes' entries crossed. Checked after the integrator's message, by file list for the commits and for the uncommitted tree, and by reading the hunks of the shared files: nothing in `input/`, `state/core.clj`, the settings cards, `animation/effects.clj` or the scorecard, no foreign hunk, no missing work, and the stash list was empty. The unit and UI runs above came after it. No stash since.
+This lane used `git stash` five times up to about 19:15, the last ones when two other lanes' entries crossed. Checked after the integrator's message, by file list for the commits and for the uncommitted tree, and by reading the hunks of the shared files: nothing in `input/`, `state/core.clj`, the settings cards, `animation/effects.clj` or the scorecard, no foreign hunk, no missing work, and the stash list was empty. The unit and UI runs above came after it. No stash since.
 
 ## Seen, not mine
 
