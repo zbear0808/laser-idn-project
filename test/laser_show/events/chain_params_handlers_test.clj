@@ -12,7 +12,6 @@
    [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.chain.params :as params]
-   [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.events.helpers :as h]
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
@@ -102,16 +101,6 @@
                                                            :fx/event 0.9
                                                            :value 0.1})]
       (is (= 0.9 (get-in result (tg/fx-path result [0 0] :items 0 :params :amount)))))))
-
-(deftest keyframe-set-normalize-false-test
-  (let [result (keyframe/handle {:event/type :keyframe/set-normalize
-                                 :domain :effect-chains
-                                 :entity-key (tg/fid 0 0)
-                                 :effect-path [0]
-                                 :normalize? false
-                                 :state state})]
-    (is (false? (get-in (:state result) (tg/fx-path (:state result) [0 0] :items 0
-                                :keyframe-modulator :normalize?))))))
 
 (def ^:private projector-config (chain-paths/chain-config :projector-effects :p1))
 

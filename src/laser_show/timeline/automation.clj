@@ -157,7 +157,6 @@
   [fx]
   (-> fx
       (normal-key :automation normal-envelope)
-      (normal-key :modulation normal-envelope)
       (normal-key :automation-off normal-off)))
 
 (defn normal-item

@@ -1,6 +1,7 @@
 (ns laser-show.ui-test.file-browser-test
-  "The file browser left of the cue and effects grids: This Project, Places, a cue, .ild or
-   .svg dragged onto a cue cell, an effect file onto an effects cell, a cell dragged into a folder."
+  "The file browser left of the cue and effects grids: This Project, Places, a cue
+   file and an example dragged onto a cue cell, an effect file onto an effects cell, a cell
+   dragged into a folder."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -9,12 +10,10 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.test-support.grid :as tg]
             [laser-show.test-support.files :as test-files]
-            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [java.io File]
-           [java.nio.file Files OpenOption]
            [javafx.scene Node Parent]
            [javafx.scene.control Labeled MenuItem]
            [javafx.scene.input KeyCode TransferMode]))
@@ -71,34 +70,6 @@
         (ui/wait-for! #(cell-content? 2 3))
         (is (= "Tunnel" (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [2 3] :name))))
         (ui/wait-for! #(some? (ui/first-node "#grid-row-letter-4")))))))
-
-(deftest ^:os-specific drag-ild-onto-cell-test
-  (with-project
-    (fn [^File dir]
-      (let [path (str (io/file dir "logo.ild"))]
-        (Files/write (.toPath (io/file path)) (ilda-support/fixture-bytes "GHOST.ild") ^"[Ljava.nio.file.OpenOption;" (make-array OpenOption 0))
-        (open-browser!)
-        (ui/fire-drop! (ui/first-node "#grid-cell-1-2")
-                       (dd/drag-content :browser-file {:path path :kind :ilda}) 20 20 :mode TransferMode/COPY)
-        (ui/wait-for! #(cell-content? 1 2))
-        (is (= :ilda (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [1 2] :items 0 :preset-id))))))))
-
-(deftest ^:os-specific drag-svg-onto-cell-test
-  (with-project
-    (fn [^File dir]
-      (let [path (str (io/file dir "club.svg"))]
-        (io/copy (io/file "test-resources/svg/rect.svg") (io/file path))
-        (open-browser!)
-        (ui/click-node! (ui/robot) (row-named (str "This Project · " (.getName dir))))
-        (ui/wait-for! #(some? (row-named "club.svg")))
-        (is (= {:accepted? true :completed? true}
-               (ui/fire-drop! (ui/first-node "#grid-cell-1-2")
-                              (dd/drag-content :browser-file {:path path :kind :svg}) 20 20
-                              :mode TransferMode/COPY :gesture-source (row-named "club.svg"))))
-        (ui/wait-for! #(cell-content? 1 2))
-        (is (= [:ilda {:name "club.svg" :frames 1}]
-               (let [item (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [1 2] :items 0))]
-                 [(:preset-id item) (select-keys (get-in item [:params :file]) [:name :frames])])))))))
 
 (deftest ^:os-specific drag-cell-into-folder-test
   (with-project
@@ -205,20 +176,6 @@
         (ui/wait-for! #(.isFile (io/file dir "Red.edn")))
         (ui/wait-for! #(some? (row-named "Red.edn")))
         (is (fb-effects-content? 0 0) "the cell stays")))))
-
-(deftest ^:os-specific drag-example-effect-onto-effects-cell-test
-  (open-browser!)
-  (fb-effects-tab!)
-  (ui/wait-for! #(ui/visible? "#browser-effects-color-1"))
-  (ui/scroll-into-view! "#browser-effects-color-1")
-  (ui/click-node! (ui/robot) (ui/first-node "#browser-effects-color-1"))
-  (ui/wait-for! #(some? (row-named "Orange")))
-  (is (= {:accepted? true :completed? true}
-         (ui/fire-drop! (ui/first-node "#effects-cell-4-2")
-                        (dd/drag-content :browser-effect-file {:path "examples/effects/color-1/" :kind :example-effect :example-cell [1 0]}) 20 20
-                        :mode TransferMode/COPY :gesture-source (row-named "Orange"))))
-  (ui/wait-for! #(fb-effects-content? 4 2))
-  (is (= ["Orange" false] ((juxt :name :active?) (get-in (state/get-raw-state) (tg/fx-path (state/get-raw-state) [4 2]))))))
 
 (deftest ^:os-specific save-effects-to-project-folder-test
   (events/write-state! tg/with-fx [1 0] fb-red)

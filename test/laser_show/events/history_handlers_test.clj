@@ -667,10 +667,12 @@
         s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})
         s2 (pipeline/run-event s1 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 8.0}})
-        s3 (pipeline/run-event s2 {:event/type :edit/undo})]
+        s3 (pipeline/run-event s2 {:event/type :edit/undo})
+        s4 (pipeline/run-event s3 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? false}})]
     (is (== 8.0 (get-in s2 [:chains :shows timeline-u :items 0 :timeline/start])))
     (is (== 0.0 (get-in s3 [:chains :shows timeline-u :items 0 :timeline/start])) "the move is undone")
-    (is (true? (get-in s3 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])) "the mute stays")))
+    (is (true? (get-in s3 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])) "the mute stays")
+    (is (not (contains? (get-in s4 [:chains :shows timeline-u :tracks 0 :items 0]) :muted?)) "unmuted, the key goes")))
 
 (deftest apply-op-single-undo-entry-test
   (let [s0 (timeline-state)

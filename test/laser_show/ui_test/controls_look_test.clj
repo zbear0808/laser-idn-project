@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.controls-look-test
+(ns laser-show.ui-test.controls-look-test
   "Controls keep one height and their whole text: a field beside a dropdown, and the
    toolbar's buttons in a narrow window. Which rule wins: a lit control keeps its own
    colour under the pointer."
@@ -22,13 +22,13 @@
   [selector]
   (ui/on-fx-thread #(.getHeight ^Region (ui/first-node selector))))
 
-(deftest fields-dropdowns-and-buttons-are-one-height-test
+(deftest ^:os-specific fields-dropdowns-and-buttons-are-one-height-test
   (events/dispatch! {:event/type :ui/set-active-tab :tab-id :shows})
   (ui/assert-visible! "#shows-search")
   (let [heights (map look-height ["#shows-search" "#shows-scope" "#shows-new"])]
     (is (<= (- (apply max heights) (apply min heights)) 3.0) (pr-str heights))))
 
-(deftest the-toolbar-shows-its-words-in-a-narrow-window-test
+(deftest ^:os-specific the-toolbar-shows-its-words-in-a-narrow-window-test
   (doseq [width [1000 1024]]
     (ui/set-size! (ui/main-window) width 700)
     (testing width
@@ -53,7 +53,7 @@
       (.applyCss root)
       [(some-> node .getBackground .getFills last .getFill) (.getTextFill node)])))
 
-(deftest a-lit-control-keeps-its-colour-under-the-pointer-test
+(deftest ^:os-specific a-lit-control-keeps-its-colour-under-the-pointer-test
   (let [{:keys [orange red bg-base blue]} theme/base-colors
         toggle #(ToggleButton.)
         button #(Button.)

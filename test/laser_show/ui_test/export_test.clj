@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.export-test
+(ns laser-show.ui-test.export-test
   "Export with an add-on's exporter from a cue's, a show's or an effects cell's menu:
    its own item, its settings in the dialog, and the file where the chooser says (the
    events are events.export-handlers-test's, the bytes services.export-test's)."
@@ -43,7 +43,7 @@
 (defn- row-menu []
   (ui/on-fx-thread #(.getContextMenu ^Control (ui/query (str "#shows-row-" intro)))))
 
-(deftest export-a-cue-test
+(deftest ^:os-specific export-a-cue-test
   (let [dir (test-files/temp-dir! "export-ui")
         written (File. dir "cell.txt")]
     (try
@@ -72,7 +72,7 @@
         (exporter/unregister! :acme/points)
         (test-files/delete-tree! dir)))))
 
-(deftest the-other-menus-open-it-too-test
+(deftest ^:os-specific the-other-menus-open-it-too-test
   (with-exporter!)
   (testing "every cue, from a cue's menu"
     (export-with! #(cell-menu "#grid-cell-0-0") "cue" "page")

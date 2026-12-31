@@ -7,7 +7,7 @@
   (is (= 3 (phrases/whole-long 3.0)))
   (is (= -4 (phrases/whole-long -4)))
   (is (= Long/MIN_VALUE (phrases/whole-long -9.223372036854775808E18)) "-2^63 is a long")
-  (is (nil? (phrases/whole-long 9.223372036854775808E18)) "2^63 isn't (merged review D #4)")
+  (is (nil? (phrases/whole-long 9.223372036854775808E18)) "2^63 isn't")
   (is (nil? (phrases/whole-long 2.5)))
   (is (nil? (phrases/whole-long ##NaN)))
   (is (nil? (phrases/whole-long ##Inf)))

@@ -231,7 +231,7 @@
       (let [frame [[0.0 0.0 1.0 1.0 1.0]]
             dim (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
             chain! (fn [& fx] (points/run-chain frame {:effects (vec fx)}))]
-        (testing "review 03 #16: a NaN amount darkens the point, and [:effect-params id] says why"
+        (testing "a NaN amount darkens the point, and [:effect-params id] says why"
           (is (Double/isNaN (double (nth (first (chain! (dim :a ##NaN))) 2))))
           (is (= #{[:effect-params :a]} (set (keys (output-errors/snapshot)))))
           (is (re-find #"Intensity" (:message (get (output-errors/snapshot) [:effect-params :a])))))
@@ -503,7 +503,7 @@
                               times)
         errors (output-errors/snapshot)]
     (is (= {} errors))
-    (is (d-same-frames? plain keyed) "review 03 #7: under identical keyframes, the frames of no keyframes, its Seconds and Reverse kept")
+    (is (d-same-frames? plain keyed) "under identical keyframes, the frames of no keyframes, its Seconds and Reverse kept")
     (is (not= (d-trace-frames (assoc d-trace-params :time-unit :beats :direction :forward) nil times) plain)
         "the choices change the frames, so the test can see them")))
 
@@ -516,7 +516,7 @@
                   [frames (output-errors/snapshot)]))
         [good] (keyed (kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6}))]
     (is (not (d-same-frames? (d-trace-frames d-trace-params nil times) good)) "the keyframes animate Tail Length, so the cases can see it")
-    (testing "review 03 #7: a number the effect declares reads as the editor shows each keyframe, so text where it goes, or none, is its default there (Period 1.0, Tail Length 0.3), and the key still runs along the points"
+    (testing "a number the effect declares reads as the editor shows each keyframe, so text where it goes, or none, is its default there (Period 1.0, Tail Length 0.3), and the key still runs along the points"
       (doseq [[odd shown] [[[(kf 0.0 {}) (kf 1.0 {:period "2"})] [(kf 0.0 {}) (kf 1.0 {:period 1.0})]]
                            [[(kf 0.0 {:period "2"}) (kf 1.0 {})] [(kf 0.0 {:period 1.0}) (kf 1.0 {})]]
                            [[(lacking (kf 0.0 {}) :tail-length) (kf 1.0 {:tail-length 0.6})] [(kf 0.0 {:tail-length 0.3}) (kf 1.0 {:tail-length 0.6})]]
@@ -816,11 +816,3 @@
     (is (effects/constant-zero? (r {:type :sine :min 0.0 :max 0.0 :period 1.0})) "a global modulator at 0")
     (is (not-any? effects/constant-zero? (map r [0.5 -1 ##NaN {:type :pos-x :min 0.0 :max 1.0}]))
         "a number that isn't 0, and a per-point modulator")))
-
-(deftest modulation-alone-runs-and-handles-bad-base-test
-  (let [fx (scale-fx {:x-scale 1.0} {:modulation {:x-scale [[0.0 1.0]]}})
-        bad-fx (scale-fx {:x-scale ##NaN} {:modulation {:x-scale [[0.0 1.0]]}})]
-    (is (close? 5.0 (:x-scale (params-got fx clip-ctx)))
-        "modulation alone applies without :automation")
-    (is (Double/isNaN (double (:x-scale (params-got bad-fx clip-ctx))))
-        "non-finite base is skipped without crashing")))

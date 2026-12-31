@@ -1,4 +1,4 @@
-(ns ^:os-specific laser-show.ui-test.timeline-toolbar-test
+(ns laser-show.ui-test.timeline-toolbar-test
   "The timeline's top bar: too narrow, it tucks into » whose items do what the tucked
    controls do, all at one height; wide, nothing tucks. The show's name always shows and
    renames in place."
@@ -7,7 +7,6 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
-            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -145,7 +144,7 @@
 (defn- loop-on? []
   (boolean (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :loop :enabled?))))
 
-(deftest timeline-toolbar-tucks-what-doesnt-fit-test
+(deftest ^:os-specific timeline-toolbar-tucks-what-doesnt-fit-test
   (open-toolbar-editor-at! 960)
   (assert-bar-fits! 960)
   (assert-overflow-holds-the-tucked!)
@@ -213,7 +212,7 @@
 (defn- zoom-slider-pref []
   (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
 
-(deftest a-little-too-narrow-only-zoom-is-in-the-menu-test
+(deftest ^:os-specific a-little-too-narrow-only-zoom-is-in-the-menu-test
   (open-toolbar-editor-at! 1600)
   (let [gave-way? (loop [width 1580 gave-way? false]
                     (toolbar-size! width)
@@ -229,7 +228,7 @@
   [(ui/on-fx-thread #(.isSelected ^ToggleButton (in-editor "#timeline-tempo-lock")))
    (ui/on-fx-thread #(.isSelected ^CheckMenuItem (item-by-id (.getItems (overflow-button)) "timeline-overflow-tempo-lock")))])
 
-(deftest a-refused-tempo-lock-shows-what-applies-test
+(deftest ^:os-specific a-refused-tempo-lock-shows-what-applies-test
   (open-toolbar-editor-at! 1400)
   (let [robot (ui/robot)
         tempo #(get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :timeline/tempo-bpm))
@@ -253,7 +252,7 @@
 (defn- inspector-toggle-right []
   (nth (ui/scene-bounds (in-editor "#timeline-panel-toggle-right")) 2))
 
-(deftest timeline-toolbar-keeps-one-row-when-wide-test
+(deftest ^:os-specific timeline-toolbar-keeps-one-row-when-wide-test
   (open-toolbar-editor-at! 1600)
   (events/write-state! assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
   (testing "at 1600 px, the MTC chip showing, the panel toggles end the bar at the right"
@@ -267,24 +266,7 @@
                                      (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
                                                   (toolbar-buttons))))))))))
 
-(deftest timeline-chase-tooltips-name-the-timecode-source-test
-  (open-toolbar-editor-at! 1400)
-  (events/write-state! #(-> %
-                            (assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
-                            (assoc-in [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10"})))
-  (ui/wait-for! #(some? (in-editor "#timeline-mtc-chip")))
-  (let [tip (fn [id] (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (in-editor id) .getTooltip .getText)))
-        ids ["#timeline-to-start" "#timeline-play" "#timeline-stop"]]
-    (ui/wait-for! #(= "Following LTC (Settings → Timecode)" (tip "#timeline-play")))
-    (is (= (repeat 3 "Following LTC (Settings → Timecode)") (map tip ids)))
-    (testing "after BLACKOUT ▶ brings the light back, and only it"
-      (is (not (ui/enabled? "#timeline-play")))
-      (events/write-state! assoc-in [:vibe-runtime :blackout?] true)
-      (ui/wait-for! #(ui/enabled? "#timeline-play"))
-      (is (= "Play what BLACKOUT holds (Space)" (tip "#timeline-play")))
-      (is (not (or (ui/enabled? "#timeline-to-start") (ui/enabled? "#timeline-stop")))))))
-
-(deftest timeline-toolbar-fits-the-default-editor-test
+(deftest ^:os-specific timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
   (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
@@ -313,26 +295,7 @@
   (ui/wait-for! #(some? (popup-item-node text)))
   (ui/click-node! robot (popup-item-node text)))
 
-(deftest a-snap-value-off-the-list-shows-itself-test
-  (show-editor/new-show-from-cue! 0 0)
-  (ui/wait-for! show-editor/editor-shown?)
-  (let [reads! (fn [text] (is (ui/wait-for! #(= text (ui/combo-text "#timeline-snap-value")))))
-        snap! (fn [beats] (events/write-state! assoc-in [:ui :timeline-prefs :snap :value] beats))]
-    (reads! "1/16")
-    (testing "one the ruler's new list doesn't have"
-      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :time})
-      (reads! "0.250")
-      (events/dispatch! {:event/type :timeline/set-ruler-mode :mode :bars})
-      (reads! "1/16"))
-    (testing "one set while the list stays, then another, then a listed one"
-      (snap! 0.3)
-      (reads! "0.300")
-      (snap! 0.7)
-      (reads! "0.700")
-      (snap! 1.0)
-      (reads! "1/4"))))
-
-(deftest timeline-overflow-radios-keep-their-mark-test
+(deftest ^:os-specific timeline-overflow-radios-keep-their-mark-test
   (open-toolbar-editor-at! 640)
   (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-ruler"))
   (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-snap"))
@@ -355,29 +318,22 @@
 (defn- sub-item [^Menu menu id]
   (item-by-id (ui/on-fx-thread #(vec (.getItems menu))) id))
 
-(deftest record-quantization-radios-keep-their-mark-test
+(deftest ^:os-specific record-quantization-radios-keep-their-mark-test
+  (open-toolbar-editor-at! 1400)
+  (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400))
   (let [robot (ui/robot)
-        selected? #(ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.RadioMenuItem %)))
-        check! (fn [^MenuButton button path off]
-                 (testing (str "clicking " (last path) ", already chosen, leaves it marked")
-                   (is (selected? (off)))
-                   (ui/on-fx-thread #(.show button))
-                   (doseq [text path] (click-popup-item! robot text))
-                   (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isShowing button)))))
-                   (ui/wait-for! #(selected? (off)))
-                   (is (nil? (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :record])))))]
-    (open-toolbar-editor-at! 1400)
-    (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400))
-    (check! (in-editor "#timeline-quantize-menu") ["Record Quantization" "Off"]
-            #(-> (item-by-id (ui/on-fx-thread (fn [] (vec (.getItems ^MenuButton (in-editor "#timeline-quantize-menu")))))
-                             "timeline-record-quantization")
-                 (sub-item "timeline-record-quantization-off")))
-    (toolbar-size! 640)
-    (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-quantize"))
-    (check! (overflow-button) ["Quantize" "Record Quantization" "Off"]
-            #(-> (item-by-id (overflow-items) "timeline-overflow-quantize-menu")
-                 (sub-item "timeline-overflow-record-quantization")
-                 (sub-item "timeline-overflow-record-quantization-off")))))
+        ^MenuButton button (in-editor "#timeline-quantize-menu")
+        off-marked? (fn []
+                      (let [^javafx.scene.control.RadioMenuItem off
+                            (-> (item-by-id (ui/on-fx-thread #(vec (.getItems button))) "timeline-record-quantization")
+                                (sub-item "timeline-record-quantization-off"))]
+                        (ui/on-fx-thread #(.isSelected off))))]
+    (is (off-marked?))
+    (ui/on-fx-thread #(.show button))
+    (doseq [text ["Record Quantization" "Off"]] (click-popup-item! robot text))
+    (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isShowing button)))))
+    (is (ui/wait-for! off-marked?) "clicking Off, already chosen, leaves it marked")
+    (is (nil? (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :record])))))
 
 (defn- show-name [] (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 
@@ -391,7 +347,7 @@
                                                                   (in-editor "#timeline-show-name-label")))))
               "timeline-rename-show"))
 
-(deftest timeline-show-name-renames-in-the-bar-test
+(deftest ^:os-specific timeline-show-name-renames-in-the-bar-test
   (open-toolbar-editor-at! 1280)
   (let [robot (ui/robot)]
     (testing "a double-click on the name in the bar edits it in place; Enter renames the show"
@@ -420,18 +376,3 @@
                               (str/ends-with? (str shown) "...")
                               (< 3 (count shown))
                               (<= 0 x0) (<= x1 640))))))))
-
-(deftest loop-selection-test
-  (open-toolbar-editor-at! 1280)
-  (let [robot (ui/robot)
-        sid (show-editor/dialog-show)
-        t1 (:id (model/first-leaf-track
-                 (get-in (state/get-raw-state) (conj (shows/show-path sid) :tracks))))]
-    (events/dispatch! {:event/type :timeline/select-time :show-id sid
-                       :from 2.0 :to 6.0 :lanes [{:track t1 :take nil}]})
-    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:ui :timeline-editor sid :time-selection])))
-    (ui/focus! robot "#timeline-canvas")
-    (ui/press! robot (ui/shortcut-key-code) javafx.scene.input.KeyCode/L)
-    (ui/wait-for! #(= {:enabled? true :start 2.0 :duration 4.0}
-                      (select-keys (get-in (state/get-raw-state) (conj (shows/show-path sid) :loop))
-                                   [:enabled? :start :duration])))))

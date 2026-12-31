@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
+            [laser-show.test-support.desc :as desc]
             [laser-show.views.components.modulator-param-control :as mod-param]))
 
 (deftest the-modulatable-list-hides-what-a-flag-hides-test
@@ -22,7 +23,7 @@
 (deftest slider-reads-a-bad-saved-value-as-the-default-test
   (is (= [2.5 "2.50"] (hr-views-slider-shows {:type :float :default 1.0} 2.5)))
   (is (= [3.0 "3"] (hr-views-slider-shows {:type :int :default 1} 3)))
-  (testing "review 04 B1: NaN or an infinity shows the param's default, no throw"
+  (testing "NaN or an infinity shows the param's default, no throw"
     (is (= [1.0 "1.00"] (hr-views-slider-shows {:type :float :default 1.0} ##NaN)))
     (is (= [1.0 "1.00"] (hr-views-slider-shows {:type :float :default 1.0} ##Inf)))
     (is (= [4.0 "4"] (hr-views-slider-shows {:type :int :default 4} ##NaN)))
@@ -68,3 +69,17 @@
     (testing "calibration offers none of the ones that follow a press"
       (is (not-any? (ids :projector-effects) [:envelope :step :energy]))
       (is (every? (ids :cue-chains) [:envelope :step :energy])))))
+
+(deftest calibration-has-no-restart-on-test
+  (let [shows? (fn [domain id]
+                 (some? (desc/by-id (desc/render (desc/context (desc/starter-state))
+                                                 {:fx/type mod-param/modulator-param-control
+                                                  :param-key :amount
+                                                  :param-spec {:type :float :min 0.0 :max 3.0 :default 1.0}
+                                                  :current-value {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
+                                                  :on-change-event {:event/type :chain/update-param :domain domain}
+                                                  :modulator-event-base {:domain domain}})
+                                    id)))]
+    (is (= [true false] (map #(shows? :projector-effects %) ["modulator-amount-period" "modulator-amount-restart-on"]))
+        "calibration never sees a press")
+    (is (shows? :effect-chains "modulator-amount-restart-on"))))

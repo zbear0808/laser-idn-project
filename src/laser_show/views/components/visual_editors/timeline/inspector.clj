@@ -15,6 +15,7 @@
             [laser-show.subs :as subs]
             [laser-show.subs.shows :as show-subs]
             [laser-show.subs.timeline :as timeline-subs]
+            [laser-show.timeline.bars :as bars]
             [laser-show.timeline.clip-settings :as clip-settings]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
@@ -27,7 +28,6 @@
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.visual-editors.timeline.loop-range :as loop-range]
             [laser-show.views.components.visual-editors.timeline.notes :as notes]
-            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]
             [laser-show.views.components.visual-editors.timeline.viewport :as viewport]))
 
 (defn- op-event [show-id op]
@@ -47,7 +47,7 @@
   (let [value (double (or value 0.0))]
     {:fx/type commit-field/commit-field
      :id id
-     :text (if mixed? param-controls/mixed-text (format "%.2f" value))
+     :text (if mixed? text/mixed (format "%.2f" value))
      :pref-width 80
      :style-class field-classes
      :on-commit (fn [typed]
@@ -249,7 +249,7 @@
        :total (count clips)
        :rows (mapv (fn [clip]
                      {:id (:id clip) :name (clip-name clip) :start (model/clip-start clip)
-                      :at (toolbar/bar-beat-sub (model/clip-start clip)) :off? (true? (:muted? clip))})
+                      :at (bars/bar-beat-sub (model/clip-start clip)) :off? (true? (:muted? clip))})
                    clips)})))
 
 (defn- contents-row
@@ -361,7 +361,7 @@
                        :mixed? mixed?
                        :event {:event/type :timeline/update-clip-color :show-id show-id :clip-ids ids}
                        :pref-width 100}]
-               mixed? (conj (field-label param-controls/mixed-text))
+               mixed? (conj (field-label text/mixed))
                (< (count ids) total) (conj (assoc (field-label (str (count ids) " of " total " clips"))
                                                   :id "timeline-clips-color-count")))})
 

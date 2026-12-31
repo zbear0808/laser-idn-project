@@ -115,6 +115,17 @@
     (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :ungroup-track :track-id :f}}
            (action "timeline-track-ungroup")))))
 
+(deftest transport-tooltips-name-what-drives-the-show-test
+  (let [state (assoc-in (desc/starter-state) [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10"})
+        cue (model/normalize-timeline-cue {:editor-type :timeline :items [] :timeline/chase :mtc})
+        transport (fn [s] (let [tree (editor s cue)]
+                            (map (fn [id] [(boolean (:disable (desc/by-id tree id))) (desc/tooltip tree id)])
+                                 ["timeline-to-start" "timeline-play" "timeline-stop"])))
+        following [true "Following LTC (Settings → Timecode)"]]
+    (is (= [following following following] (transport state)))
+    (is (= [following [false "Play what BLACKOUT holds (Space)"] following] (transport (assoc-in state [:vibe-runtime :blackout?] true)))
+        "after BLACKOUT ▶ brings the light back, and only it")))
+
 (deftest toolbar-buttons-send-their-events-test
   (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
         tree (editor (desc/starter-state) cue)

@@ -86,7 +86,6 @@
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
              ["shortcut Shift U opens them mid-drag too" KeyCode/U {:shortcut? true :shift? true :dragging? true} value
               {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}]
-             ["U folds" KeyCode/U {} value {:dispatch (ev :timeline/toggle-fold-track) :consumed? true}]
              ["shortcut E splits at selection or cursor" KeyCode/E {:shortcut? true} selected
               {:dispatch (ev :timeline/split-region) :consumed? true}]
              ["shortcut E with nothing selected splits at cursor" KeyCode/E {:shortcut? true} value
@@ -395,6 +394,21 @@
 (defn- env-y [v] (+ 107.0 (* 90.0 (- 1.0 (double v)))))
 
 (defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
+
+(deftest an-envelope-lanes-menu-test
+  (let [lane [:envelope :c1 :e1 :x-scale]
+        menu (:menu (input/on-context-menu 200 (env-y 0.3) (env-value) nil))
+        event (fn [items id] (:event (item-of items id)))]
+    (is (= [:timeline-auto-copy :timeline-auto-paste :separator :timeline-auto-segment-shape :separator
+            :timeline-auto-shape-sine :timeline-auto-shape-triangle :timeline-auto-shape-saw :timeline-auto-shape-square
+            :timeline-auto-shape-ramp-up :timeline-auto-shape-ramp-down :timeline-auto-shape-adsr :separator
+            :timeline-auto-simplify :timeline-auto-clear]
+           (item-ids menu)))
+    (is (= [(ev :timeline/insert-shape :lane lane :shape :sine :cycles 1) (ev :timeline/simplify-automation :lane lane)
+            (ev :timeline/clear-automation :lane lane)]
+           (map #(event menu %) [:timeline-auto-shape-sine :timeline-auto-simplify :timeline-auto-clear])))
+    (is (= (ev :timeline/shape-automation :lane lane :beat 10.0 :shape :ease-in-out)
+           (event (:items (item-of menu :timeline-auto-segment-shape)) :timeline-auto-segment-ease-in-out)))))
 
 (deftest a-clips-disclosure-and-effect-row-test
   (let [v (env-value)

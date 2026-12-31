@@ -11,6 +11,7 @@
             [laser-show.subs.routing :as routing-subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.bars :as bars]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -211,7 +212,7 @@
     (let [r (or (u/seek #(= :track (:kind %)) rows) (first rows))]
       (.setTextAlign gc TextAlignment/LEFT)
       (.fillText gc (str "Double-click or drag a preset from the browser to add it (cursor at bar "
-                         (toolbar/bar-beat-sub cursor-beat) ")")
+                         (bars/bar-beat-sub cursor-beat) ")")
                  12 (+ (layout/row-y view r) (/ (:h r) 2.0) 4)))))
 
 (defn- draw-drop-preview!
@@ -468,7 +469,6 @@
      :style-class "tl-root"
      :top {:fx/type toolbar/toolbar
            :show-id show-id :title title :viewport viewport :zoom (:zoom view) :snap snap
-           :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
            :automation-mode? (boolean (:automation-mode? timeline-ui))
@@ -495,7 +495,7 @@
               :search browser-search
               :search-focus-n search-focus-n
               :selected browser-selected
-              :cursor-label (toolbar/bar-beat-sub cursor-beat)
+              :cursor-label (bars/bar-beat-sub cursor-beat)
               :insert-track-id insert-track-id
               :insert-track-name (:name (model/find-track tracks insert-track-id))
               :target target}

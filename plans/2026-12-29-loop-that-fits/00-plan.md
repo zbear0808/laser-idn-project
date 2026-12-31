@@ -164,3 +164,10 @@ What differed:
 **Left:** the 200-seed sweeps of the transport and recording walks (P1's), and the walk again (§5).
 
 **Master:** nothing had come in since `76e31d712` when P2 was done, so nothing changed for it.
+
+**After wave 3's reviews, 2026-12-30, `be9420e47` and `65ffa3034` on `timeline-panel/picture-loop`.**
+- **What Loop says is what it does** (review-w3-rest 2). `shows/loop-range` gives the range fitted into the show by `model/loop-inside`, the function the edit goes through. Red first: time selected over bars 76–79 or 61–68 of 64, a range saved before the show was cut to 4 bars, and an unreadable range with time selected, each named as it was and not as the press loops it. Rows in `every-switched-on-loop-stays-inside-its-show-test`.
+- **One place writes bar.beat.sixteenth** (review-w3-structure 2): `bar-beat-sub` is in `timeline/bars.clj`, still rounding down where a range takes the nearest. The preview, the inspector and the device chain no longer require the toolbar.
+- **The » menu's Loop** reads its tick from `loop-state`, as the button does (7); the `:loop-enabled?` prop is gone. `builtin_show.clj` has a plain `or`, and "Mixed" is `views.components.text/mixed` for all its users (9): `parameter-controls` requires `target-control`, so its own name for it couldn't be read there.
+
+**Master:** `cadfeb796` (the test audit) came in before these fixes. It touched none of this plan's `src/`. Two test files conflicted, `notes_test.clj` and `timeline_handlers_test.clj`: master's cut is kept (a note takes no effect is one row now), written with this branch's `:target-item-ids`.

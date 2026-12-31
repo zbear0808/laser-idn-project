@@ -56,7 +56,7 @@ Open the test at its file:line and read its assertions, not its name. For each:
    - **shrink to wiring**: keep one end-to-end check that the parts are connected (the event reaches the handler, the status reaches the card); the table goes to a unit test.
    - **delete as redundant**: a unit test already checks the same rows, and another long test already checks the wiring.
    - **keep**: it checks wiring, threading, timing, a real OS behaviour (clipboard, focus, drag and drop, a socket), or a regression that only shows end to end. Say which.
-5. **What would make the new test fail?** Name the change to src that the old test caught and the new one must still catch.
+5. **What would make the new test fail?** Name the change to src that the old test caught and the new one must still catch. A handler's test shows what an event does, not that the control sends it: before a UI test goes, name what lower down (a description test, a menu's data) goes red when the control sends another event, or add that row first.
 
 For a src candidate: the pure signature to extract, the shell left behind, the tests that then become unit tests (the `tests` rows whose reach holds it), and whether the pure part has a direct unit test now.
 

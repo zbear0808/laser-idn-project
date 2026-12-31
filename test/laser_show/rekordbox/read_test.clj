@@ -39,21 +39,6 @@
       (is (= #{} (rekordbox-read/usb-formats empty-dir)))
       (finally (test-files/delete-tree! empty-dir)))))
 
-(deftest reads-each-source-kind-test
-  (testing "export.pdb only"
-    (let [lib (rekordbox-read/read-source {:kind :usb :path pdb-stick})]
-      (is (= #{:pdb} (get-in lib [:source :formats])))
-      (is (contains? (:tracks lib) demo-1))
-      (is (nil? (:warnings lib)))))
-  (testing "OneLibrary only"
-    (let [lib (rekordbox-read/read-source {:kind :usb :path *stick*})]
-      (is (= #{:onelibrary} (get-in lib [:source :formats])))
-      (is (seq (:tracks lib)))))
-  (testing "XML"
-    (let [lib (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})]
-      (is (= #{:xml} (get-in lib [:source :formats])))
-      (is (seq (:tracks lib))))))
-
 (deftest stick-with-both-libraries-merges-test
   (let [stick (fixture/temp-stick!)]
     (try
@@ -92,6 +77,7 @@
         playlist-id (:id (first (:playlists lib)))
         analysed (rekordbox-read/with-analysis lib playlist-id)
         horn "t:/Contents/UnknownArtist/UnknownAlbum/HORN.wav"]
+    (is (nil? (:warnings lib)) "a stick with only export.pdb is no fault")
     (testing "the playlist's tracks get a first downbeat and signature"
       (is (= 25 (get-in analysed [:tracks demo-1 :first-beat-ms])))
       (is (re-matches #"[0-9a-f]{40}" (get-in analysed [:tracks demo-1 :signature]))))

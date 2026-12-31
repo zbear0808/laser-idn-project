@@ -25,7 +25,7 @@
 (defn cue-bpm
   "Tempo a cue plays at, a fallback chain: a timeline's locked tempo when it
    is usable (cue-timing/tempo), else global-bpm, so a hand-edited or
-   foreign file's text, 0 or ##Inf plays at the global BPM (review 03 #4)."
+   foreign file's text, 0 or ##Inf plays at the global BPM."
   [cue global-bpm]
   (or (when-some [t (:timeline/tempo-bpm cue)]
         (when (cue-chains/timeline-cue? cue) (cue-timing/tempo t)))

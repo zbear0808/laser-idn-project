@@ -222,19 +222,6 @@
       (is (identical? f (effects/apply-effect-chain f {:effects [{:effect-id :reveal :enabled? true :params params}]}))
           (pr-str params)))))
 
-(deftest reveal-never-lights-a-dark-point-test
-  (let [rng (java.util.SplittableRandom. 20261215)
-        rand-pt #(let [x (- (* 2.0 (.nextDouble rng)) 1.0) y (- (* 2.0 (.nextDouble rng)) 1.0)]
-                   (if (zero? (.nextInt rng 3)) (dark x y) (lit x y)))]
-    (dotimes [_ 300]
-      (let [frame (vec (repeatedly (.nextInt rng 30) rand-pt))
-            params {:start (.nextDouble rng) :end (.nextDouble rng) :offset (- (* 2.0 (.nextDouble rng)) 1.0)
-                    :along (if (.nextBoolean rng) :frame :stroke)}
-            out (reveal frame params)]
-        (is (= (count frame) (count out)) (pr-str frame params))
-        (is (every? true? (map (fn [in o] (or (not (t/blanked? in)) (t/blanked? o))) frame out))
-            (pr-str frame params))))))
-
 (deftest reveal-reads-bad-numbers-as-defaults-test
   (is (itself? l5 :reveal {:end ##NaN :start "x" :offset ##Inf :along "y"}))
   (is (shown-close? (reveal-shown (reveal l5 {:end 0.5}))

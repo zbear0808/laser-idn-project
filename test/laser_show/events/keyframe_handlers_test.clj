@@ -463,7 +463,18 @@
         (is (= [(nth (kfs clean) 1)] (kfs (run two delete))))
         (is (= (subvec (kfs clean) 0 2)
                (kfs (-> two (run {:event/type :keyframe/select :keyframe-idx 0 :toggle? true}) (run delete)))) "0 taken out again: only 2 goes")
-        (is (= 1 (count (kfs (run all delete)))) "never the last one")))))
+        (is (= 1 (count (kfs (run all delete)))) "never the last one")))
+    (testing "which one is edited next"
+      (let [edited (fn [s] (get-in s [:ui :dialogs :effect-chain-editor :selected-keyframes effect-id]))
+            click (fn [s i] (run s {:event/type :keyframe/select :keyframe-idx i}))
+            sweep (fn [s idxs] (run s {:event/type :keyframe/select-many :positions (into #{} (map #(:position (nth (kfs s) %))) idxs)}))
+            four (run clean {:event/type :keyframe/add :position 0.25})]
+        (is (= 4 (count (kfs four))))
+        (is (= [2 1] [(edited (sweep (click four 2) [1 2 3])) (edited (sweep (click four 0) [1 2 3]))])
+            "the one edited stays, if it is among them; else the first")
+        (is (= [1 0] (map #(edited (run (sweep (click four (first %)) %) {:event/type :keyframe/delete :keyframe-idx 0 :marked? true}))
+                          [[2 3] [1 3]]))
+            "the one before those deleted")))))
 
 (deftest undo-and-redo-select-what-was-selected-test
   (let [id (:id panel-effect)
@@ -560,7 +571,14 @@
                              (kf/params-at (km mode) p) (kf/params-at (added mode {:position 0.25}) p)))
           (str mode " at " p)))
     (testing "with a value, that parameter's own"
-      (is (= {:x-scale -2.0 :y-scale 0.0} (get-in (added :linear {:position 0.25 :param-key :x-scale :value -2.0}) [:keyframes 1 :params]))))))
+      (is (= {:x-scale -2.0 :y-scale 0.0} (get-in (added :linear {:position 0.25 :param-key :x-scale :value -2.0}) [:keyframes 1 :params]))))
+    (testing "a whole-number parameter's as it plays: whole"
+      (let [s (make-test-state [{:id (random-uuid) :effect-id :decimate :enabled? true :params {}
+                                 :keyframe-modulator {:enabled? true :driver :time :period 4.0
+                                                      :keyframes [{:position 0.0 :params {:kpps 20}} {:position 1.0 :params {:kpps 41}}]}}])
+            s' (:state (keyframe/handle {:event/type :keyframe/add :domain :effect-chains :entity-key (tg/fid 0 0) :effect-path [0]
+                                         :position 0.25 :state s}))]
+        (is (= 25 (get-in s' (tg/fx-path s' [0 0] :items 0 :keyframe-modulator :keyframes 1 :params :kpps))))))))
 
 (deftest move-with-a-value-test
   (let [b {:position 0.5 :params {:x-scale 3.0 :y-scale -1.0} :interpolation :exp-decay}

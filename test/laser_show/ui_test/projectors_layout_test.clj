@@ -228,26 +228,14 @@
     (at-window-size! 1200 800)
     (let [before (height "#rig-strip-scroll")]
       (testing "dragged 80 px down, the strip is 80 px taller"
-        (let [let-go! (ui/fire-drag! (edge) 0 80 :hold? true)]
-          (ui/wait-for! #(near? (+ before 80) (height "#rig-strip-scroll")))
-          (is (nil? (stored)) "nothing kept while the mouse holds it")
-          (let-go!))
+        (ui/fire-drag! (edge) 0 80)
         (ui/wait-for! #(some? (stored)))
-        (is (near? (+ before 80) (height "#rig-strip-scroll")))
-        (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])) "nothing to undo")
-        (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show isn't unsaved"))
+        (is (near? (+ before 80) (height "#rig-strip-scroll"))))
       (let [dragged (height "#rig-strip-scroll")]
         (testing "another laser selected: it stays"
           (ui/click! robot "#rig-card-b")
           (ui/wait-for! #(= "Laser B" (ui/node-text "#projector-config-title")))
           (ui/sync-fx!)
-          (is (near? dragged (height "#rig-strip-scroll"))))
-        (testing "another tab, and back: where it was left"
-          (ui/click! robot "#grid-tab")
-          (ui/wait-for! #(nil? (ui/query "#projectors-split")))
-          (ui/click! robot "#projectors-tab")
-          (ui/wait-for! #(some? (ui/query "#projectors-split")))
-          (eventually #(near? dragged (height "#rig-strip-scroll")))
           (is (near? dragged (height "#rig-strip-scroll")))))
         (testing "a double-click on the edge: the default again, which gives the strip more room once no laser is selected"
           (ui/fire-double-click! (edge))

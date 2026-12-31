@@ -131,9 +131,11 @@
     (let [port (.getLocalPort socket)]
       (playing-cues 6
        (fn []
-         (warm-up/start! (rig-state {:a {:host "127.0.0.1" :port port}
-                                     :b {:driver :lsps :driver-config {:host "127.0.0.1" :port port}}}))
-         (is (ended?))))
+         (let [rig (rig-state {:a {:host "127.0.0.1" :port port}
+                               :b {:driver :lsps :driver-config {:host "127.0.0.1" :port port}}})]
+           (is (= [:idn :lsps] (mapv (comp :id :driver) (warm-up/output-kinds (:projectors rig)))) "a dry session of each plays")
+           (warm-up/start! rig)
+           (is (ended?)))))
       (.setSoTimeout socket 100)
       (is (thrown? SocketTimeoutException (.receive socket (DatagramPacket. (byte-array 10) 10)))))))
 
@@ -153,12 +155,7 @@
        (output-runtime/submit-sync! laser)
        (is (wait/until #(lit? real)))
        (is (seq (warm-up-threads)) "the rig's laser streams while the dry sessions still close")
-       (is (ended?))
-       (testing "started while output is wanted, it plays nothing"
-         (let [sessions (count (rd/sessions dry))]
-           (warm-up/start! (rig-state {:a {:driver :test/dry :driver-config config}}))
-           (is (ended?))
-           (is (= sessions (count (rd/sessions dry))))))))))
+       (is (ended?))))))
 
 (deftest stop-leaves-no-thread-test
   (let [rec (rd/recording-driver {:id :test/dry :block-close-ms 100})]

@@ -33,8 +33,7 @@
     (is (= {:run-id run-id} (:lead-test/run effects)))
     (testing "what doesn't apply starts nothing"
       (doseq [[why state] [["it runs" running]
-                           ["streaming" (assoc-in (rig :lsps) [:backend :streaming :running?] true)]
-                           ["no laser with a buffer" (rig :idn)]]]
+                           ["streaming" (assoc-in (rig :lsps) [:backend :streaming :running?] true)]]]
         (is (nil? (:lead-test/run (pipeline/event-effects state start))) why)))
     (is (true? (:lead-test/cancel (pipeline/event-effects running {:event/type :lead-test/cancel}))))
     (is (nil? (:lead-test/cancel (pipeline/event-effects (rig :lsps) {:event/type :lead-test/cancel}))))

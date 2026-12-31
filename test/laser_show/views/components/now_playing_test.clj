@@ -52,11 +52,26 @@
     (is (not (desc/visible? idle "now-playing-tc-chip")))
     (is (= "Strobe" (:text (desc/by-id chased "now-playing-title"))))
     (is (desc/visible? chased "now-playing-tc-chip"))
+    (is (not (desc/visible? chased "now-playing-nudges")) "the CDJs' only")
     (is (not (desc/visible? chased "now-playing-toggle")) "the TC chip stands in for ⏯")
     (doseq [id ["now-playing-seek" "now-playing-to-start" "now-playing-next" "now-playing-stop" "now-playing-loop"]]
       (is (disabled? chased id) (str id " is disabled")))
     (is (= "Timecode drives this show" (desc/tooltip chased "now-playing-loop")))
     (is (not (disabled? chased "now-playing-edit")))))
+
+(deftest cdj-show-names-its-deck-and-nudges-test
+  (let [s0 (-> (desc/starter-state)
+               (assoc-in [:chains :shows] {u (assoc a-show :timeline/chase :djlink)})
+               (assoc-in [:backend :djlink] {:state :online :driving 2
+                                             :decks {2 {:player 2 :loaded? true :show-id u :playing? true}}}))
+        tree (bar s0)]
+    (is (= ["CDJ 2" "One More Time"] (map #(:text (desc/by-id tree %)) ["now-playing-cdj-chip" "now-playing-title"])))
+    (is (= [true true false false]
+           (map #(desc/visible? tree %) ["now-playing-cdj-chip" "now-playing-nudges" "now-playing-tc-chip" "now-playing-toggle"])))
+    (doseq [id ["now-playing-seek" "now-playing-to-start" "now-playing-next" "now-playing-stop" "now-playing-loop"]]
+      (is (disabled? tree id) (str id " is disabled")))
+    (is (= "Follows the CDJs" (desc/tooltip tree "now-playing-to-start")))
+    (is (not (disabled? tree "now-playing-edit")))))
 
 (deftest loop-and-back-to-start-test
   (let [stopped (-> (desc/starter-state)

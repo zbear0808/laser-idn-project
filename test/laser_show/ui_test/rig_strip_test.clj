@@ -8,7 +8,6 @@
             [idn-mock.receiver :as dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.projector :as projector-handlers]
-            [laser-show.idn.hello :as hello]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-lock :as show-lock]
@@ -64,7 +63,7 @@
                         Slider (.getValue ^Slider node)
                         TextField (.getText ^TextField node)))))
 
-(deftest ^:os-specific scan-shows-a-card-per-output-in-ip-order-test
+(deftest scan-shows-a-card-per-output-in-ip-order-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :projectors/scan-complete
                        :devices [(device "10.0.0.10" "AA" 1) (device "10.0.0.9" "BB" 1 2) (device "10.0.0.2" "CC" 1)]})
@@ -188,9 +187,10 @@
     (testing "at the left end, Alt+← does nothing"
       (key-press! KeyCode/LEFT :alt? true)
       (ui/sync-fx!)
+      (is (events/flush!))
       (is (= [:a :b :c] (shown-order))))))
 
-(deftest ^:os-specific move-buttons-follow-the-ends-test
+(deftest move-buttons-follow-the-ends-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -208,7 +208,7 @@
 
 (defn- mark [row id] (ui/node-text (str "#rig-cell-" row "-" (name id))))
 
-(deftest ^:os-specific rows-follow-the-order-test
+(deftest rows-follow-the-order-test
   (let [robot (ui/robot)]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -337,27 +337,6 @@
       (is (some #{:graphics} (:zone-groups (projector))))
       (ui/wait-for! #(= "■" (mark "graphics" :b))))))
 
-(deftest group-only-audience-laser-gets-the-offer-test
-  (let [robot (ui/robot)
-        projector #(get-in (state/get-raw-state) [:projectors :b])]
-    (with-lasers!)
-    (ui/click! robot "#projectors-tab")
-    (ui/click! robot "#rig-card-b")
-    (ui/wait-for! #(some? (ui/query "#projector-identity-label")))
-    (is (nil? (ui/query "#projector-audience-in-all")))
-    (testing "in Crowd Scanning without the box, it is an audience laser: the offer shows"
-      (ui/scroll-into-view! "#rig-cell-crowd-b")
-      (ui/click! robot "#rig-cell-crowd-b")
-      (ui/wait-for! #(some #{:crowd} (:zone-groups (projector))))
-      (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
-      (ui/wait-for! #(ui/selected? "#projector-tag-crowd-scanning"))
-      (is (= #{:crowd-scanning} (:tags (projector))) "the row is the box's switch: both keys set"))
-    (testing "and its Exclude from All excludes it"
-      (ui/scroll-into-view! "#projector-audience-exclude-button")
-      (ui/click! robot "#projector-audience-exclude-button")
-      (ui/wait-for! #(true? (:exclude-from-all? (projector))))
-      (ui/wait-for! #(nil? (ui/query "#projector-audience-in-all"))))))
-
 (deftest check-rig-lists-and-fixes-test
   (let [robot (ui/robot)]
     (with-lasers!)
@@ -385,24 +364,6 @@
     (testing "Close"
       (ui/click! robot "#rig-check-close")
       (ui/wait-for! #(nil? (ui/query "#rig-check-panel"))))))
-
-(deftest check-rig-warns-of-a-shared-output-test
-  (let [robot (ui/robot)]
-    (with-lasers!)
-    (events/write-state! #(-> %
-                              (update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
-                              (assoc-in [:projectors :b :host] "10.0.0.1")))
-    (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
-    (ui/click! robot "#rig-check-button")
-    (ui/wait-for! #(some? (ui/query "#rig-check-row-shared-output-a")))
-    (ui/assert-text! "#rig-check-row-shared-output-a"
-                     "Laser A and Laser B both drive 10.0.0.1 output 1: each one's safety zone limits only its own picture.")
-    (ui/assert-text! "#rig-check-fix-shared-output-a-1" "Turn Laser B off")
-    (ui/click! robot "#rig-check-fix-shared-output-a-1")
-    (ui/wait-for! #(false? (get-in (state/get-raw-state) [:projectors :b :enabled?])))
-    (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-output-a")))
-    (ui/wait-for! #(= "Check rig" (ui/node-text "#rig-check-button")))))
 
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
@@ -578,29 +539,6 @@
         (is (= [0x10 0x12] (mapv :cmd @(:hellos fake))) "one scan request, then one service map request: never more")
         (is (empty? @(:received fake)) "nothing but Hello: no stream"))
       (finally (dac/stop! fake)))))
-
-(deftest a-broadcast-host-is-kept-and-warned-about-test
-  (let [robot (ui/robot)]
-    (with-lasers!)
-    (events/write-state! update :projectors update-vals (fn [p] (assoc p :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []})))
-    (events/write-state! assoc-in [:projector-ui :active-projector] :a)
-    (ui/click! robot "#projectors-tab")
-    (ui/assert-text! "#projector-host-field" "10.0.0.1")
-    (ui/fill! robot "#projector-host-field" "239.255.0.1")
-    (with-redefs [hello/check-unit (fn [host _ _] {:state :silent :address host})]
-      (ui/submit! robot "#projector-host-field")
-      (ui/assert-text! "#projector-status-a" "239.255.0.1 is a multicast address"))
-    (is (= "239.255.0.1 is a multicast address: every unit that takes its packets draws this laser's picture, whatever that unit's own zone says."
-           (ui/tooltip-text "#projector-status-a")))
-    (ui/assert-text! "#projector-host-field" "239.255.0.1")
-    (is (= "239.255.0.1" (get-in (state/get-raw-state) [:projectors :a :host])))
-    (testing "Check rig has a row, and turning the laser off takes it away"
-      (ui/wait-for! #(= "Check rig (1)" (ui/node-text "#rig-check-button")))
-      (ui/click! robot "#rig-check-button")
-      (ui/assert-text! "#rig-check-row-shared-address-a"
-                       "Laser A sends to 239.255.0.1, a multicast address: every unit that takes its packets draws Laser A's picture, whatever that unit's own zone says.")
-      (ui/click! robot "#rig-check-fix-shared-address-a-0")
-      (ui/wait-for! #(nil? (ui/query "#rig-check-row-shared-address-a"))))))
 
 (deftest check-address-menu-item-test
   (let [robot (ui/robot)
