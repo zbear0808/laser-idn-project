@@ -126,8 +126,7 @@
   [{:keys [show-id beat snap? state]}]
   (if-let [b (cue-timing/finite beat)]
     (let [val (if (false? snap?) (max 0.0 (double b)) (max 0.0 (model/snap b (tc/snap-opts state))))]
-      {:state (-> (tc/view-assoc state show-id :cursor-beat val)
-                  (update-in (tc/view-path show-id) dissoc :auto-point))})
+      {:state (tc/move-cursor state show-id val)})
     {:state state}))
 
 (defn- leaf-at [cue track-id]
@@ -529,8 +528,7 @@
 (defn- handle-seek
   [{:keys [show-id beat state]}]
   (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (-> (tc/view-assoc state show-id :cursor-beat beat)
-                        (update-in (tc/view-path show-id) dissoc :auto-point))
+    {:state (cond-> (tc/move-cursor state show-id beat)
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
                          cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))

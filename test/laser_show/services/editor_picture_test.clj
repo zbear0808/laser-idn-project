@@ -79,6 +79,13 @@
       (is (= [nil beat nil] [live? (:beat still) message]) (pr-str selection cursor))
       (is (= lit? (frame/any-points? (:points preview))) (pr-str selection cursor))
       (is (= lit? (frame/any-points? (preview/cell-points preview {:target :auto.laser/p1}))))))
+  (testing "the cursor moved since the clip was selected: the picture goes with it"
+    (is (= [40.0 2.0] (map (fn [led?] (:beat (still-of (assoc-in (stopped 40.0 #{:a}) [:ui :timeline-editor show-id :cursor-led?] led?))))
+                           [true false]))))
+  (testing "under a Master at 0 the still says what the played show does"
+    (let [faded (assoc-in (stopped 0.0 nil) (conj (shows/show-path show-id) :master) {:automation {:slider-1 [[0.0 0.0]]}})
+          {:keys [cues preview]} (still-of faded)]
+      (is (preview/master-dark? cues (:points preview)))))
   (testing "a show with nothing in it"
     (is (= "Nothing here" (:message (still-of (assoc-in (stopped 0.0 nil) (conj (shows/show-path show-id) :items) [])))))))
 

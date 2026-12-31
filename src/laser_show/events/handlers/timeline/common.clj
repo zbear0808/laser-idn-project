@@ -72,10 +72,17 @@
       (not-any? #(= lane (:id %)) (layout/shown-rows cue (editor-defaults/view (get-in state (view-path show-id))))) (update-in (view-path show-id) dissoc :auto-point))
     state))
 
+(defn move-cursor
+  "The cursor put at beat by hand: no point stays picked, and the preview goes with it
+   (:cursor-led?) until something is selected."
+  [state show-id beat]
+  (update-in state (view-path show-id)
+             #(-> % (assoc :cursor-beat beat :cursor-led? true) (dissoc :auto-point))))
+
 (defn set-selection
   [state show-id selection]
   (-> (view-assoc state show-id :selection selection)
-      (update-in (view-path show-id) dissoc :auto-point)
+      (update-in (view-path show-id) dissoc :auto-point :cursor-led?)
       (prune-auto-selection show-id (shows/show-at state show-id))))
 
 (defn- drop-selections

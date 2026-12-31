@@ -67,15 +67,16 @@
         recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [{:keys [audition soloed]} play-opts
-                         {:keys [ctx] rc :render-ctx}
+                         {:keys [ctx automation] rc :render-ctx}
                          (frame-service/cue-render entry
                                                    (cond-> (recording/with-recorded-run render-ctx recorded cell)
                                                      audition (assoc :audition audition)
                                                      soloed (assoc :soloed soloed))
                                                    bpm)]
-                     {:cell cell
-                      :run run
-                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}))
+                     (cond-> {:cell cell
+                              :run run
+                              :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}
+                       automation (assoc :automation automation))))
                  runs)
      :projector-ctx (when (seq runs)
                       (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)

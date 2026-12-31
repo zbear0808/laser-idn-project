@@ -1938,6 +1938,14 @@
     (is (false? (get-in s2 [:config :window :panels :timeline/browser :hidden?])))
     (is (pos? (get-in s2 [:ui :timeline-prefs :add-panel :search-focus-n])))))
 
+(deftest the-cursor-leads-until-a-clip-is-selected-test
+  (let [led #(boolean (get-in % [:ui :timeline-editor u :cursor-led?]))
+        s0 (show-state (pa-show))
+        select {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}]
+    (doseq [move [{:event/type :timeline/seek :beat 5.0} {:event/type :timeline/set-cursor-beat :beat 5.0}]]
+      (let [moved (:state (run (:state (run s0 select)) move))]
+        (is (= [false true false] (mapv led [s0 moved (:state (run moved select))])) (str (:event/type move)))))))
+
 (deftest set-cursor-beat-respects-snap-false-test
   (let [s0 (show-state (pa-show))
         s1 (:state (run s0 {:event/type :timeline/set-cursor-beat :beat 1.13 :snap? false}))]

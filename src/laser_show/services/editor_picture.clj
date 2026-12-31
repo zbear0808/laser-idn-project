@@ -26,15 +26,16 @@
 
 (defn moment
   "The beat a stopped show show-id is drawn at: the editor's cursor, or the middle of the first
-   selected clip when it is outside them all; the show's end at the latest."
+   selected clip while the cursor is outside them all and hasn't been moved since (:cursor-led?);
+   the show's end at the latest."
   [state show-id]
   (let [show (shows/show-at state show-id)
-        {:keys [cursor-beat selection]} (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
+        {:keys [cursor-beat cursor-led? selection]} (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
         cursor (cue-timing/finite-or cursor-beat 0.0)
         spans (selected-spans show selection)
         [start end] (first spans)]
     (playback/seek-beat show
-                        (if (or (empty? spans) (some (fn [[s e]] (and (<= s cursor) (< cursor e))) spans))
+                        (if (or cursor-led? (empty? spans) (some (fn [[s e]] (and (<= s cursor) (< cursor e))) spans))
                           cursor
                           (/ (+ start end) 2.0)))))
 
