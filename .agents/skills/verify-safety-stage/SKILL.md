@@ -96,7 +96,7 @@ Every finding is fixed, so it must print:
 Sync: `5b558566c` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
-  `src/laser_show/animation/effects.clj` (make-effect-stage and chain-run), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,
+  `src/laser_show/animation/effects.clj` (make-effect-stage, run-stages and chain-run), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,
   `src/laser_show/backend/streaming_engine.clj` (send-provided!), `src/laser_show/backend/output_runtime.clj` (projector-status and status-errors),
   `src/laser_show/services/show_clock.clj` (tick!), `src/laser_show/backend/output_errors.clj`
 
@@ -116,7 +116,7 @@ Left out, and what would need each:
 - `[:engine id]`, a stuck driver, and a driver's own `:status`, which `projector-status` also reads; a projector with no engine yet, whose status is `:starting` or its open failure, not `status-errors`.
 - Identify's dark flash (`:identify-off`): `[]` with no stage run, keeping what the last flash reported, so a flash that failed reads as an error until the next lit flash, at most 250 ms on, redraws through `guard-safety`, or Identify ends; clearing it would read OK half the time while a bad brightness keeps every flash dark. The model's draws have no flash timing.
 - An idle laser whose calibration can be read and fails only when drawn (a Corner Pin whose corner is text): `config-errors` can't see it without running the chain, so the status reads OK until something is drawn there. `SettingsCause`, and so P4b, counts only what the settings show.
-- A chain that fails on some frames only (an effect that fails only at a lit point, on a frame with none): the model's chains always fail or never do. The code runs the chain on every frame and keeps nothing of the last one, so such a laser is dark, with its error, on the frames that fail.
+- A chain that fails on some frames only (an effect that fails only at a lit point, on a frame with none, or one that can't be made for the point count an earlier effect leaves): the model's chains always fail or never do. The code runs the chain on every frame and keeps nothing of the last one, so such a laser is dark, with its error, on the frames that fail.
 - An error that outlives its cause while a playing show composes nothing for the laser: Calibrate stopped after a bad brightness, or the zone or chain fixed, during such a show, keeps the last drawn frame's report until the show stops or next reaches the laser. It reads as an error, never OK; `config-errors` can't tell a live frame cause from a gone one without drawing.
 - The status poll's two reads: `status` reads output-errors' snapshot, then the app state; the model reads both at one point between frames.
 
