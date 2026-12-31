@@ -113,7 +113,9 @@
 
 (def ^:private switches
   [[:midi :enabled?] [:osc :enabled?] [:gamepad :enabled?] [:keyboard :enabled?]
-   [:link :auto-connect?] [:link :sync-enabled?] [:link :beat-sync?]])
+   [:link :auto-connect?] [:link :beat-sync?]])
+
+(def ^:private tempo-sources #{:manual :link :midi-clock})
 
 (defn clean-settings
   "config ([:config]) with each input setting Settings couldn't have made at its value in
@@ -123,6 +125,7 @@
                   (cond-> config
                     (not (valid? (get-in config path))) (assoc-in path (get-in defaults path))))]
     (-> (reduce #(checked %1 %2 boolean?) config switches)
+        (checked [:tempo-source] tempo-sources)
         (update-in [:midi :devices] saved-midi-inputs)
         (checked [:midi :channel-filter] channel-filter?)
         (update-in [:midi :channel-filter] #(some-> % set))

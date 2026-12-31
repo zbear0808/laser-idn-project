@@ -229,7 +229,7 @@
   (cond-> effects
     (and (= :hit role)
          (:hit-taps-tempo? (library/settings state))
-         (not (ex/link-sync-enabled? state))
+         (not (ex/tempo-followed? state))
          (nil? (get-in state [:recording :session])))
     (assoc :dispatch {:event/type :timing/tap-tempo :input-time t})))
 

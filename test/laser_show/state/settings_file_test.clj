@@ -22,12 +22,13 @@
 (def ^:private sf-doc
   {:window {:width 1440.0 :height 900.0 :panels {:zones/groups {:size 310.0} :main/preview {:size 0.4 :hidden? true}}}
    :midi {:enabled? true :devices #{"APC40 mkII"} :channel-filter nil
-          :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
+          :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
    :osc {:enabled? true :port 9000 :address-mappings {}}
    :djlink {:enabled? false :latency-ms 0}
    :timecode {:source :ltc :offset-ms 0 :freewheel-ms 500 :ltc {:device "Scarlett 2i2 USB" :channel 0} :mtc-input nil}
    :places ["/shows/Club" "/shows/Arena"]
-   :link {:auto-connect? false :sync-enabled? true :beat-sync? false :latency-ms -35}
+   :link {:auto-connect? false :beat-sync? false :latency-ms -35}
+   :tempo-source :link
    :gamepad {:enabled? false}
    :output {:lead-ms 15 :lead-test {:at-ms 1798545720000 :worst-ms 9.4 :lasers 16}}
    :keyboard {:enabled? false}})
@@ -98,12 +99,13 @@
   [doc]
   (:config (persistent/apply-settings (domains/build-initial-state) doc)))
 
-(def ^:private sf-switches [:link :gamepad :keyboard])
+(def ^:private sf-switches [:link :gamepad :keyboard :tempo-source])
 
 (deftest input-settings-contract-test
-  (let [defaults {:link {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
+  (let [defaults {:link {:auto-connect? true :beat-sync? true :latency-ms 0}
                   :gamepad {:enabled? true}
-                  :keyboard {:enabled? true}}
+                  :keyboard {:enabled? true}
+                  :tempo-source :manual}
         saved (select-keys sf-doc sf-switches)
         read #(select-keys (sf-live %) sf-switches)]
     (is (= defaults (select-keys (persistent/settings-document (domains/build-initial-state)) sf-switches))
@@ -115,9 +117,9 @@
       (doseq [bad [##NaN ##Inf ##-Inf "7" nil :x]]
         (is (= 0 (get-in (sf-live {:link {:latency-ms bad}}) [:link :latency-ms])) (pr-str bad)))
       (is (= [500 -500 12] (map #(get-in (sf-live {:link {:latency-ms %}}) [:link :latency-ms]) [1e300 -501 12.7])))
-      (is (= defaults (read {:link {:auto-connect? "false" :sync-enabled? 1 :beat-sync? nil}
+      (is (= defaults (read {:link {:auto-connect? "false" :beat-sync? nil} :tempo-source "link"
                              :gamepad {:enabled? "no"} :keyboard {:enabled? nil}})))
-      (is (= defaults (read {:link 5 :gamepad [false] :keyboard "off"})))
+      (is (= defaults (read {:link 5 :gamepad [false] :keyboard "off" :tempo-source nil})))
       (doseq [[midi osc] [[{:enabled? "yes" :devices 5 :channel-filter #{99}} {:enabled? 1 :port ##NaN :address-mappings []}]
                           [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
                           [{:channel-filter [##Inf]} {:port "9000"}]]]

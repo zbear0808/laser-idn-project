@@ -154,8 +154,6 @@
           "by player, the one that drives, and a model that can't say what it plays"))))
 
 (deftest tempo-followed-while-a-device-sets-the-tempo-test
-  (doseq [[why path followed?] [["Link, syncing" [:config :link :sync-enabled?] true]
-                                ["MIDI Clock" [:config :midi :clock-follow?] true]
-                                ["neither" [:config :midi :mmc?] false]]
-          :let [state (-> base-state (assoc-in [:backend :link :link-enabled?] true) (assoc-in path true))]]
-    (is (= followed? (boolean (fx/sub-ctx (context state) input-subs/tempo-followed?))) why)))
+  (doseq [[source followed?] [[:link true] [:midi-clock true] [:manual false]]
+          :let [state (-> base-state (assoc-in [:backend :link :link-enabled?] true) (assoc-in [:config :tempo-source] source))]]
+    (is (= followed? (fx/sub-ctx (context state) input-subs/tempo-followed?)) source)))

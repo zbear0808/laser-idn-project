@@ -11,7 +11,8 @@
   [link]
   (link-settings/link-settings-section
    {:fx/context (fx/create-context (-> (domains/build-initial-state)
-                                       (update-in [:config :link] merge (select-keys link [:sync-enabled? :beat-sync?]))
+                                       (assoc-in [:config :tempo-source] (if (:sync-enabled? link) :link :manual))
+                                       (update-in [:config :link] merge (select-keys link [:beat-sync?]))
                                        (update-in [:backend :link] merge (dissoc link :sync-enabled? :beat-sync?))))}))
 
 (defn- node

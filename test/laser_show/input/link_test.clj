@@ -32,7 +32,7 @@
 
 (def ^:private following
   {:timing {:bpm 128.0}
-   :config {:link {:sync-enabled? true}}
+   :config {:tempo-source :link}
    :backend {:link (assoc (get-in (domains/build-initial-state) [:backend :link]) :carabiner-connected? true :link-enabled? true
                           :link-bpm 128.0 :link-peers 1)}})
 
@@ -55,14 +55,14 @@
     (is (= 1 (count @sent)) "one correction, then silence")))
 
 (deftest queued-status-respects-the-current-sync-controls-test
-  (doseq [flag [[:backend :link :link-enabled?] [:config :link :sync-enabled?]]]
+  (doseq [[path off-value] [[[:backend :link :link-enabled?] false] [[:config :tempo-source] :manual]]]
     (let [queued (atom [])
           listener (link/create-status-listener #(swap! queued conj %) (constantly following))]
       (listener {:link-bpm 132.0 :link-peers 1})
-      (let [off (assoc-in following flag false)
+      (let [off (assoc-in following path off-value)
             result (reduce apply-event off @queued)]
         (is (= 132.0 (get-in result [:backend :link :link-bpm])) "still display the peer tempo")
-        (is (= 128.0 (get-in result [:timing :bpm])) (str flag " off before processing"))))))
+        (is (= 128.0 (get-in result [:timing :bpm])) (str path " off before processing"))))))
 
 (deftest consecutive-reports-can-return-to-the-last-applied-values-test
   (let [queued (atom [])
@@ -221,7 +221,7 @@
           (is (wait/until #(false? (:carabiner-connected? (link-state)))))
           (is (= {:link-enabled? false :link-bpm nil :link-peers 0}
                  (select-keys (link-state) [:link-enabled? :link-bpm :link-peers])))
-          (is (true? (get-in (state/get-raw-state) [:config :link :sync-enabled?]))
+          (is (= :link (get-in (state/get-raw-state) [:config :tempo-source]))
               "Link is off, its tempo and peers forgotten; following its tempo stays selected")
           (is (= 128.0 (bpm)) "the app keeps the tempo it has")
           (testing "connected again: Link can be enabled again, and its tempo is followed again"
@@ -251,7 +251,8 @@
   ([config] (aligning-state config {}))
   ([config link]
    (-> (domains/build-initial-state)
-       (update-in [:config :link] merge {:sync-enabled? true} config)
+       (assoc-in [:config :tempo-source] (:tempo-source config :link))
+       (update-in [:config :link] merge (dissoc config :tempo-source))
        (update-in [:backend :link] merge {:carabiner-connected? true :link-enabled? true} link))))
 
 (deftest aligning-needs-all-three-test
@@ -259,7 +260,7 @@
                                       ["Align beats unset is on" {:beat-sync? nil} {} true]
                                       ["Carabiner not connected" {} {:carabiner-connected? false} false]
                                       ["Link disabled" {} {:link-enabled? false} false]
-                                      ["its tempo not followed" {:sync-enabled? false} {} false]
+                                      ["its tempo not followed" {:tempo-source :manual} {} false]
                                       ["Align beats with Link off" {:beat-sync? false} {} false]]]
     (is (= expected (link/aligning? (aligning-state config link))) why)))
 

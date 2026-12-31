@@ -239,12 +239,14 @@
    :osc {:default {:enabled? false :port default-osc-port :address-mappings {}}
          :doc "The OSC setup: :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). The server itself is [:backend :input :osc]'s; :input/sync starts it at start-up when :enabled? (events/handlers/input.clj). This machine's settings.edn, never a show's: Open and New keep it"}
    :midi {:default {:enabled? true :devices #{} :channel-filter nil
-                    :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
-          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs to connect at start: each one the operator connected (Connect, Auto-Connect), there or not, until its Disconnect or Disconnect All; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. What is connected is [:backend :input :midi]'s; :input/sync connects the inputs named at start-up (events/handlers/input.clj). This machine's settings.edn, never a show's: Open and New keep it"}
+                    :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
+          :doc "The MIDI setup: :enabled?, the switch; :devices, the names of the inputs to connect at start: each one the operator connected (Connect, Auto-Connect), there or not, until its Disconnect or Disconnect All; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (events/handlers/timing.clj :timing/midi-clock-sync): :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. What is connected is [:backend :input :midi]'s; :input/sync connects the inputs named at start-up (events/handlers/input.clj). This machine's settings.edn, never a show's: Open and New keep it"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up); :latency-ms, added to a deck's position when a show follows it (-500 to 500). This machine's settings.edn, never a show's: Open and New keep it"}
-   :link {:default {:auto-connect? true :sync-enabled? false :beat-sync? true :latency-ms 0}
-          :doc "Ableton Link's settings: :auto-connect?, connect to Carabiner at start; :sync-enabled?, Link's tempo sets the BPM once Link is on; :beat-sync?, the beats line up with Link's; :latency-ms, how far they run ahead (-500 to 500, input.status/link-latency). This machine's settings.edn, never a show's: Open and New keep it"}
+   :tempo-source {:default :manual
+                  :doc "What the operator chose to set the BPM: :manual (the BPM field and taps), :link (Link's session, once Link is on) or :midi-clock. extractors/tempo-source says what sets it now; the Link and MIDI Clock cards' switches write it (events/handlers/timing.clj). This machine's settings.edn, never a show's: Open and New keep it"}
+   :link {:default {:auto-connect? true :beat-sync? true :latency-ms 0}
+          :doc "Ableton Link's settings: :auto-connect?, connect to Carabiner at start; :beat-sync?, the beats line up with Link's; :latency-ms, how far they run ahead (-500 to 500, input.status/link-latency). This machine's settings.edn, never a show's: Open and New keep it"}
    :gamepad {:default {:enabled? true}
              :doc "The gamepad switch. This machine's settings.edn, never a show's"}
    :keyboard {:default {:enabled? true}
@@ -267,7 +269,7 @@
                                 :hit-taps-tempo? true
                                 :rotation {:mode :off :seconds 45 :pause-beats 2.0}
                                 :max-hold-secs 60}}
-           :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key, and so is a While-held cue or show, but not an effect cell (laser-show.vibes.watchdog). Saved, undoable content"}})
+           :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link or MIDI Clock sets the BPM); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key, and so is a While-held cue or show, but not an effect cell (laser-show.vibes.watchdog). Saved, undoable content"}})
 
 (register-domain! :projectors
   "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
@@ -469,7 +471,7 @@
 
 (def machine-config-keys
   "The [:config] keys this machine's settings.edn carries, never a show."
-  [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard :output])
+  [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard :output :tempo-source])
 
 (def document-paths
   "Each saved path, in write order, the one place one is named: {:path :file (a

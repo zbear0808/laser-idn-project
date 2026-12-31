@@ -282,7 +282,7 @@
                (assoc-in [:global :phase-offset-target] 0.1)
                (with-runs {(tg/ck 0 0) {:phase-offset 0.05 :phase-offset-target 0.05}}))]
     (events/write-state! update-in [:backend :link] assoc :carabiner-connected? true :link-enabled? true)
-    (events/write-state! assoc-in [:config :link :sync-enabled?] true)
+    (events/write-state! assoc-in [:config :tempo-source] :link)
     (handle! {:event/type :timing/align-to-link-beat :offset 0.25})
     (is (= 0.25 (get-in (state/get-raw-state) [:playback :requests :shift :offset])))
     (let [rt1 (run-at rt 1000.0)]
@@ -1647,7 +1647,7 @@
     (let [rt (cs-on (cs-play! {} 0.0) 20000.0)
           nudged (reduce (fn [rt bpm]
                            (state/swap-state! assoc-in [:backend :link :link-enabled?] true)
-                           (state/swap-state! assoc-in [:config :link :sync-enabled?] true)
+                           (state/swap-state! assoc-in [:config :tempo-source] :link)
                            (handle! {:event/type :timing/link-bpm-changed :bpm bpm})
                            (is (= bpm (get-in (state/get-raw-state) [:timing :bpm])))
                            (cs-on rt 250.0))

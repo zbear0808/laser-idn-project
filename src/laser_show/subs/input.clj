@@ -48,10 +48,12 @@
     (vec (sort (distinct (concat available-devices connected-devices))))))
 
 (defn midi-clock-settings
-  "The MIDI Clock card: the [:config :midi] switches, MMC device ID and
-   clock input, and the incoming clock {:state :bpm :command}."
+  "The MIDI Clock card: :follow?, whether MIDI Clock is the tempo source
+   chosen, the [:config :midi] switches, MMC device ID and clock input, and
+   the incoming clock {:state :bpm :command}."
   [context]
-  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc? :mmc-device-id :clock-input])
+  {:follow? (= :midi-clock (fx/sub-val context get-in [:config :tempo-source]))
+   :switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-transport? :mmc? :mmc-device-id :clock-input])
    :clock (select-keys (fx/sub-val context get-in (input-status/midi-path :clock)) [:state :bpm :command])})
 
 (defn midi-config
@@ -145,9 +147,11 @@
   (fx/sub-val context ex/tempo-followed?))
 
 (defn link-status
-  "Link's settings ([:config :link]) and its connection's state ([:backend :link])."
+  "Link's settings ([:config :link]), :sync-enabled?, whether Link is the
+   tempo source chosen, and its connection's state ([:backend :link])."
   [context]
-  (merge (fx/sub-val context get-in [:config :link])
+  (merge {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}
+         (fx/sub-val context get-in [:config :link])
          (fx/sub-val context ex/link-data)))
 
 (defn djlink-status

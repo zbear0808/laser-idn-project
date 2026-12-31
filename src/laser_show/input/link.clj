@@ -32,7 +32,7 @@
 (defn should-follow-bpm?
   "Would following this Link tempo change the app's BPM right now?"
   [state bpm]
-  (and (ex/link-sync-enabled? state) (bpm-changed? (ex/bpm state) bpm)))
+  (and (= :link (ex/tempo-source state)) (bpm-changed? (ex/bpm state) bpm)))
 
 (defn create-status-listener
   "Forward changed observations, not unconditional tempo commands. Compare
@@ -95,7 +95,7 @@
    ([:config :link :beat-sync?], on unless set off)?"
   [state]
   (and (true? (get-in state [:backend :link :carabiner-connected?]))
-       (boolean (ex/link-sync-enabled? state))
+       (= :link (ex/tempo-source state))
        (not (false? (get-in state [:config :link :beat-sync?])))))
 
 (defonce ^{:private true}

@@ -28,7 +28,7 @@
   [state]
   (-> state
       (assoc-in [:backend :link :link-enabled?] true)
-      (assoc-in [:config :link :sync-enabled?] true)))
+      (assoc-in [:config :tempo-source] :link)))
 
 (defn- with-vibe
   [state id m]
@@ -83,11 +83,11 @@
       (is (= (disj pool-1 cell) (set (:remaining bag))))
       (is (= [cell 1000 1] ((juxt :last :seed :n) bag)) "seeded by the press's time; one refill so far"))
     (is (= {:event/type :timing/tap-tempo :input-time 1000} dispatch) "the tap, at the press's own time")
-    (testing "no tap without the setting, nor while Link sync is on (V3)"
+    (testing "no tap without the setting, nor while Link or MIDI Clock sets the tempo (V3)"
       (is (nil? (:dispatch (engine/press (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false)
                                          {:role :hit :time 1000}))))
-      (is (nil? (:dispatch (engine/press (link-followed (starter))
-                                         {:role :hit :time 1000})))))
+      (doseq [followed [(link-followed (starter)) (assoc-in (starter) [:config :tempo-source] :midi-clock)]]
+        (is (nil? (:dispatch (engine/press followed {:role :hit :time 1000}))))))
     (testing "the input's own time, and a pad's press says so"
       (let [s (:state (engine/press (starter) {:role :hit :time 5000 :input-time 1000 :src :pad}))]
         (is (= {:at 1000 :src :pad} (rt s :held :hit)))))))

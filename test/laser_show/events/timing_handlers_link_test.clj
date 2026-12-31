@@ -8,19 +8,20 @@
                     :link-enabled? true
                     :link-bpm 120.0
                     :link-peers 1}}
-   :config {:link {:auto-connect? true :sync-enabled? false}}
+   :config {:link {:auto-connect? true}
+            :tempo-source :manual}
    :timing {:bpm 120.0}
    :playback {:accumulated-beats 4.5
               :phase-offset-target 0.0}})
 
 (deftest test-toggle-link-sync-disable
   (testing "Toggle Link sync from enabled to disabled"
-    (let [state (assoc-in base-state [:config :link :sync-enabled?] true)
+    (let [state (assoc-in base-state [:config :tempo-source] :link)
           event {:state state
                  :event/type :timing/toggle-link-sync}
           result (timing/handle event)
           new-state (:state result)]
-      (is (false? (get-in new-state [:config :link :sync-enabled?]))))))
+      (is (= :manual (get-in new-state [:config :tempo-source]))))))
 
 (deftest carabiner-connected-is-plain-status-test
   (let [before (assoc (get-in base-state [:backend :link])
@@ -78,7 +79,7 @@
       (is (= 3 (get-in new-state [:backend :link :link-peers]))))))
 
 (deftest align-to-link-beat-moves-the-phase-targets-while-aligning-test
-  (let [aligning (update-in base-state [:config :link] assoc :sync-enabled? true :beat-sync? true)
+  (let [aligning (-> base-state (assoc-in [:config :tempo-source] :link) (assoc-in [:config :link :beat-sync?] true))
         align #(timing/handle {:state % :event/type :timing/align-to-link-beat :offset 0.3})
         shift (get-in (align aligning) [:state :playback :requests :shift])]
     (testing "the Link owner's correction: the show clock shifts its phase targets by it"
@@ -86,7 +87,7 @@
       (is (= 0.3 (:offset shift))))
     (testing "turned off since the check, or never on: nothing"
       (doseq [[why state] [["Link disabled" (assoc-in aligning [:backend :link :link-enabled?] false)]
-                           ["its tempo not followed" (assoc-in aligning [:config :link :sync-enabled?] false)]
+                           ["its tempo not followed" (assoc-in aligning [:config :tempo-source] :manual)]
                            ["Align beats with Link off" (assoc-in aligning [:config :link :beat-sync?] false)]
                            ["Carabiner not connected" (assoc-in aligning [:backend :link :carabiner-connected?] false)]]]
         (is (= {} (align state)) why)))
