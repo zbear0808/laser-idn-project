@@ -2,71 +2,59 @@
   "REPL helpers: (start) and (stop) the app, CSS hot reload (watch-styles!,
    reload-styles!), the cljfx dev tools (help, help-ui, explain-desc; the :dev
    alias, docs/CLJFX_DEV_TOOLS.md), profiler-ui (docs/PROFILING.md) and
-   save-state-debug!."
-  (:require [clojure.tools.namespace.find :as ns-find]
-            [clojure.java.io :as io]
-            [clojure.string :as str]))
+   save-state-debug!.")
 
-(defonce ^:private !app-started? (atom false))
+(defn- app-running?
+  []
+  (if-let [running? (resolve 'laser-show.app/running?)]
+    (running?)
+    false))
 
 (defn start
   "Start the laser show application."
   []
-  (if @!app-started?
+  (if (app-running?)
     (println "⚠️  App already started. Use (stop) first to restart.")
     (do
       (println "\n🚀 Starting Laser Show...")
-      
-      (require 'laser-show.app)
-      ((resolve 'laser-show.app/start!))
-      
-      (reset! !app-started? true)
-      
+      ((requiring-resolve 'laser-show.app/start!))
       (println "\n✅ Ready!")
       (println "   Use (watch-styles!) for CSS hot-reload"))))
 
 (defn stop
-  "Stop the application."
+  "Stop the application, started by (start) or start-test!."
   []
-  (println "\n🛑 Stopping...")
-  
-  (when @!app-started?
-    (try
-      (require 'laser-show.app)
-      ((resolve 'laser-show.app/stop!))
-      (catch Exception e
-        (println "⚠️  Error stopping app:" (.getMessage e))))
-    (reset! !app-started? false))
-  
-  (println "✅ Stopped."))
+  (if (app-running?)
+    (do
+      (println "\n🛑 Stopping...")
+      (try
+        ((requiring-resolve 'laser-show.app/stop!))
+        (println "✅ Stopped.")
+        (catch Exception e
+          (println "⚠️  Error stopping app:" (.getMessage e)))))
+    (println "⚠️  No app is running.")))
 
 (defonce ^:private !style-watches (atom #{}))
 
 (defn- discover-style-vars
   []
-  (let [src-dir (io/file "src")
-        css-namespaces (->> (ns-find/find-namespaces-in-dir src-dir)
-                            (filter #(str/starts-with? (str %) "laser-show.css."))
-                            (remove #{'laser-show.css.reload 'laser-show.css.core}))
-        ]
+  (let [css-namespaces ((requiring-resolve 'laser-show.css.reload/css-namespaces))]
     (doseq [ns-sym css-namespaces]
       (try (require ns-sym) (catch Exception _)))
-    (->> css-namespaces
-         (mapcat (fn [ns-sym]
-                   (when-let [ns-obj (find-ns ns-sym)]
-                     (->> (ns-publics ns-obj)
-                          vals
-                          (filter (fn [v]
-                                    (when-let [val (try @v (catch Exception _ nil))]
-                                      (and (map? val)
-                                           (contains? val :cljfx.css/url))))))))))))
+    (for [ns-sym css-namespaces
+          :let [ns-obj (find-ns ns-sym)]
+          :when ns-obj
+          v (vals (ns-publics ns-obj))
+          :let [style (try @v (catch Exception _ nil))]
+          :when (and (map? style) (contains? style :cljfx.css/url))]
+      v)))
 
 (defn watch-styles!
   "Hot-reload CSS: watch every laser-show.css.* var with a :cljfx.css/url, and
    when one is re-evaluated dispatch :dev/reloaded {:kind :styles}, so the app
    re-renders with the new stylesheet. unwatch-styles! stops it."
   []
-  (when-not @!app-started?
+  (when-not (app-running?)
     (println "⚠️  App not started. Call (start) first.")
     (throw (ex-info "App must be started before watching styles" {})))
   
@@ -101,7 +89,7 @@
   []
   (println "🎨 Reloading all CSS...")
   
-  (if @!app-started?
+  (if (app-running?)
     (do
       (require 'laser-show.css.reload)
       (let [result ((resolve 'laser-show.css.reload/reload-all-styles!))]
@@ -156,7 +144,7 @@
    debug-output in the app folder (app-dirs/app-dir) and return its
    absolute path."
   []
-  (if @!app-started?
+  (if (app-running?)
     (do
       (require 'laser-show.state.core)
       ((resolve 'laser-show.state.core/save-state-debug!) ((requiring-resolve 'laser-show.common.app-dirs/app-file) "debug-output")))

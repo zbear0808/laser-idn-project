@@ -53,13 +53,22 @@
   [{:keys [type behavior]}]
   (and (= :momentary behavior) (contains? #{:trigger-cue :trigger-effect :toggle-show} type)))
 
+(def cue-role?
+  "The vibe roles whose key plays cues while it is down."
+  #{:hit :accent :flash})
+
+(defn cue-role-key?
+  "Does action play HIT, ACCENT or FLASH?"
+  [{:keys [type role]}]
+  (and (= :vibe type) (contains? cue-role? role)))
+
 (defn hold
-  "action as its press at t (ms) keeps it: a while-held? cue's or show's with :at t, which names the
-   press to the hold limit (vibes.watchdog), and a cue's with :run, the run it starts. An effect cell has
-   no limit: ending one that dims makes more light."
+  "action as its press at t (ms) keeps it: a while-held? cue's or show's and a cue-role-key?'s with :at t,
+   which names the press to the hold limit (vibes.watchdog), and a cue's with :run, the run it starts. An effect
+   cell has no limit: ending one that dims makes more light."
   [{:keys [type] :as action} t]
   (cond-> action
-    (and (while-held? action) (not= :trigger-effect type)) (assoc :at t)
+    (or (cue-role-key? action) (and (while-held? action) (not= :trigger-effect type))) (assoc :at t)
     (and (while-held? action) (= :trigger-cue type)) (assoc :run (random-uuid))))
 
 (defn- resolve-action

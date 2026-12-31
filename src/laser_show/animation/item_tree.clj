@@ -37,6 +37,15 @@
    nil
    items))
 
+(defn live-selection
+  "ui, a list's {:selected-ids :last-selected-id …}, without the ids that
+   aren't in items (groups searched)."
+  [ui items]
+  (let [ids (set (chains/collect-all-ids items))]
+    (-> ui
+        (update :selected-ids #(into #{} (filter ids) %))
+        (update :last-selected-id ids))))
+
 (defn normalize-selected-ids
   "Remove redundant descendant IDs from `selected-ids`.
    If a group is in `selected-ids`, all of its descendant IDs are removed
@@ -151,9 +160,12 @@
        items))))
 
 (defn insert-after-id
-  "Insert `new-items` after the item with `target-id` in the tree."
+  "Insert `new-items` after the item with `target-id` in the tree, or at the
+   end when target-id is nil or in no item."
   [items target-id new-items]
-  (insert-relative-to-id items target-id :after new-items))
+  (if (and (some? target-id) (find-by-id items target-id))
+    (insert-relative-to-id items target-id :after new-items)
+    (into (vec items) new-items)))
 
 (defn insert-before-id
   "Insert `new-items` before the item with `target-id` in the tree."
@@ -217,9 +229,7 @@
             (into after-remove items-to-move))
 
           (= position :after)
-          (if (find-by-id after-remove target-id)
-            (insert-after-id after-remove target-id items-to-move)
-            (into after-remove items-to-move))
+          (insert-after-id after-remove target-id items-to-move)
 
           (= position :into)
           (if (find-by-id after-remove target-id)

@@ -76,7 +76,7 @@
                    id (:id entity)]
                (cond
                  (= :clips kind)
-                 (when-let [ids (not-empty (region/clips-to-edit cue nil ids nil takes/takes-effects?))]
+                 (when-let [ids (not-empty (region/effect-takers cue ids))]
                    {:event (assoc base :target-item-ids ids)})
 
                  (and id (nat-int? index) (or (= :clip kind) (and (= :track kind) (not zone?))))

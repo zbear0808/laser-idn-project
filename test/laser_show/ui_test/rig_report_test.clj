@@ -98,7 +98,7 @@
     (try
       (start-with-rig!)
       (ui/click! robot "#projectors-tab")
-      (ui/assert-text! "#rig-file-banner" "This rig is open in another Laser Show window. Changes here aren't saved.")
+      (ui/assert-text! "#rig-file-banner" "This rig is open in another Laser Show window. Changes to the rig and to this computer's settings aren't saved here.")
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
       (is (true? (get-in (state/get-raw-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally

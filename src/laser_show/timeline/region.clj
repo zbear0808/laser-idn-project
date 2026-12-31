@@ -2,7 +2,8 @@
   "Time-selection region operations on a timeline cue: slice, clear, copy,
    paste, duplicate, move, lane overwrite, time commands and consolidate.
    A region is {:track track-id :from s :to e} (with optional :take take-id);
-   one on a main lane carries its track's envelopes. Pure."
+   one with a :clip-id reaches that clip alone, not what else is there. One on
+   a main lane carries its track's envelopes. Pure."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
@@ -65,11 +66,20 @@
     [item]
     (cut-span-out item from to)))
 
-(defn- cut-lanes
-  [items by-lane skip? cut-fn bounds-fn]
+(defn- by-reach
+  [regions]
+  (group-by #(select-keys % [:track :take :clip-id]) (mapv #(merge {:take nil} %) regions)))
+
+(defn- regions-on
+  [reach item]
+  (let [lane (lane-key item)]
+    (into (get reach lane []) (get reach (assoc lane :clip-id (:id item))))))
+
+(defn- cut-items
+  [items cuts-of cut-fn bounds-fn]
   (into []
         (mapcat (fn [item]
-                  (if-let [cuts (when-not (skip? item) (get by-lane (lane-key item)))]
+                  (if-let [cuts (seq (cuts-of item))]
                     (reduce (fn [pieces entry]
                               (let [[s e] (bounds-fn entry)]
                                 (into [] (mapcat #(cut-fn % (double s) (double e))) pieces)))
@@ -148,26 +158,23 @@
   (let [rs (filterv valid-region? regions)]
     (if (empty? rs)
       cue
-      (let [by-lane (reduce (fn [acc {:keys [track take from to]}]
-                              (update acc {:track track :take take}
-                                      (fnil into (sorted-set)) [(double from) (double to)]))
-                            {}
-                            rs)
+      (let [reach (by-reach rs)
             items (:items cue [])
             items' (into []
                          (mapcat (fn [item]
-                                   (if-let [edges (get by-lane (lane-key item))]
-                                     (split-item-at-edges item edges)
+                                   (if-let [found (seq (regions-on reach item))]
+                                     (split-item-at-edges item (into (sorted-set) (mapcat (juxt :from :to)) found))
                                      [item])))
                          items)]
         (if (= items items') cue (assoc cue :items items'))))))
 
 (defn- envelope-spans
   [regions]
-  (reduce (fn [acc {:keys [track take from to]}]
-            (cond-> acc (nil? take) (update track (fnil conj []) [(double from) (double to)])))
-          {}
-          regions))
+  (-> (reduce (fn [acc {:keys [track take from to]}]
+                (cond-> acc (nil? take) (update track (fnil conj []) [(double from) (double to)])))
+              {}
+              regions)
+      (update-vals takes/merge-spans)))
 
 (defn- clear-items
   [cue regions]
@@ -175,8 +182,7 @@
     (if (empty? rs)
       cue
       (let [items (:items cue [])
-            items' (cut-lanes items (group-by region-lane-key rs) (constantly false)
-                              cut-span-out (fn [{:keys [from to]}] [from to]))]
+            items' (cut-items items (partial regions-on (by-reach rs)) cut-span-out (juxt :from :to))]
         (if (= items items') cue (assoc cue :items items'))))))
 
 (defn clear
@@ -192,15 +198,15 @@
   (let [rs (filterv valid-region? regions)]
     (if (empty? rs)
       []
-      (filterv (fn [item]
-                 (some (fn [{:keys [from to] :as r}]
-                         (let [s (double from) e (double to)]
-                           (and (same-lane? item r)
-                                (if (== s e)
-                                  (and (<= (takes/start-of item) s) (< s (takes/end-of item)))
-                                  (overlaps-span? item s e)))))
-                       rs))
-               (:items cue [])))))
+      (let [reach (by-reach rs)]
+        (filterv (fn [item]
+                   (some (fn [{:keys [from to]}]
+                           (let [s (double from) e (double to)]
+                             (if (== s e)
+                               (and (<= (takes/start-of item) s) (< s (takes/end-of item)))
+                               (overlaps-span? item s e))))
+                         (regions-on reach item)))
+                 (:items cue []))))))
 
 (defn- clip-ids-in-regions
   [cue regions]
@@ -219,6 +225,11 @@
         asked (if (or (nil? clip-id) (contains? ids clip-id)) ids #{clip-id})]
     (into #{} (comp (filter #(and (contains? asked (:id %)) (takes-it? %))) (map :id)) (:items cue))))
 
+(defn effect-takers
+  "The ids of the clips of cue among selection that can hold an effect."
+  [cue selection]
+  (clips-to-edit cue nil selection nil takes/takes-effects?))
+
 (defn selection-for-clips
   "A time selection {:from :to :lanes} spanning clips (top-level items), or nil."
   [clips]
@@ -227,6 +238,18 @@
           e (reduce max (map takes/end-of clips))
           lanes (vec (distinct (map lane-key clips)))]
       {:from s :to e :lanes lanes})))
+
+(defn clips->regions
+  "A region for each of clips (top-level items) over its own span, reaching it alone.
+   A press that starts with another of them on its lane takes that clip's span, so it
+   adds no time where it outlasts it."
+  [clips]
+  (let [place (juxt lane-key takes/start-of)
+        played (into {} (comp (remove takes/mark?) (map (juxt place identity))) clips)]
+    (mapv (fn [clip]
+            (let [timed (if (takes/mark? clip) (get played (place clip) clip) clip)]
+              (assoc (lane-key clip) :from (takes/start-of timed) :to (takes/end-of timed) :clip-id (:id clip))))
+          clips)))
 
 (defn- shift-nested
   [items ^double delta]
@@ -258,18 +281,20 @@
                         incoming)]
     (if (empty? lights)
       items
-      (let [incoming-ids (into #{} (map :id) lights)]
-        (cut-lanes items (group-by lane-key lights)
-                   #(or (some? (:take-id %))
-                        (contains? incoming-ids (:id %))
-                        (contains? takes/no-own-light-types (:type %)))
+      (let [incoming-ids (into #{} (map :id) lights)
+            by-lane (group-by lane-key lights)]
+        (cut-items items
+                   #(when-not (or (some? (:take-id %))
+                                  (contains? incoming-ids (:id %))
+                                  (contains? takes/no-own-light-types (:type %)))
+                      (get by-lane (lane-key %)))
                    cut-span-lights
                    (fn [it] [(takes/start-of it) (takes/end-of it)]))))))
 
 (defn copy
   "A region clipboard map {:length l :rows [{:row n :track t :take k :items [...]}]
-   :envelopes (envelope-ranges/copy)}, times relative to the selection's start;
-   a main lane with only envelopes has a row too. nil with nothing to copy."
+   :envelopes (envelope-ranges/copy) :clips? (all from clips->regions)}, times from the
+   first region's start; a main lane with only envelopes has a row too. nil: nothing there."
   [cue regions]
   (let [rs (filterv non-empty-region? regions)]
     (when-let [[s e] (region-span rs)]
@@ -281,15 +306,14 @@
             idx-of (into {} (map-indexed (fn [i id] [id i]) order))
             lanes (sort-by (fn [{:keys [track take]}] [(get idx-of track Long/MAX_VALUE) (str take)])
                            (distinct (map region-lane-key rs)))
-            by-lane (group-by region-lane-key rs)
+            reach (by-reach rs)
             raw-rows (into []
                            (keep (fn [{:keys [track take] :as lk}]
-                                   (let [lrs (get by-lane lk)
-                                         row-items (into []
+                                   (let [row-items (into []
                                                          (comp (filter #(and (same-lane? % lk)
                                                                              (some (fn [{:keys [from to]}]
                                                                                      (overlaps-span? % (double from) (double to)))
-                                                                                   lrs)))
+                                                                                   (regions-on reach %))))
                                                                (map #(shift-item (chains/deep-copy-item %) (- s))))
                                                          (:items sliced []))]
                                      (when (or (seq row-items) (and (nil? take) (contains? envelopes track)))
@@ -306,6 +330,7 @@
                            raw-rows)]
             (cond-> {:length (- e s)
                      :rows rows}
+              (every? :clip-id rs) (assoc :clips? true)
               (seq envelopes) (assoc :envelopes envelopes))))))))
 
 (defn- destination-track [order anchor-track ^long row-offset]

@@ -133,6 +133,22 @@ FB3, FB4 and ILDAWave play from a buffer the app keeps filled, 30 ms at first. *
 
 An add-on can also bring **exporters**, which write a cue, a timeline show, the cue grid or an effects cell in another file format, from the **Export** menu on each. An exported file has no calibration or safety zone in it. See [`docs/EXPORTERS.md`](docs/EXPORTERS.md).
 
+### Lasers before other programs
+
+A laser can drop out or stutter for a moment when another program keeps the computer busy for longer than the laser's buffer lasts. So the app puts itself first each time it starts. There is nothing to set, and it can't be turned off.
+
+| | What the app does | What the installer adds |
+|---|---|---|
+| Windows | The whole app goes above normal programs, at full speed with its window hidden too | Nothing: Windows lets an app do this |
+| macOS | The show clock and each laser's thread are real-time, as audio apps' are; the rest of the app goes above ordinary programs | Nothing: macOS lets an app do this |
+| Linux | Once the warm-up at the start is over, the show clock and each laser's thread are real-time, all of them or none | The `.deb` gives you permission for it, through a group, `lasershow`. **Restart once after installing** |
+
+- **On Linux without the `.deb`** (the JAR, or from source) the app asks RealtimeKit, which most desktops have: enough for about 17 lasers. [`INSTALL.md`](INSTALL.md#linux) says what the `.deb` grants, to whom, its risk, and how to undo it.
+- **Is it on?** Open the log (**Help → Open Log Folder**) and look for `priority:`. If the system refuses, a warning there says so, and the app runs as an ordinary program.
+- **It can't do everything.** On a show computer, still close what you don't need. On a Mac, quit Messages, Phone, Contacts and Photos, or use an account without an Apple Account: their syncing caused the longest stalls we saw. Leave Low Power Mode off.
+
+How it works and what it measured: [`docs/PROCESS_PRIORITY.md`](docs/PROCESS_PRIORITY.md).
+
 ### Supported hardware
 
 | Hardware | How | Status |
@@ -189,7 +205,7 @@ The timeline editor holds tracks in folders, with clips you can drag, trim and g
 
 **Fold effect cards:** double-click a card's header, or click its arrow, to fold it to a narrow strip that keeps its on/off switch, its name and marks for what moves it: **●** curves, **○** a curve overridden by hand, **◆** keyframes, **∿** a modulator. Double-click the strip or click its arrow to open it again; a click on the effect's name in the timeline opens it too. **Fold all**, right of the EFFECTS title, does every card.
 
-**One effect on several clips:** select them and double-click an effect in the browser, or drag it onto one of them: each gets its own copy, in one step. The clips that will get it are outlined as you drag. While they stay selected, the effects they all have show as cards, and a change on one reaches every clip. An effect set differently on one of them, or automated, can only be turned on or off or removed there: select one clip to edit it.
+**One effect on several clips:** select them and double-click an effect in the browser, or drag it onto one of them: each gets its own copy, in one step. The clips that will get it are outlined as you drag. While they stay selected, the effects they all have show as cards, and a change on one reaches every clip. An effect set differently on one of them, or with curves or keyframes, can only be turned on or off or removed there, and its card says what differs.
 
 **Replace what a clip draws:** right-click the clip and choose **Replace with** the look picked in the browser, or one from its list. It keeps its place, length, colour, target and effects, and nothing beside it is cut. With several clips selected, or a stretch of time, all of them change in one step. A look dragged from the browser onto a clip replaces it the same way, and the clips that will change are outlined; on an empty part of a track it adds a clip. To lay a look over part of a clip, put the cursor there and double-click the look.
 

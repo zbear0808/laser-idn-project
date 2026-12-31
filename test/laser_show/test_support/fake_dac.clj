@@ -6,7 +6,39 @@
   (:require [clojure.test :refer [is]]
             [idn-mock.hello :as mock-hello]
             [idn-mock.receiver :as dac]
-            [idn-mock.wire :as wire]))
+            [idn-mock.wire :as wire])
+  (:import [java.net DatagramSocket InetAddress InetSocketAddress SocketException]))
+
+(def ^:private ^:const first-port 20000)
+
+(def ^:private ^:const port-count 10000)
+
+(defonce ^:private !next-port (atom (rand-int port-count)))
+
+(defn- free?
+  [port]
+  (try
+    (with-open [socket (DatagramSocket. nil)]
+      (.setReuseAddress socket false)
+      (.bind socket (InetSocketAddress. (InetAddress/getLoopbackAddress) (int port)))
+      true)
+    (catch SocketException _ false)))
+
+(defn- next-port! []
+  (+ first-port (mod (swap! !next-port inc) port-count)))
+
+(defn- free-port
+  [ports]
+  (or (first (filter free? ports))
+      (throw (ex-info "No free port for a fake DAC" {:first-port first-port :port-count port-count}))))
+
+(defn start!
+  "idn-mock's start! on a free port from 20000 to 29999. No OS gives a socket that
+   asks for any port one of these, so none the app opens can get a fake DAC's port
+   and have the DAC answer itself."
+  ([] (start! {}))
+  ([opts]
+   (dac/start! (assoc opts :port (free-port (repeatedly port-count next-port!))))))
 
 (def app-commands
   "The IDN-RT commands laser-show sends: channel messages and the graceful
@@ -24,7 +56,7 @@
    on purpose) to #{}, and call (f fake). Afterwards it asserts that what
    arrived breaks no IDN rule but those in skip, then stops the DAC."
   [skip f]
-  (let [fake (dac/start!)]
+  (let [fake (start!)]
     (reset! skip #{})
     (try
       (f fake)

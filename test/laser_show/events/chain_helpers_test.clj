@@ -93,6 +93,23 @@
         (is (= expected (same s1 read)) why)
         (is (= 1 (- (pipeline/undo-depth s1) (pipeline/undo-depth s0))) why)
         (is (= (effects s0) (effects (run s1 {:event/type :edit/undo}))) why)))
+    (testing "a modulator switched off on some clips only: what they all show stays alike"
+      (let [off {:type :sine :active? false :value 1.0 :min 0.0 :max 5.0 :period 9.0}
+            stash (fn [i] (assoc-in scale [:chains :shows u :items i :effects 0 :params :x-scale] off))
+            slide-off (event :modulator/update-static-value {:param-key :x-scale :fx/event 1.5})
+            slide (event :chain/update-param {:param-key :x-scale :fx/event 1.5})]
+        (doseq [[why s0 e expected] [["the first's comes back on for all" (stash 0) modulate (assoc off :active? true)]
+                                     ["another's isn't what comes on" (stash 1) modulate (get-in (effects (run scale modulate)) [0 :params :x-scale])]
+                                     ["its slider, on the first" (stash 0) slide-off (assoc off :value 1.5)]
+                                     ["the slider, off on another" (stash 1) slide 1.5]]
+                :let [s1 (run s0 e)]]
+          (is (= expected (same s1 (comp :x-scale :params))) why)
+          (is (= 1 (- (pipeline/undo-depth s1) (pipeline/undo-depth s0))) why))
+        (is (= [1.5 3.0 1.5] (mapv (comp :x-scale :params)
+                                   (effects (run (assoc-in scale [:chains :shows u :items 1 :effects 0 :params :x-scale] 3.0)
+                                                 (event :modulator/update-static-value {:param-key :x-scale :fx/event 1.5})
+                                                 (assoc slide :shared-with [{:owner-id :c :effect-instance-id :fx-c}])))))
+            "an effect that isn't alike is left as it is")))
     (testing "the first clip's own effect gone: the others still change"
       (let [s (run (update-in scale [:chains :shows u :items 0] dissoc :effects)
                    (event :chain/update-param {:param-key :x-scale :fx/event 1.5}))]

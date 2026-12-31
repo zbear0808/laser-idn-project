@@ -646,9 +646,6 @@
       (and shortcut? (= key-code KeyCode/E))
       {:dispatch {:event/type :timeline/split-region :show-id show-id} :consumed? true}
 
-      (and shortcut? (not shift?) (not alt?) (= key-code KeyCode/R))
-      {:dispatch {:event/type :timeline/start-rename :show-id show-id} :consumed? true}
-
       (and shortcut? (or (= key-code KeyCode/DOWN) (= key-code KeyCode/UP)))
       (when sel-range
         {:dispatch {:event/type :timeline/swap-take :show-id show-id

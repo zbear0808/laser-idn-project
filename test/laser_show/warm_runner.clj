@@ -113,18 +113,18 @@
       (.doConfigure (io/file (System/getProperty "logback.configurationFile"))))))
 
 (defn- run-tests!
-  [args {:keys [changed stale]} isolated-paths]
+  [args {:keys [changed stale]} app-dir]
   (let [unloaded (unload! stale)]
     (when (seq changed)
       (println (str "Reloading " unloaded " namespace(s) after a change to "
                     (str/join ", " (take 5 changed))
                     (when (< 5 (count changed)) (str " and " (- (count changed) 5) " more")))))
-    (run! #(test-files/delete-tree! (io/file %)) isolated-paths)
+    (when app-dir (test-files/delete-tree! (io/file app-dir)))
     (fresh-log!)
     (runner/run (into ["-d" "test/laser_show" "-e" ":timing" "-e" ":performance"] args))))
 
 (defn- answer!
-  [args {:keys [sources resources isolated-paths]}]
+  [args {:keys [sources resources app-dir]}]
   (let [now (read-sources @sources source-dirs)
         {:keys [stale] :as changes} (stale-namespaces @sources now)]
     (cond
@@ -134,7 +134,7 @@
       (not= resources (stamps restart-paths)) :restart
       (contains? stale 'laser-show.warm-runner) :restart
       :else (do (reset! sources now)
-                (run-tests! args changes isolated-paths)))))
+                (run-tests! args changes app-dir)))))
 
 (defn- halt-if-client-leaves!
   [^BufferedReader in running?]
@@ -179,10 +179,10 @@
    token and the pid go to port-file once it listens."
   [port-file]
   (System/setProperty strict/property "true")
-  (let [isolated-paths (vals (isolation/isolate!))
+  (let [app-dir (isolation/isolate!)
         server {:sources (atom (read-sources {} source-dirs))
                 :resources (stamps restart-paths)
-                :isolated-paths isolated-paths}
+                :app-dir app-dir}
         token (str (random-uuid))]
     (require 'laser-show.app)
     (with-open [listener (ServerSocket. 0 5 (InetAddress/getLoopbackAddress))]

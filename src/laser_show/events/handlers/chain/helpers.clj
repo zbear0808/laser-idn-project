@@ -6,7 +6,8 @@
    chain lives: animation.chain-paths."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
-            [laser-show.animation.chains :as chains]))
+            [laser-show.animation.chains :as chains]
+            [laser-show.timeline.shared-effects :as shared-effects]))
 
 (defn- missing-owner?
   [state domain entity-key]
@@ -83,15 +84,28 @@
     (some? state) (assoc :state state)
     (some? recording) (update :history/recording #(if % (update % :moves into (:moves recording)) recording))))
 
+(defn- effect-path-in-state
+  [state {:keys [domain entity-key] :as address}]
+  (some->> (resolve-effect-instance-path state address)
+           (into (:items-path (chain-paths/chain-config domain entity-key)))))
+
+(defn- aligned-state
+  [state from {:keys [param-key] :as event}]
+  (let [path (when (and from param-key) (effect-path-in-state state event))]
+    (cond-> state path (update-in path shared-effects/aligned from param-key))))
+
 (defn wrap-shared-effect
-  "Pipeline step just outside wrap-effect-instance-target: an event with
-   :shared-with ({:owner-id :effect-instance-id} each) is handled for its own
-   effect, then for each of those on the state so far, as one event."
+  "Pipeline step just outside wrap-effect-instance-target: an event is handled for its own effect, then for
+   each of :shared-with ({:owner-id :effect-instance-id}) on the state so far, as one event. The :param-key
+   of each starts as the first's was (shared-effects/aligned)."
   [handler]
-  (fn [{:keys [shared-with] :as event}]
-    (reduce (fn [result address]
-              (with-result result
-                (handler (cond-> (merge event address)
-                           (some? (:state result)) (assoc :state (:state result))))))
-            (handler event)
-            shared-with)))
+  (fn [{:keys [shared-with state] :as event}]
+    (if (empty? shared-with)
+      (handler event)
+      (let [from (some->> (effect-path-in-state state event) (get-in state))]
+        (reduce (fn [result address]
+                  (let [event (merge event address)
+                        so-far (if (some? (:state result)) (:state result) state)]
+                    (with-result result (handler (assoc event :state (aligned-state so-far from event))))))
+                (handler event)
+                shared-with)))))

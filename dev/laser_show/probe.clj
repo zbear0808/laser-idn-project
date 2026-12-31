@@ -6,6 +6,8 @@
    exits 0, or 1 with the trace."
   (:require [clojure.main :as main]
             [laser-show.app :as app]
+            [laser-show.common.app-dirs :as app-dirs]
+            [laser-show.output.addons :as addons]
             [laser-show.test-support.isolation :as isolation])
   (:import [java.io PrintWriter Writer]
            [java.nio.file Files]
@@ -55,10 +57,9 @@
    label, on *err*). The app is stopped after, either way."
   [label f]
   (try
-    (let [isolated (isolation/isolate!)]
-      (println "Probe: rig file" (System/getProperty "laser-show.rig-file")
-               "and add-ons folder" (System/getProperty "laser-show.addons-dir")
-               (if (seq isolated) "(temp folders)" "(as set)")))
+    (let [isolated? (some? (isolation/isolate!))]
+      (println "Probe: app folder" (app-dirs/app-dir) (if isolated? "(a temp folder)" "(as set)")
+               "and add-ons folder" (str (addons/addons-dir))))
     (app/start-test!)
     (load-in-user helpers-file)
     ((helper 'wait-for) (helper 'main-window) window-ms)

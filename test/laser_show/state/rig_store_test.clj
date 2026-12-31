@@ -249,10 +249,8 @@
 (deftest default-rig-file-test
   (let [tmp (.getAbsolutePath (io/file (System/getProperty "java.io.tmpdir")))]
     (is (str/starts-with? (.getAbsolutePath (io/file (persistent/default-rig-file))) tmp)
-        "under the test runner, laser-show.rig-file is a temp folder: no test reaches the user's rig")
+        "under the test runner, laser-show.app-dir is a temp folder: no test reaches the user's rig")
     (let [app (str (test-files/temp-dir! "rig-store-app"))]
-      (isolation/with-system-properties {"laser-show.rig-file" "/elsewhere/rig.edn" "laser-show.app-dir" app}
-        #(is (= "/elsewhere/rig.edn" (persistent/default-rig-file)) "the JVM property wins"))
-      (isolation/with-system-properties {"laser-show.rig-file" nil "laser-show.app-dir" app}
+      (isolation/with-system-properties {"laser-show.app-dir" app}
         #(is (= (str (io/file app "rig.edn")) (persistent/default-rig-file))
-             "else rig.edn in the app folder, never among the shows")))))
+             "rig.edn in the app folder, never among the shows")))))

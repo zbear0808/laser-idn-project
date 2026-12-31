@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.rotate-canvas
   "A rotation dial: a handle about the centre, 0° at 3 o'clock, positive
-   counter-clockwise, -360° to 360°; arrow keys nudge, right-click resets to 0°."
+   counter-clockwise, -360° to 360°; a drag keeps its turns; arrow keys nudge, right-click resets to 0°."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -30,6 +30,18 @@
 (defn- clamp-angle
   [angle]
   (u/clamp angle -360.0 360.0))
+
+(defn- turned
+  [angle from to]
+  (+ angle (ci/half-turn (- to from))))
+
+(defn- jumped
+  [angle to]
+  (let [near (turned angle angle to)]
+    (cond
+      (> near 360.0) (- near 360.0)
+      (< near -360.0) (+ near 360.0)
+      :else near)))
 
 (defn- draw-dial-circle
   [^GraphicsContext gc cx cy radius]
@@ -157,24 +169,32 @@
                        (:dragging? drag-info))))
 
       :on-press
-      (fn [mx my button _angle _drag-info]
+      (fn [mx my button angle _drag-info]
         (cond
           (= button MouseButton/SECONDARY)
           {:dispatch on-reset}
 
           (= button MouseButton/PRIMARY)
-          (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
+          (let [angle (clamp-angle angle)
+                [hx hy] (angle-to-handle-pos angle cx cy radius)
+                pointer (mouse-to-angle mx my cx cy)
+                on-handle? (hit-handle? mx my hx hy)
+                new-angle (if on-handle? angle (jumped angle pointer))]
             {:drag-start true
+             :drag-updates {:pointer pointer :unheld-angle new-angle}
              :preview-value new-angle
-             :dispatch (when on-angle-change
+             :dispatch (when (and on-angle-change (not on-handle?))
                          (assoc on-angle-change
                                 :param-key :angle
                                 :value new-angle))})))
 
       :on-drag
-      (fn [mx my _angle _drag-info]
-        (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
+      (fn [mx my _angle drag-info]
+        (let [pointer (mouse-to-angle mx my cx cy)
+              unheld (turned (:unheld-angle drag-info) (:pointer drag-info) pointer)
+              new-angle (clamp-angle unheld)]
           {:preview-value new-angle
+           :drag-updates {:pointer pointer :unheld-angle unheld}
            :dispatch (when on-angle-change
                        (assoc on-angle-change
                               :param-key :angle

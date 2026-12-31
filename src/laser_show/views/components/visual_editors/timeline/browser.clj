@@ -13,7 +13,6 @@
             [laser-show.subs :as subs]
             [laser-show.subs.timeline :as timeline-subs]
             [laser-show.timeline.region :as region]
-            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.audition-view :as audition-view]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.shortcuts :as shortcuts]
@@ -37,7 +36,7 @@
   (case kind
     :clip {:to {:target-item-ids #{(:id entity)}} :name (inspector/target-name target)}
     :track {:to {:target-track-id (:id entity)} :name (inspector/target-name target)}
-    :clips (when-let [ids (not-empty (region/clips-to-edit cue nil ids nil takes/takes-effects?))]
+    :clips (when-let [ids (not-empty (region/effect-takers cue ids))]
              {:to {:target-item-ids ids} :name (phrases/count-text (count ids) "clip" "clips")})
     nil))
 

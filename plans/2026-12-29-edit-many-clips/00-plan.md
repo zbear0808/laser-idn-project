@@ -23,7 +23,7 @@ All *Read* at the commit above; nothing was run.
 - **A click on a clip's body** starts `:clip-time-select` (`tl/gesture.clj:212`, `:260`). On release (`:560`), Ctrl replaces the selection and Shift extends a time selection. On the title strip, Ctrl toggles and Shift adds.
 
 **Where the report is off**
-- "Can only be deleted" is too strong. Cut, copy, duplicate, quantize, split, deactivate, nudge and a move in time already act on every selected clip. What's missing is their settings, trims, effects and tracks.
+- "Can only be deleted" is too strong. Quantize, split, deactivate, nudge and a move in time already act on every selected clip. Cut, copy, duplicate and Alt-drag did too, but also on every other clip in the rectangle around them, until `tech-debt-sweep` item 1.1 made them take the selected clips alone. What's missing is their settings, trims, effects and tracks.
 - A shared colour wouldn't have helped E1: its clips were grid cues, which have no colour of their own. Length and trimming would.
 
 **One fact that shapes phase 4.** In First Light all 20 "Spinning spiral" clips carry the same rotation effect, equal but for its id, including the 8 that E5 had to slow down. Sharing equal effects is enough for that job.
@@ -183,7 +183,7 @@ Every phase updates the README's timeline section in the same commit. No phase c
 - **Swapping what clips draw**, and what a look dropped on a clip does: `2026-12-29-replace-clip-content`. It also needs `:highlight-clips` and the selection passed to `tl/drop.clj`; whichever lands second uses the first one's.
 - **Right-click selection and menus:** `2026-12-29-time-commands-menu`. **Typing in Period:** `2026-12-29-keyframe-period`. **Keys after typing a Length:** `2026-12-29-editor-keyboard-focus`.
 - **Colouring what's inside a grid cue:** one clip can't do it either.
-- **Alt-drag of several clips to other tracks:** it copies whole time regions (`handle-copy-move-clips`, `events/handlers/timeline/region.clj`), so it keeps its tracks. Copy, then drag.
+- **Alt-drag of several clips to other tracks:** it copies through the region code, row by row (`handle-copy-move-clips`, `events/handlers/timeline/region.clj`), so it keeps its tracks. Copy, then drag.
 - **Selecting by time range:** the panel follows selected clips, not a time selection.
 - **Same-named settings across different presets** (Size on squares and stars): ranges differ, so only colour is shared.
 - **Editing effects that differ:** rejected for now. Keyframe and curve edits go by index, so on effects of different shapes one edit could mean two things.
@@ -242,4 +242,11 @@ Reply "★", or name the letter you'd rather have.
   - A folded card that can't be edited shows ≠. With no effect in common, the row says so.
   - `effect-param-ui-test` renders the shared editor of every effect in three states and checks that each edit names the other clips.
 - **Master since:** `4008c8f59` (thread priority on Linux) came in at the end; it changes nothing here. The focused tests pass on that tree.
+- **After wave 3's review** (clips 3, structure 3 and 5):
+  - What is switched off no longer counts as different: keyframes that are off, a modulator that is off (its static value counts), Advanced's clamp switched off and on again, and a setting that isn't stored where the other holds its default.
+  - The card says what does differ: "X Scale is set differently.", "Keyframes are on in 1 of 2 clips.", "It is off in 1 of 2 clips. Click its switch to make them alike." `:why` replaces `:editable?`. A modulator switched on and off again leaves its middle as the value, so where that isn't the value the others have, the effect does differ, and the card names the setting.
+  - That alone would have broken shared edits: with a switched-off modulator on some clips only, Modulate brought back one clip's old modulator and made a new one on the others, and the first clip's slider moved only the first. `shared-effects/aligned` gives each clip's setting the first's stored form first, when both play the same value.
+  - `region/effect-takers` names the repeated call; `shared-effects` uses it too.
+  - Red first: 11 failures (3 in `shared-effect-edit-test`), and 3 more rows of `shared-effects-test` with the comparison as it was.
+  - Master at `aea89d117` came in: its `tc/select-clips` also drops the automation selected, and revealing a card or dropping an effect on a clip now does too. 18 unit namespaces and 4 TestFX tests pass on that tree.
 - **Left:** walks P1 and E5 again.

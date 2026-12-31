@@ -1692,3 +1692,33 @@
       (events/event-handler (:dispatch (show-clock/plan-iteration before asleep streaming)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :estop?])))
       (is (= {:tick? true} (show-clock/plan-iteration (assoc asleep :waiting? true) next-one (state/get-raw-state)))))))
+
+(deftest a-failing-step-stays-failing-until-it-works-test
+  (let [failures (fn [key] (get-in (output-errors/snapshot) [key :count]))]
+    (testing "the plan: neither a failed one nor the wait for E-STOP clears it, the next tick does"
+      (let [plan (atom #(throw (ex-info "test: plan failed" {})))
+            prev (atom nil)
+            step! #(reset! prev (#'show-clock/step! @prev))]
+        (with-redefs [show-clock/plan-iteration (fn [_ _ _] (@plan))
+                      show-clock/tick! (fn [_ _])
+                      events/dispatch! (fn [_])]
+          (dotimes [_ 5] (step!))
+          (is (= 5 (failures [:show-clock])))
+          (reset! plan (constantly {:tick? false :waiting? true
+                                    :dispatch {:event/type :vibe/estop-on :reason :wake :gap-ms 1}}))
+          (step!)
+          (is (= 5 (failures [:show-clock])))
+          (reset! plan (constantly {:tick? true}))
+          (step!)
+          (is (nil? (failures [:show-clock]))))))
+    (testing "the frame stats: the ticks between two of them don't clear it, the next worked out does"
+      (let [stats (atom #(throw (ex-info "test: stats failed" {})))
+            run-to! (fn [from to] (doseq [ms (range from to 50)] (show-clock/tick! (* ms 1000000)) (settle-stats!)))]
+        (with-redefs [events/dispatch! (fn [_])
+                      profiler/recent-stats (fn [_] (@stats))]
+          (run-to! 0 1000)
+          (is (< 2 (or (failures [:frame-stats]) 0)))
+          (is (nil? (failures [:show-clock-status])) "the status itself is well")
+          (reset! stats (constantly nil))
+          (run-to! 1000 1600)
+          (is (nil? (failures [:frame-stats]))))))))
