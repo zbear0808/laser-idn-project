@@ -473,13 +473,10 @@
     (ex/blackout? state) {:dispatch {:event/type :transport/play}}
     :else {:state state}))
 
-(defn- active-timing [state show-id]
-  (get-in state [:playback :active-cues (shows/play-key show-id)]))
-
 (defn- start-beat
   [state show-id from]
   (let [cue (shows/show-at state show-id)
-        beat (playback/seek-beat cue (or from (tc/view-get state show-id :cursor-beat)))
+        beat (playback/seek-beat cue (or (cue-timing/finite from) (tc/view-get state show-id :cursor-beat)))
         length (model/effective-length cue)]
     (if (and (nil? (model/loop-of cue)) (pos? length) (>= beat length))
       0.0
@@ -487,26 +484,11 @@
 
 (defn- handle-play
   [{:keys [show-id from state]}]
-  (let [k (shows/play-key show-id)]
-    {:state
-     (if (nil? (shows/live-timing state show-id))
-       (update state :playback cue-timing/activate-cue k (random-uuid)
-               (assoc (ex/start-opts state) :timeline? true :start-beat (start-beat state show-id from)))
-       (update-in state [:playback :active-cues k]
-                  (fn [i]
-                    (cond-> (assoc i :paused? false :timeline? true)
-                      (some? from) (cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) from)
-                                                            (random-uuid))))))}))
-
-(defn- handle-pause
-  [{:keys [show-id state]}]
-  {:state (if (active-timing state show-id)
-            (update-in state [:playback :active-cues (shows/play-key show-id) :paused?] not)
-            state)})
+  {:state (playback/play-show state show-id {:from from :start-beat (start-beat state show-id from)})})
 
 (defn- handle-stop
   [{:keys [show-id state]}]
-  {:state (update state :playback cue-timing/deactivate-cue (shows/play-key show-id))})
+  {:state (playback/stop-show state show-id)})
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
@@ -517,17 +499,16 @@
 (defn- handle-toggle-play
   [{:keys [show-id state] :as event}]
   (if (playback/running? (shows/live-timing state show-id))
-    (handle-pause event)
+    {:state (playback/pause-show state show-id)}
     (handle-play (dissoc event :from))))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [beat (max 0.0 (double beat))]
-    {:state (cond-> (-> (tc/view-assoc state show-id :cursor-beat beat)
-                        (update-in (tc/view-path show-id) dissoc :auto-point))
-              (active-timing state show-id)
-              (update-in [:playback :active-cues (shows/play-key show-id)]
-                         cue-timing/request-seek (playback/seek-beat (shows/show-at state show-id) beat) (random-uuid)))}))
+  (if-let [beat (cue-timing/finite beat)]
+    {:state (-> (tc/view-assoc state show-id :cursor-beat (max 0.0 (double beat)))
+                (update-in (tc/view-path show-id) dissoc :auto-point)
+                (playback/seek-show show-id beat))}
+    {:state state}))
 
 (defn- handle-set-ruler-mode
   [{:keys [mode state]}]

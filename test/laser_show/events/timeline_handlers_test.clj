@@ -489,9 +489,16 @@
     (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 16.0)
           s1 (:state (run s0 {:event/type :timeline/play}))]
       (is (= 0.0 (:start-beat (timing-at s1))))))
-  (testing ":from overrides the cursor"
-    (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 3.0}))]
-      (is (= 3.0 (:start-beat (timing-at s1)))))))
+  (testing ":from overrides the cursor, unless it is no number"
+    (doseq [[from beat] [[3.0 3.0] [##NaN 6.0] ["3" 6.0]]]
+      (let [s0 (assoc-in (transport-state) [:ui :timeline-editor u :cursor-beat] 6.0)
+            s1 (:state (run s0 {:event/type :timeline/play :from from}))]
+        (is (= beat (:start-beat (timing-at s1))) (pr-str from)))))
+  (testing "a start counts one \"any cue start\", a pause and a resume none"
+    (doseq [[type starts] [[:timeline/play-from-cursor [1 1 2]] [:timeline/continue-play [1 1 1]] [:timeline/toggle-play [1 1 1]]]]
+      (is (= starts (map #(get-in % [:playback :pulses :cue :id])
+                         (rest (reductions #(:state (run %1 {:event/type %2})) (transport-state) (repeat 3 type)))))
+          (str type)))))
 
 (deftest show-transport-uses-show-key-test
   (let [s0 (-> (transport-state)
@@ -526,6 +533,10 @@
   (let [s1 (:state (run (transport-state) {:event/type :timeline/seek :beat 5.0}))]
     (is (= 5.0 (get-in s1 [:ui :timeline-editor u :cursor-beat])))
     (is (nil? (timing-at s1))))
+  (testing "a beat that is no number moves neither the cursor nor a playing show"
+    (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 2.0}))]
+      (doseq [beat [nil ##NaN ##Inf "4"]]
+        (is (= s1 (:state (run s1 {:event/type :timeline/seek :beat beat}))) (pr-str beat)))))
   (testing "seeking a playing timeline asks the show clock to move it, once per seek"
     (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 0.0}))
           s2 (:state (run s1 {:event/type :timeline/seek :beat 9.0}))

@@ -21,14 +21,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
 
-(defn- start-show
-  [state k]
-  (update state :playback cue-timing/activate-cue k (random-uuid)
-          (assoc (ex/start-opts state) :timeline? true :start-beat 0.0)))
-
-(defn- stop-show [state k]
-  (update state :playback cue-timing/deactivate-cue k))
-
 (defn- handle-create
   [{:keys [title state]}]
   (let [id (random-uuid)]
@@ -99,13 +91,9 @@
 
 (defn- handle-toggle-run
   [{:keys [show-id state]}]
-  (if-let [show (shows/show-at state show-id)]
-    (let [k (shows/play-key show-id)]
-      {:state (or (h/toggle-chase state k)
-                  (if (playback/chases? show)
-                    state
-                    (cond-> (start-show state k)
-                      (not (ex/estop? state)) (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
+  (if (shows/show-at state show-id)
+    {:state (or (h/toggle-chase state (shows/play-key show-id))
+                (playback/start-show state show-id {}))}
     {:state state}))
 
 (defn- by-hand-refusal
@@ -131,9 +119,9 @@
                 (and (some? manual)
                      (not= manual show-id)
                      (not (:chasing? (get-in state [:playback :active-cues manual-k]))))
-                (stop-show manual-k)
+                (playback/stop-show manual)
 
-                true (start-show (shows/play-key show-id))
+                true (playback/start-show show-id {})
                 true (assoc-in [:ui :shows :manual] show-id))})))
 
 (defn- handle-stop
@@ -141,7 +129,7 @@
   (let [manual (get-in state [:ui :shows :manual])]
     (if (or (nil? manual) (playback/chases? (shows/show-at state manual)))
       {:state state}
-      {:state (stop-show state (shows/play-key manual))})))
+      {:state (playback/stop-show state manual)})))
 
 (defn- selected-visible
   [state]
@@ -490,19 +478,18 @@
   (let [show (shows/show-at state id)]
     (and (some? show) (not (playback/chases? show)))))
 
-(defn- manual-intent [state manual]
-  (get-in state [:playback :active-cues (shows/play-key manual)]))
-
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
   (let [manual (get-in state [:ui :shows :manual])
-        manual-key (shows/play-key manual)]
+        timing (shows/live-timing state manual)]
     (cond
       (and (some? manual) (not (by-hand? state manual)))
       {:state state}
 
-      (some? (shows/live-timing state manual))
-      {:state (update-in state [:playback :active-cues manual-key :paused?] not)}
+      (some? timing)
+      {:state (if (playback/running? timing)
+                (playback/pause-show state manual)
+                (playback/play-show state manual {}))}
 
       (some? manual)
       (handle-play (assoc event :show-id manual))
@@ -519,16 +506,10 @@
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [manual (get-in state [:ui :shows :manual])
-        intent (when (some? manual) (manual-intent state manual))]
-    (if (and (some? intent)
-             (not (:chasing? intent))
-             (number? beat)
-             (or (nil? show-id) (= show-id manual))
-             (by-hand? state manual))
-      {:state (update-in state [:playback :active-cues (shows/play-key manual)]
-                         cue-timing/request-seek (playback/seek-beat (shows/show-at state manual) beat) (random-uuid))}
-      {:state state})))
+  (let [manual (get-in state [:ui :shows :manual])]
+    {:state (if (and (or (nil? show-id) (= show-id manual)) (by-hand? state manual))
+              (playback/seek-show state manual beat)
+              state)}))
 
 (defn- next-show
   [state]

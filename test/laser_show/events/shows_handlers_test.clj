@@ -265,6 +265,8 @@
 
 (defn- play [state id] (handle state {:event/type :shows/play :show-id id}))
 
+(defn- cue-starts [state] (get-in state [:playback :pulses :cue :id] 0))
+
 (deftest play-rules-test
   (let [ku (shows/play-key u)
         kv (shows/play-key v)
@@ -311,6 +313,11 @@
             s' (:state (play s u))]
         (is (true? (get-in s' [:playback :playing?])))
         (is (= #{ku} (set (keys (get-in s' [:playback :active-cues])))))))
+    (testing "each start counts one \"any cue start\"; a resume none, nor a start under E-STOP"
+      (let [toggled #(:state (handle % {:event/type :shows/toggle-play}))]
+        (is (= [1 2 2 2] (map cue-starts (rest (reductions (fn [s f] (f s)) (play-state)
+                                                           [#(:state (play % u)) #(:state (play % u)) toggled toggled])))))
+        (is (= 0 (cue-starts (:state (play (assoc-in (play-state) [:vibe-runtime :estop?] true) u)))))))
     (testing "a missing show: nothing"
       (let [s (play-state)]
         (is (= {:state s} (play s #uuid "00000000-0000-0000-0000-0000000000ff")))))))
@@ -878,7 +885,8 @@
       (is (= {:state s} (handle s {:event/type :shows/seek :show-id v :beat 4.0})))
       (let [stopped (send-event s {:event/type :shows/stop})]
         (is (= {:state stopped} (handle stopped {:event/type :shows/seek :show-id u :beat 4.0}))))
-      (is (= {:state s} (handle s {:event/type :shows/seek :show-id u}))))))
+      (doseq [beat [nil ##NaN ##Inf "4"]]
+        (is (= {:state s} (handle s {:event/type :shows/seek :show-id u :beat beat})) (pr-str beat))))))
 
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
