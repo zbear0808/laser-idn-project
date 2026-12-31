@@ -122,3 +122,13 @@ Under the 8 ms at p95, so `still` stays on the FX thread.
 - **A drag left still past its press's deadline** keeps its last picture until app state or the edits change, as the clock's own memo does.
 - `moment` reads the editor's view through `editor-defaults/view` (review-w3-structure 6).
 - Left as it is, by the answered table: a cursor at a clip's very end shows the clip's middle (rest 4).
+
+**Timed again with a drag** (2026-12-30, the integrator; `07d9293e7`; same machine, no other JVM, load 1.5 before it). A Rotation's angle put live every 16 ms, so every draw is a new still and first runs the drag's event through the handlers' pipeline:
+
+| Show, cursor at bar 27 | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| First Light, dragging | 2.8 ms | 7.0 ms | 10.6 ms | 14.2 ms |
+| 220 clips, dragging | 3.6 ms | 8.3 ms | 13.7 ms | 22.6 ms |
+| 220 clips, no drag | 1.4 ms | 2.3 ms | 2.9 ms | 3.1 ms |
+
+The 220-clip drag is just over the plan's 8 ms at p95. It stays on the FX thread all the same: it is the worst case, at most 30 times a second, only while the show is stopped, and no laser waits on it. If a drag ever feels rough in a big show, this is the first place to look; the pipeline is about two thirds of it.
