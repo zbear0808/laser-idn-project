@@ -162,7 +162,7 @@
   "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one stops,
    unless a chase source drives it or a While-held key holds it."
   [state id]
-  (let [hand (get-in state [:ui :shows :manual])]
+  (let [hand (shows/hand-show-id state)]
     (cond-> (assoc-in state [:ui :shows :manual] id)
       (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand)))
            (not (holds/key-holds? state (shows/play-key hand))))
