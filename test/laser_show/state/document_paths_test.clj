@@ -28,7 +28,7 @@
                    {:path [:chains :projector-effects] :owner :rig}]}
           :settings
           {:paths [{:path [:config] :owner :machine :merge-defaults? true
-                    :keys [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard :output]}]}}
+                    :keys [:window :midi :osc :djlink :timecode :places :link :gamepad :keyboard :output :tempo-source]}]}}
          persistent/persistent-state-mapping)))
 
 (deftest rig-file-paths-test
@@ -106,4 +106,7 @@
         (is (= [undoable? unsaved?]
                [(boolean (history/undoable-changed? (doc s) (doc edited)))
                 (history/persisted-changed? (doc s) (doc edited))])
-            (pr-str path))))))
+            (pr-str path))
+        (is (= (get-in (if undoable? s edited) path)
+               (get-in (history/restore-document edited (doc s)) path))
+            (str (pr-str path) ": Undo brings back an undoable path only"))))))

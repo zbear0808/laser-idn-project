@@ -25,11 +25,8 @@
    :history/gesture-alarm for it."
   60000)
 
-(def prefs-config-keys
-  "[:config k] entries that are saved with the show and mark it unsaved, but
-   are not undoable. This machine's settings (domains/machine-config-keys)
-   are none of the document."
-  #{:preview :cue})
+(def ^:private prefs-config-keys
+  (into #{} (comp (filter #(= [:config] (:path %))) (mapcat :prefs)) domains/document-paths))
 
 (def ^:private live-item-keys
   #{:collapsed? :muted? :takes-shown?})
@@ -258,25 +255,23 @@
      (:chains document-state)
      (:chains document-state))))
 
+(def ^:private undoable-root-rows
+  (filterv #(and (:undo? %) (= 1 (count (:path %)))) domains/document-paths))
+
 (defn restore-document
   "state with document-state's undoable content restored, keeping live state
    (BPM, effect cells' :active?, live item fields, an editor's empty cells:
    grid/keep-empty), prefs, this machine's settings and runtime."
   [state document-state]
-  (let [{:keys [config grid projectors virtual-projectors zone-groups rig]} document-state
-        restored-config (merge (:config state) (apply dissoc config prefs-config-keys))]
-    (-> state
-        (assoc :config restored-config)
-        (assoc-in [:grid :column-targets] (:column-targets grid))
-        (assoc-in [:grid :one-at-a-time] (:one-at-a-time grid))
-        (assoc-in [:grid :cues] (:cues grid))
-        (assoc-in [:grid :effects] (:effects grid))
-        (assoc :projectors projectors)
-        (assoc :virtual-projectors virtual-projectors)
-        (assoc :zone-groups zone-groups)
-        (assoc :rig rig)
-        (assoc :chains (graft-live-chains state document-state))
-        (grid/keep-empty state))))
+  (-> (reduce (fn [s {:keys [path document prefs]}]
+                (let [saved (get-in document-state path)]
+                  (if (= :whole document)
+                    (assoc-in s path saved)
+                    (update-in s path merge (select-keys saved (remove (set prefs) document))))))
+              state
+              undoable-root-rows)
+      (assoc :chains (graft-live-chains state document-state))
+      (grid/keep-empty state)))
 
 (def ^:private keyframe-picks
   (into {}

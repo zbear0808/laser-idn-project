@@ -475,9 +475,10 @@
 (def document-paths
   "Each saved path, in write order, the one place one is named: {:path :file (a
    zip member, or :settings: settings.edn) :owner (:show, :rig or :machine) :keys
-   :merge-defaults? :document (what undo holds; absent: live) :undo?}."
+   :merge-defaults? :document (what undo holds; absent: live) :undo?
+   :prefs (the keys of an undoable path that Undo leaves as they are)}."
   [{:path [:config] :file :project-metadata :owner :show :merge-defaults? true :undo? true
-    :keys show-config-keys :document show-config-keys}
+    :keys show-config-keys :document show-config-keys :prefs #{:preview :cue}}
    {:path [:config] :file :settings :owner :machine :merge-defaults? true :keys machine-config-keys}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
    {:path [:grid] :file :project-metadata :owner :show :keys [:column-targets :one-at-a-time :cues :effects]
