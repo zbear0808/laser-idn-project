@@ -1,8 +1,7 @@
 (ns laser-show.animation.effects.points
   "Decimate: thins a frame to a target fps at a scan rate, a budget of
    ⌊kpps · 1000 / fps⌋ points, never taking a point the fit guard keeps
-   (fit-guard/thin), with no floor: a frame-op. A per-point modulator after
-   it reads the count from before. chain-decimate reads a
+   (fit-guard/thin), with no floor: a frame-op. chain-decimate reads a
    laser's for the cue warnings."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]

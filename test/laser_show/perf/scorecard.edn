@@ -78,6 +78,11 @@
                   ;; Clip keeping x -0.5..0.5: counted on macOS
                   ;; arm64 only, 2026-12-16, in the commit that adds it
                   :clip 43762
+                  ;; The same Clip, then Intensity on Point Index, which reads
+                  ;; the count Clip leaves: counted on macOS arm64 only,
+                  ;; 2026-12-30, in the commit that adds it (84,681). Raised the
+                  ;; same day: Intensity is made again for that count
+                  :chain-recount 86506
                   ;; A new projector's calibration chain (03 #3): counted on
                   ;; macOS arm64 (Homebrew 25.0.5) only, 2026-12-03; lowered
                   ;; 2026-12-04 (frame-copying P4: primitive point updates), and

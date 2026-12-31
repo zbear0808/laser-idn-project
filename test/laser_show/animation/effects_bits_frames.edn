@@ -3,7 +3,7 @@
  :effects
  {[:chain :calibration-style] [18 1444662898],
   [:chain :clip-then-scale] [18 470197771],
-  [:chain :decimate-then-move] [18 243528422],
+  [:chain :decimate-then-move] [18 322167778],
   [:chain :default-projector] [18 157578834],
   [:chain :deferred-rotation] [18 -1093578954],
   [:chain :deferred-to-the-end] [18 831652045],
