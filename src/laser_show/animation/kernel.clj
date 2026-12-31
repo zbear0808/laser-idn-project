@@ -12,6 +12,17 @@
 (definterface PointKernel
   (^void run [^doubles a ^long base ^long idx]))
 
+(defmacro with-doubles
+  "Run body with the names of each [names array] pair of bindings bound to
+   that double array's slots, from 0: (with-doubles [[x y] io] …)."
+  [bindings & body]
+  `(let [~@(mapcat (fn [[names array]]
+                     (let [a (gensym "a")]
+                       (list* (with-meta a {:tag 'doubles}) array
+                              (mapcat (fn [i sym] [sym `(aget ~a ~i)]) (range) names))))
+                   (partition 2 bindings))]
+     ~@body))
+
 (defn ending-in
   "form, a macro's body that is a vector of n forms or a let ending in one,
    with that vector replaced by write's form for them, so it is never made;

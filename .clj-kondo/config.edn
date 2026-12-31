@@ -235,6 +235,7 @@
            laser-show.animation.colors/let-linear-of-oklab clojure.core/let
            laser-show.animation.colors/let-rgb-of-oklab clojure.core/let
            laser-show.animation.colors/let-oklch clojure.core/let
+           laser-show.animation.kernel/with-doubles clojure.core/let
            laser-show.animation.colors/let-oklab-of-oklch clojure.core/let}
 
  :hooks
