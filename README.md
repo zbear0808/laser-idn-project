@@ -133,6 +133,22 @@ FB3, FB4 and ILDAWave play from a buffer the app keeps filled, 30 ms at first. *
 
 An add-on can also bring **exporters**, which write a cue, a timeline show, the cue grid or an effects cell in another file format, from the **Export** menu on each. An exported file has no calibration or safety zone in it. See [`docs/EXPORTERS.md`](docs/EXPORTERS.md).
 
+### Lasers before other programs
+
+A laser goes dark for a moment when another program keeps the computer busy for longer than the laser's buffer lasts. So the app puts itself first each time it starts. There is nothing to set, and it can't be turned off.
+
+| | What the app does | What the installer adds |
+|---|---|---|
+| Windows | The whole app goes above normal programs, at full speed with its window hidden too | Nothing: Windows lets an app do this |
+| macOS | The show clock and each laser's thread are real-time, as audio apps' are; the rest of the app goes above ordinary programs | Nothing: macOS lets an app do this |
+| Linux | Once the warm-up at the start is over, the show clock and each laser's thread are real-time, all of them or none | The `.deb` gives you permission for it, through a group, `lasershow`. **Restart once after installing** |
+
+- **On Linux without the `.deb`** (the JAR, or from source) the app asks RealtimeKit, which most desktops have: enough for about 17 lasers. [`INSTALL.md`](INSTALL.md#linux) says what the `.deb` grants, to whom, its risk, and how to undo it.
+- **Is it on?** Open the log (**Help → Open Log Folder**) and look for `priority:`. If the system refuses, a warning there says so, and the app runs as an ordinary program.
+- **It helps most, not always.** On a show computer, still close what you don't need. On a Mac, quit Messages, Phone, Contacts and Photos, or use an account without an Apple Account: their syncing caused the longest stalls we saw. Leave Low Power Mode off.
+
+How it works and what it measured: [`docs/PROCESS_PRIORITY.md`](docs/PROCESS_PRIORITY.md).
+
 ### Supported hardware
 
 | Hardware | How | Status |

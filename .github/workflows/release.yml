@@ -195,8 +195,8 @@ jobs:
 
       # The launcher smoke: install the installer as a user would, check its
       # shortcuts or its Info.plist, start the installed launcher headless
-      # until its log says it started (scripts/launcher-smoke), then
-      # uninstall it.
+      # until its log says it started and that it goes before other programs
+      # (scripts/launcher-smoke, docs/PROCESS_PRIORITY.md), then uninstall it.
       - name: Install the MSI
         if: runner.os == 'Windows'
         shell: pwsh
@@ -261,11 +261,17 @@ jobs:
         run: |
           tmp=$RUNNER_TEMP
           case $RUNNER_OS in
-            Windows) tmp=$(cygpath -u "$RUNNER_TEMP"); launcher="$(cygpath -u "$PROGRAMFILES")/LaserShow/LaserShow.exe" ;;
-            macOS) launcher="$RUNNER_TEMP/installed/LaserShow.app/Contents/MacOS/LaserShow" ;;
-            Linux) launcher=/opt/lasershow/bin/LaserShow ;;
+            Windows) tmp=$(cygpath -u "$RUNNER_TEMP"); launcher="$(cygpath -u "$PROGRAMFILES")/LaserShow/LaserShow.exe"
+              export LAUNCHER_SMOKE_EXPECT='Windows priority: above normal, power throttling refused' ;;
+            macOS) launcher="$RUNNER_TEMP/installed/LaserShow.app/Contents/MacOS/LaserShow"
+              export LAUNCHER_SMOKE_EXPECT='macOS priority: show-clock is real-time' ;;
+            Linux) launcher=/opt/lasershow/bin/LaserShow
+              export LAUNCHER_SMOKE_EXPECT='and their watchdog are real-time; the kernel allows it' ;;
           esac
-          scripts/launcher-smoke "$tmp/launcher-smoke" "$launcher"
+          smoke=(scripts/launcher-smoke "$tmp/launcher-smoke" "$launcher")
+          # The deb's grant counts from the next login, so Linux logs in anew.
+          [ "$RUNNER_OS" != Linux ] || smoke=(sudo su --preserve-environment "$USER" -c "${smoke[*]}")
+          "${smoke[@]}"
 
       - name: Uninstall the MSI
         if: runner.os == 'Windows'
