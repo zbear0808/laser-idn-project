@@ -436,7 +436,7 @@ With a show streaming, open the Grid tab on a show with many rows, scroll it, dr
 
 ## H36 · Real-time priority through the .deb on Linux (P2)
 
-**Why:** the group's grant was tested in containers only (`--ulimit rtprio=14`), as were the package's scripts. Never seen: the grant after a real login, and system76-scheduler leaving the installed app alone.
+**Why:** each release build installs the `.deb` on Ubuntu, logs in anew and sees the kernel allow the app's clock. Never seen: the same from a desktop's menu after a restart, with lasers streaming, and system76-scheduler leaving the installed app alone.
 
 On a Linux desktop, better Pop!_OS and a stock Ubuntu, with nobody in the beam:
 
