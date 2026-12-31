@@ -562,6 +562,12 @@
         (is (contains? (dc-held s) [1 0]) label)
         (is (= (contains? (dc-held armed) [2 0]) (contains? (dc-held s) [2 0])) label)
         (is (= (dc-held s) (dc-lit (dark-contract-run s [dc-play] later))) label)))
+    (testing "nor a solo FLASH of effects only, let go of after BLACKOUT: the bed it silenced is held again"
+      (let [solo (assoc-in dark [:config :vibes :library :vibe-1 :flash] {:cue nil :fx [(tg/fk 0 3)] :solo? true})
+            s (dark-contract-run solo [(dc-press :flash) (dc-release :flash)] 3000)]
+        (is (= #{} (dc-lit s)))
+        (is (= (dc-held dark) (dc-held s)))
+        (is (dc-blackout? s))))
     (testing "a VIBE tap or a pick of a vibe is a start: after Stop its bed lights alone"
       (let [stopped (dark-contract-run two [(dc-click 2 0) dc-stop] 2000)]
         (doseq [events [[(dc-press :vibe) (dc-release :vibe)] [{:event/type :vibe/select :vibe :vibe-2}]]]
