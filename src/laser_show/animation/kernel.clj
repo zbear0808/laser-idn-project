@@ -12,6 +12,15 @@
 (definterface PointKernel
   (^void run [^doubles a ^long base ^long idx]))
 
+(defn ending-in-point
+  "form, a macro's body that is [x y] or a let ending in it, with that vector
+   replaced by (write x y)'s form, so it is never made; throws for another."
+  [form write]
+  (cond
+    (and (vector? form) (= 2 (count form))) (write (form 0) (form 1))
+    (and (seq? form) (= 'let (first form))) (concat (butlast form) [(ending-in-point (last form) write)])
+    :else (throw (IllegalArgumentException. (str "A point's body is [x y], or a let ending in it, not " (pr-str form))))))
+
 (defmacro set-xy!
   "Set x and y of the point at a[base], each as t/bound-xy leaves it; nil,
    so a kernel's void run that ends with it boxes no double."

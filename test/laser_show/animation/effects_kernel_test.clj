@@ -197,7 +197,7 @@
 
 (deftest xy-kernel-takes-only-a-body-that-ends-in-a-point-test
   (doseq [body '[(vector x y) [x] [x y 0.0] (let [z x] z)]]
-    (is (thrown-with-msg? IllegalArgumentException #"its body is"
+    (is (thrown-with-msg? IllegalArgumentException #"body is"
                           (try (macroexpand-1 (list `effects/xy-kernel '[x y] {:clamp? true} body))
                                (catch Compiler$CompilerException e (throw (ex-cause e)))))
         (pr-str body))))

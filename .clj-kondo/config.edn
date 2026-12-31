@@ -244,4 +244,5 @@
    laser-show.animation.frame/do-points hooks.laser-show.animation.frame/do-points
    laser-show.animation.effects/with-params hooks.laser-show.animation.effects/with-params
    laser-show.animation.effects/kernel hooks.laser-show.animation.effects/kernel
+   laser-show.animation.generators/trace hooks.laser-show.animation.generators/trace
    laser-show.animation.effects/xy-kernel hooks.laser-show.animation.effects/xy-kernel}}}
