@@ -11,7 +11,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.triggers.holds :as holds]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -159,11 +160,12 @@
 
 (defn take-hand
   "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one stops,
-   unless a chase source drives it."
+   unless a chase source drives it or a While-held key holds it."
   [state id]
   (let [hand (get-in state [:ui :shows :manual])]
     (cond-> (assoc-in state [:ui :shows :manual] id)
-      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand))))
+      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand)))
+           (not (holds/key-holds? state (shows/play-key hand))))
       (stop-show hand))))
 
 (defn source-version

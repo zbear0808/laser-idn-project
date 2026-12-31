@@ -31,7 +31,8 @@
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
-            [laser-show.timeline.timecode :as timecode]))
+            [laser-show.timeline.timecode :as timecode]
+            [laser-show.triggers.holds :as holds]))
 
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
@@ -482,29 +483,42 @@
       0.0
       beat)))
 
-(defn- handle-play
-  [{:keys [show-id from state]}]
-  {:state (playback/play-show state show-id {:from from :start-beat (start-beat state show-id from)})})
+(defn- play
+  [state show-id from run]
+  (playback/play-show state show-id {:from from :start-beat (start-beat state show-id from) :run run}))
 
 (defn- play-by-hand
-  [{:keys [show-id] :as event}]
-  (handle-play (update event :state playback/take-hand show-id)))
+  [state show-id from]
+  {:state (-> (playback/take-hand state show-id)
+              (play show-id from nil))})
+
+(defn- handle-play
+  [{:keys [show-id from run state]}]
+  (let [k (shows/play-key show-id)]
+    {:state (-> (play state show-id from run)
+                (holds/pass-to-keys k (holds/run-of state k))
+                (holds/pass-to-keys k run))}))
 
 (defn- handle-stop
   [{:keys [show-id state]}]
   {:state (playback/stop-show state show-id)})
 
+(defn- handle-release
+  [{:keys [show-id state]}]
+  {:state (cond-> state
+            (not (holds/held? state (shows/play-key show-id))) (playback/stop-show show-id))})
+
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]
   (if (playback/running? (shows/live-timing state show-id))
     (handle-stop event)
-    (play-by-hand (assoc event :from (tc/view-get state show-id :cursor-beat)))))
+    (play-by-hand state show-id (tc/view-get state show-id :cursor-beat))))
 
 (defn- handle-toggle-play
-  [{:keys [show-id state] :as event}]
+  [{:keys [show-id state]}]
   (if (playback/running? (shows/live-timing state show-id))
     {:state (playback/pause-show state show-id)}
-    (play-by-hand (dissoc event :from))))
+    (play-by-hand state show-id nil)))
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
@@ -701,6 +715,7 @@
    :timeline/continue-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/toggle-play (partial plays-unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
+   :timeline/release (partial unless-chasing handle-release)
    :timeline/seek (partial unless-chasing handle-seek)
 
    :timeline/update-tracks handle-update-tracks

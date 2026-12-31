@@ -3,7 +3,7 @@
    I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
    on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no activation of a While-held cue or show, or of HIT,
-   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue another key or a held role still holds. TRIGGER_FUZZ_SEED(S)."
+   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key or a held role still holds. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -63,6 +63,7 @@
    :m64 {:kind :button :key {:source :midi :device c-device :channel 0 :note 64}}
    :m62 {:kind :button :key {:source :midi :device c-device :channel 0 :note 62}}
    :c60 {:kind :button :key {:source :midi :device c-device-2 :channel 1 :note 60}}
+   :k64 {:kind :button :key {:source :midi :device c-device-2 :channel 0 :note 64}}
    :k60 {:kind :button :key {:source :midi :device c-device-2 :channel 0 :note 60}}
    :push1 {:kind :button :key {:source :osc :id "/w/push1"}}
    :push2 {:kind :button :key {:source :osc :id "/w/push2"}}
@@ -103,6 +104,7 @@
      (k :push1) {:type :trigger-effect :target (tg/fk 1 3) :behavior :momentary}
      (k :pad-x) {:type :trigger-effect :target (tg/fk 2 3)}
      (k :m64) {:type :toggle-show :target c-show :behavior :momentary}
+     (k :k64) {:type :toggle-show :target c-show :behavior :momentary}
      (k :hit) {:type :vibe :role :hit}
      (k :m36) {:type :vibe :role :accent}
      (k :m48) {:type :vibe :role :accent}
@@ -680,7 +682,7 @@
 
 (defn- c-held-runs
   [state]
-  (concat (for [{:keys [type target run]} (vals (get-in state [:trigger-runtime :activations])) :when (= :trigger-cue type)]
+  (concat (for [{:keys [type target run]} (vals (get-in state [:trigger-runtime :activations])) :when (contains? #{:trigger-cue :toggle-show} type)]
             [target run])
           (for [role [:hit :accent :flash]
                 :let [{:keys [cell run]} (get-in state [:vibe-runtime :voices role])]
@@ -691,7 +693,7 @@
   [trace]
   (for [{:keys [event before effects]} trace
         :let [after (:state effects)]
-        :when (and after (contains? #{:grid/release-key :vibe/release} (:event/type event)))
+        :when (and after (contains? #{:grid/release-key :timeline/release :vibe/release} (:event/type event)))
         :let [held-after (set (c-held-runs after))]
         [cell run :as hold] (distinct (c-held-runs before))
         :when (and run (= run (get-in before [:playback :active-cues cell :run])) (contains? held-after hold))]
@@ -700,7 +702,7 @@
 (defn- c-check-releases
   [trace]
   (for [{:keys [event cell on?]} (c-releases trace) :when (not on?)]
-    (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:role event))) " ended " (pr-str cell)
+    (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:show-id event) (:role event))) " ended " (pr-str cell)
          ", which another press still holds")))
 
 (defn- c-pressed-key

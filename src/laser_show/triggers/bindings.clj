@@ -64,12 +64,13 @@
 
 (defn hold
   "action as its press at t (ms) keeps it: a while-held? cue's or show's and a cue-role-key?'s with :at t,
-   which names the press to the hold limit (vibes.watchdog), and a cue's with :run, the run it starts. An effect
-   cell has no limit: ending one that dims makes more light."
+   which names the press to the hold limit (vibes.watchdog), and a cue's or show's with :run, the run it starts.
+   An effect cell has no limit: ending one that dims makes more light."
   [{:keys [type] :as action} t]
-  (cond-> action
-    (or (cue-role-key? action) (and (while-held? action) (not= :trigger-effect type))) (assoc :at t)
-    (and (while-held? action) (= :trigger-cue type)) (assoc :run (random-uuid))))
+  (let [plays? (and (while-held? action) (not= :trigger-effect type))]
+    (cond-> action
+      (or (cue-role-key? action) plays?) (assoc :at t)
+      plays? (assoc :run (random-uuid)))))
 
 (defn- resolve-action
   [state input-event]
