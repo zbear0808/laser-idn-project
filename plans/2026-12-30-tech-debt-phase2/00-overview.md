@@ -25,6 +25,8 @@ The owner answered every decision of the sweep ★ (D1 to D11, its § 5) and sai
 ## Notes for batch 2 and the integrator
 
 - 2.4: `services/offline_render.clj:44` starts a show without the pulse, so an export doesn't fire "any cue start" at its first beat, as a live show will after 05 P1. Fix it with 2.4.
+- `plans/2026-12-30-tech-debt-sweep/13-deslop-findings.md` (from `deslop-followups/build`) § 1 has three more bugs for batch 2: Insert Silence and Delete Time don't move take spans, Consolidate of one clip shifts its content, and a rekordbox track of unknown length reads as 0. That branch also edits `timeline/{automation,model}.clj` and three tests.
+- **The show file stays atomic-only** (changed 2026-12-30, after the `errors` lane started): Save is refused with a clear message where the file system can't move a file in one step, as today. The rig, settings and exports keep or get their fallback. This overrides 03 P3's row; the deslop session reports the owner took this recommendation.
 - 02 also takes 03 #5's document stamp on imports (two lines in `events/handlers/ilda.clj`): an import that returns after the same show was reopened must not land in it.
 
 ## Lanes, batch 1
