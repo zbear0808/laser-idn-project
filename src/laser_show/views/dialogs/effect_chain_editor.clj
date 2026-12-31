@@ -4,6 +4,7 @@
    with the effects as last published (subs/effect-descriptors)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -58,7 +59,7 @@
         {:keys [col row active-bank-tab cell-key]} dialog-data
         cell-data (fx/sub-ctx context subs/fx-chain-of cell-key)
         effect-chain (:items cell-data [])
-        cell-list {:domain :effect-chains :entity-key (grid/key-id cell-key)}
+        cell-list (chain-paths/cell-list cell-key)
         {:keys [selected-ids]} (subs/list-ui context cell-list effect-chain)
         active? (:active? cell-data false)
         [first-selected-path selected-effect] (chains/sole-selected effect-chain selected-ids)

@@ -31,10 +31,6 @@
   [state cue-key]
   (when (cue-of state cue-key) (grid/path cue-key :items)))
 
-(defn- cue-list
-  [cue-key]
-  {:domain :cue-chains :entity-key (grid/key-id cue-key)})
-
 (defn- cue-item-path
   [state cue-key item-id]
   (let [items-path (cue-chain-path state cue-key)
@@ -53,7 +49,7 @@
                             :opened-empty? (grid/empty-chain? (grid/chain state k))
                             :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
                             :editing-name? false})
-                (list-handlers/select-sole (cue-list k) (:items (grid/chain state k))))}))
+                (list-handlers/select-sole (chain-paths/cue-list k) (:items (grid/chain state k))))}))
 
 (defn- handle-cue-chain-add-preset
   [{:keys [cue-key item-id params state]}]
@@ -61,7 +57,7 @@
     (let [new-preset (chains/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))]
       {:state (-> state
                   (update-in items-path (fnil conj []) new-preset)
-                  (list-handlers/select-only (cue-list cue-key) (:id new-preset)))})
+                  (list-handlers/select-only (chain-paths/cue-list cue-key) (:id new-preset)))})
     {}))
 
 (defn- handle-cue-chain-add-effect-from-bank
@@ -71,7 +67,7 @@
       (let [new-effect (chains/ensure-item-fields {:effect-id item-id :params params-map})]
         {:state (-> state
                     (update-in (conj owner-path :effects) (fnil conj []) new-effect)
-                    (list-handlers/select-only (assoc (cue-list cue-key) :owner-id owner-id) (:id new-effect)))})
+                    (list-handlers/select-only (chain-paths/effects-of (chain-paths/cue-list cue-key) owner-id) (:id new-effect)))})
       {:state state})
     {}))
 

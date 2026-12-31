@@ -4,7 +4,8 @@
    effect files (state.cell-file), loaded off. Its editor (:effect-chain/*) opens by slot and
    edits the cell :cell-key names, doing nothing ({}) once it is gone; effect-level edits are
    :chain/* events with {:domain :effect-chains} and its id."
- (:require [laser-show.animation.chains :as chains]
+ (:require [laser-show.animation.chain-paths :as chain-paths]
+           [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.common.notice :as notice]
            [laser-show.common.timing :as timing]
@@ -133,10 +134,6 @@
     (and (map? cell) (grid/slot? [col row])) {:state (loaded state col row cell)}
     :else {:state state}))
 
-(defn- cell-list
-  [cell-key]
-  {:domain :effect-chains :entity-key (grid/key-id cell-key)})
-
 (defn- handle-effect-chain-open-editor
   [{:keys [col row state]}]
   (let [[state k] (grid/ensure-at state :effects [col row])]
@@ -147,7 +144,7 @@
                             :opened-empty? (grid/empty-chain? (grid/chain state k))
                             :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
                             :editing-name? false})
-                (list-handlers/select-sole (cell-list k) (:items (grid/chain state k))))}))
+                (list-handlers/select-sole (chain-paths/cell-list k) (:items (grid/chain state k))))}))
 
 (defn- cell-of
   [state cell-key]
@@ -172,7 +169,7 @@
                                                    :params params-map})]
         {:state (-> state
                     (update-in (grid/path cell-key :items) (fnil conj []) new-effect)
-                    (list-handlers/select-only (cell-list cell-key) (:id new-effect)))}))))
+                    (list-handlers/select-only (chain-paths/cell-list cell-key) (:id new-effect)))}))))
 
 (defn handle
   "Handles an :effects/* event; effect-level edits are :chain/* events."

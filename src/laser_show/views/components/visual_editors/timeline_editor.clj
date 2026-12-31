@@ -4,6 +4,7 @@
    in view-local state (fx/ext-state), changed on the FX thread, never through app
    events. Gestures preview locally and commit one :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
@@ -466,7 +467,7 @@
         view (layout/clamp-view (:view state) content-beats content-height)
         follow? (:follow? state true)
         viewport {:swap-state swap-state :content-beats content-beats :content-height content-height}
-        tracks-ui (fx/sub-ctx context subs/list-ui-state {:domain :timeline-tracks :entity-key (shows/play-key show-id)})
+        tracks-ui (fx/sub-ctx context subs/list-ui-state (chain-paths/tracks-list show-id))
         selected-track-id (let [id (first (:selected-ids tracks-ui))]
                             (when (and id (model/find-track tracks id)) id))
         insert-track-id (model/insert-track tracks selected-track-id)

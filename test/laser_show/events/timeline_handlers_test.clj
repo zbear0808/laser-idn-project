@@ -1,6 +1,7 @@
 (ns laser-show.events.timeline-handlers-test
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.effects.shape]
@@ -30,7 +31,7 @@
 (def u #uuid "00000000-0000-0000-0000-00000000e001")
 (def u2 #uuid "00000000-0000-0000-0000-00000000e002")
 
-(def ^:private tracks-list {:domain :timeline-tracks :entity-key [:show u]})
+(def ^:private tracks-list (chain-paths/tracks-list u))
 
 (defn- show-state
   ([cue] (show-state base-state cue))

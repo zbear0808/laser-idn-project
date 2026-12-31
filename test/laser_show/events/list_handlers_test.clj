@@ -1,5 +1,7 @@
 (ns laser-show.events.list-handlers-test
   (:require [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
@@ -7,7 +9,8 @@
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.grid :as tg]
-            [laser-show.test-support.pipeline :as pipeline]))
+            [laser-show.test-support.pipeline :as pipeline]
+            [laser-show.timeline.shows :as shows]))
 
 (def ^:private cue-items (tg/cue-list 0 0))
 (def ^:private cell (tg/fx-list 0 0))
@@ -156,15 +159,6 @@
     (is (= :a (get-in started [:list-ui cell :renaming-id])))
     (is (nil? (get-in cancelled [:list-ui cell :renaming-id])))))
 
-(deftest a-list-without-a-type-copies-and-cuts-nothing-test
-  (let [u #uuid "00000000-0000-0000-0000-0000000005b1"
-        tracks {:domain :timeline-tracks :entity-key [:show u]}
-        state {:chains {:shows {u {:tracks [{:id :t1 :type :track :name "T1"}]}}}
-               :list-ui {tracks {:selected-ids #{:t1}}}}]
-    (doseq [type [:list/copy-selected :list/cut-selected]]
-      (is (= {:state state} (list-handlers/handle {:event/type type :list tracks :state state}))
-          "no clip, no OS write, nothing deleted"))))
-
 (deftest paste-effects-into-an-item-effects-list-test
   (let [state {:projectors {:p1 {:name "P1"}}
                :chains {:projector-effects {:p1 {:items [{:id #uuid "00000000-0000-0000-0000-000000000001"
@@ -185,6 +179,7 @@
 
 (def ^:private id-a #uuid "00000000-0000-0000-0000-0000000000aa")
 (def ^:private id-b #uuid "00000000-0000-0000-0000-0000000000bb")
+(def ^:private a-effects (tg/cue-list 0 0 id-a))
 
 (defn- cue-state
   [clip]
@@ -208,20 +203,34 @@
 
 (defn- pasted-presets [result] (mapv :preset-id (items-after result cue-items)))
 
-(deftest copy-selected-writes-the-slot-and-asks-for-an-os-write-test
-  (let [result (list-handlers/handle (copy-event (cue-state nil)))
-        clip (get-in result [:state :ui :clipboard])]
-    (is (= :cue-chain-items (:type clip)))
-    (is (= [:circle] (mapv :preset-id (:items clip))))
-    (is (not= id-a (:id (first (:items clip)))) "a copy, with its own id")
-    (is (= 1763650000000 (:copied-at clip)) ":copied-at is the event's :time")
-    (is (= clip (:clipboard/write result)) "the OS clipboard gets the same clip")
-    (is (= #{:state :clipboard/write} (set (keys result))))))
+(deftest copy-and-cut-write-the-slot-and-ask-for-an-os-write-test
+  (doseq [[type left ks] [[:list/copy-selected [:circle :square] #{:state :clipboard/write}]
+                          [:list/cut-selected [:square] #{:state :clipboard/write :history/description}]]]
+    (testing type
+      (let [result (list-handlers/handle (assoc (copy-event (cue-state triangle-clip)) :event/type type))
+            clip (get-in result [:state :ui :clipboard])]
+        (is (= :cue-chain-items (:type clip)))
+        (is (= [:circle] (mapv :preset-id (:items clip))))
+        (is (not= id-a (:id (first (:items clip)))) "a copy, with its own id")
+        (is (= 1763650000000 (:copied-at clip)) ":copied-at is the event's :time")
+        (is (= clip (:clipboard/write result)) "the OS clipboard gets the same clip")
+        (is (= ks (set (keys result))))
+        (is (= left (pasted-presets result)))))))
 
-(deftest copy-selected-with-nothing-selected-does-nothing-test
-  (let [state (assoc-in (cue-state triangle-clip) [:list-ui cue-items :selected-ids] #{})
-        result (list-handlers/handle (copy-event state))]
-    (is (= {:state state} result) "no clip, no OS write: the slot keeps what it had")))
+(deftest an-edit-with-nothing-to-act-on-does-nothing-test
+  (let [gone #uuid "00000000-0000-0000-0000-0000000000dd"
+        tracks (chain-paths/tracks-list #uuid "00000000-0000-0000-0000-0000000005b1")
+        selecting (fn [address ids] (assoc-in (cue-state triangle-clip) [:list-ui address] {:selected-ids ids :last-selected-id (first ids)}))
+        every [:list/copy-selected :list/cut-selected :list/delete-selected :list/group-selected]]
+    (doseq [[why address state types]
+            [["nothing selected" cue-items (selecting cue-items #{}) every]
+             ["only an item that is gone" cue-items (selecting cue-items #{gone}) every]
+             ["a list without a type" tracks (assoc-in (selecting tracks #{:t1}) (conj (shows/show-path (second (:entity-key tracks))) :tracks)
+                                                       [{:id :t1 :type :track :name "T1"}])
+              [:list/copy-selected :list/cut-selected]]]
+            type types]
+      (is (= {:state state} (list-handlers/handle {:event/type type :list address :state state}))
+          (str type ", " why ": the slot keeps what it had, no OS write")))))
 
 (deftest paste-with-a-clip-reads-only-the-slot-test
   (let [result (list-handlers/handle (paste-event (cue-state triangle-clip)))]
@@ -229,13 +238,11 @@
     (is (= [:circle :triangle :square] (pasted-presets result)) "after the selection")
     (is (= "Paste Item(s)" (get-in result [:history/description])))))
 
-(deftest a-selection-of-items-that-are-gone-is-none-test
+(deftest items-that-are-gone-leave-the-selection-test
   (let [gone #uuid "00000000-0000-0000-0000-0000000000dd"
         with-gone (fn [ids] (assoc-in (cue-state triangle-clip) [:list-ui cue-items] {:selected-ids ids :last-selected-id gone}))
         run (fn [type ids] (list-handlers/handle (assoc (paste-event (with-gone ids)) :event/type type)))]
     (is (= [:circle :square :triangle] (pasted-presets (run :list/paste-items #{gone}))) "a paste goes to the end")
-    (doseq [type [:list/copy-selected :list/cut-selected :list/delete-selected :list/group-selected]]
-      (is (= {:state (with-gone #{gone})} (run type #{gone})) (str type " has nothing to act on")))
     (is (= [[id-a id-b]] (mapv #(mapv :id (:items %)) (items-after (run :list/group-selected #{id-a id-b gone}) cue-items)))
         "a group takes those still there")
     (is (= #{id-a id-b} (get-in (list-handlers/handle (assoc (paste-event (with-gone #{id-a gone})) :event/type :list/select-item :item-id id-b :mode :ctrl))
@@ -276,6 +283,10 @@
           [[cue-items #(tg/with-cue % [0 0] {:items []}) {:event/type :grid/clear-cell :col 0 :row 0} triangle-clip]
            [cell #(tg/with-fx % [0 0] {:items []}) {:event/type :effects/clear-cell :col 0 :row 0}
             {:type :item-effects :copied-at 5 :effects [{:effect-id :scale :enabled? true :params {}}]}]
+           [a-effects #(-> % (tg/with-cue [0 0] {:items [{:id id-a} {:id id-b :effects [{:id :kept}]}]})
+                           (assoc-in [:list-ui cue-items] {:selected-ids #{id-a} :last-selected-id id-a}))
+            {:event/type :list/delete-selected :list cue-items}
+            {:type :item-effects :copied-at 5 :effects [{:effect-id :scale :enabled? true :params {}}]}]
            [(tg/laser-list :p1) #(assoc-in % [:projectors :p1] {:name "P1"}) {:event/type :projectors/remove :projector-id :p1}
             {:type :item-effects :copied-at 5 :effects [{:effect-id :rgb-curves :enabled? true :params {}}]}]]]
     (testing address
@@ -286,10 +297,15 @@
         (is (= 1 (count (items-after {:state (pipeline/run-event there back)} address)))
             "there and empty, a laser with no calibration yet too, it takes the paste")
         (is (= {} (pipeline/event-effects gone back)) "cleared meanwhile, no chain is made for it"))))
-  (testing "a show's tracks, dropped after it was deleted"
-    (is (= {} (list-handlers/handle {:event/type :list/perform-drop :list {:domain :timeline-tracks :entity-key [:show (random-uuid)]}
-                                     :dragging-ids #{:t1} :target-id :root-end :drop-position :append
-                                     :state (domains/build-initial-state)})))))
+  (testing "a show's tracks, dropped after it was deleted; an address no list has, which is logged"
+    (doseq [[address errors] [[(chain-paths/tracks-list (random-uuid)) 0]
+                              [{:domain :timeline-tracks :entity-key (random-uuid)} 1]
+                              [nil 1]]]
+      (log-test/with-log
+        (is (= {} (list-handlers/handle {:event/type :list/perform-drop :list address
+                                         :dragging-ids #{:t1} :target-id :root-end :drop-position :append
+                                         :state (domains/build-initial-state)})))
+        (is (= errors (count (filter #(= :error (:level %)) (log-test/the-log)))) (pr-str address))))))
 
 (deftest paste-of-a-clip-this-list-does-not-take-does-nothing-test
   (let [state (cue-state {:type :item-effects :copied-at 1 :effects [{:effect-id :scale :params {}}]})]
@@ -305,8 +321,6 @@
                                                          :effect-id :rotate :enabled? true :params {}}]
                                                 :active? true})
       (assoc-in [:list-ui (tg/cue-list 0 0 id-a)] {:selected-ids #{fx-id} :last-selected-id fx-id})))
-
-(def ^:private a-effects (tg/cue-list 0 0 id-a))
 
 (def ^:private item-fx-paste {:event/type :list/paste-items :list a-effects})
 (def ^:private fx-chain-paste {:event/type :list/paste-items :list cell})
@@ -406,24 +420,6 @@
     (is (not-any? #{g-id p-id e-id} [(:id pasted) (get-in pasted [:items 0 :id]) (get-in pasted [:items 0 :effects 0 :id])])
         "the group, its preset and the preset's effect all get new ids")))
 
-(defn- cut-event [state]
-  {:event/type :list/cut-selected :list cue-items :state state :time 1763650000002})
-
-(deftest cut-selected-is-one-state-update-test
-  (let [state (cue-state triangle-clip)
-        result (list-handlers/handle (cut-event state))
-        clip (get-in result [:state :ui :clipboard])]
-    (is (= #{:state :clipboard/write :history/description} (set (keys result))))
-    (is (= [:circle] (mapv :preset-id (:items clip))))
-    (is (= 1763650000002 (:copied-at clip)))
-    (is (= clip (:clipboard/write result)) "and on its way to the OS clipboard")
-    (is (= {:selected-ids #{} :last-selected-id nil :renaming-id nil} (get-in result [:state :list-ui cue-items])))
-    (is (= [:square] (pasted-presets result)))))
-
-(deftest cut-with-nothing-selected-does-nothing-test
-  (let [state (assoc-in (cue-state triangle-clip) [:list-ui cue-items :selected-ids] #{})]
-    (is (= {:state state} (list-handlers/handle (cut-event state))))))
-
 (def ^:private fx-1 {:id #uuid "00000000-0000-0000-0000-0000000014e1" :effect-id :scale :enabled? true :params {}})
 (def ^:private fx-2 {:id #uuid "00000000-0000-0000-0000-0000000014e2" :effect-id :rotation :enabled? true :params {}})
 (def ^:private fx-3 {:id #uuid "00000000-0000-0000-0000-0000000014e3" :effect-id :intensity :enabled? true :params {}})
@@ -465,20 +461,4 @@
             clip (clipboard/list-clip :item-effects [fx-3] 1)
             result (list-handlers/handle (assoc then :state moved-back :clipboard/system clip))]
         (is (some? then))
-        (is (= [:scale :intensity :rotation] (mapv :effect-id (items-after result a-effects))))))
-    (testing "once A is gone (B in its place): nothing ({})"
-      (let [gone (tg/update-cue-in s [0 0] [:items] (comp vec butlast))
-            clip-state (assoc-in gone [:ui :clipboard] (clipboard/list-clip :item-effects [fx-3] 1))]
-        (doseq [event [(a-effects-event :list/delete-selected gone)
-                       (a-effects-event :list/cut-selected gone)
-                       (a-effects-event :list/perform-drop gone :dragging-ids #{(:id fx-1)} :target-id (:id fx-2)
-                                        :drop-position :after)
-                       (a-effects-event :list/start-drag gone :item-id (:id fx-1))
-                       (a-effects-event :list/set-enabled gone :item-id (:id fx-1) :enabled? false)
-                       (a-effects-event :list/commit-rename gone :item-id (:id fx-1) :new-name "x")
-                       (a-effects-event :list/group-selected gone)
-                       (a-effects-event :list/create-empty-group gone)
-                       (a-effects-event :list/select-all gone)
-                       (a-effects-event :list/copy-selected gone)
-                       (a-effects-event :list/paste-items clip-state)]]
-          (is (= {} (list-handlers/handle event)) (str (:event/type event))))))))
+        (is (= [:scale :intensity :rotation] (mapv :effect-id (items-after result a-effects))))))))

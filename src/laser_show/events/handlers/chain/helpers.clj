@@ -46,27 +46,23 @@
                   (when-let [effect-path (chains/find-path-by-id (vec effects) effect-instance-id)]
                     (into (conj owner-path :effects) effect-path)))))))))))
 
-(def ^:private list-domains
-  #{:cue-chains :effect-chains :projector-effects :timeline-tracks})
-
 (defn- there?
-  [state domain {:keys [metadata-path entity-key]}]
+  [state {:keys [domain metadata-path entity-key]}]
   (if (= :projector-effects domain)
     (contains? (:projectors state) entity-key)
-    (and (some? metadata-path) (some? (get-in state metadata-path)))))
+    (some? (get-in state metadata-path))))
 
 (defn list-items-path
-  "Where the items are of the list {:domain :entity-key} names (a show's tracks by its play
-   key), or with :owner-id that item's :effects, found by id now. nil once any of them is
-   gone, and for a domain with no list; a laser with no calibration yet has one."
+  "Where the items are of the list address names (chain-paths/list-address?), an item's
+   effects found by its id now. nil once any of them is gone, and for no list's address;
+   a laser with no calibration yet has one."
   [state {:keys [domain entity-key owner-id] :as address}]
-  (when (contains? list-domains domain)
+  (when (chain-paths/list-address? address)
     (let [{:keys [items-path] :as config} (chain-paths/chain-config domain entity-key)]
-      (when (there? state domain config)
-        (if (contains? address :owner-id)
-          (when (and (contains? owned-domains domain) (some? owner-id))
-            (when-let [owner-path (chains/find-path-by-id (vec (get-in state items-path)) owner-id)]
-              (-> items-path (into owner-path) (conj :effects))))
+      (when (there? state config)
+        (if (some? owner-id)
+          (when-let [owner-path (chains/find-path-by-id (vec (get-in state items-path)) owner-id)]
+            (-> items-path (into owner-path) (conj :effects)))
           items-path)))))
 
 (def ^:private instance-namespaces

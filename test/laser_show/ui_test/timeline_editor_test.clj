@@ -6,6 +6,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -59,7 +60,7 @@
 
 (defn- tracks-list-id
   ([] (tracks-list-id (sid)))
-  ([id] {:domain :timeline-tracks :entity-key (shows/play-key id)}))
+  ([id] (chain-paths/tracks-list id)))
 
 (def ^:private dialog-show show-editor/dialog-show)
 

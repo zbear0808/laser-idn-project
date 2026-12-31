@@ -6,6 +6,7 @@
    :shows id], tab state at [:ui :shows]; a missing show changes nothing."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -323,7 +324,7 @@
                 (update-in [:chains :shows] dissoc id)
                 (update-in [:playback :chase-stopped] dissoc k)
                 (update-in [:ui :timeline-editor] dissoc id)
-                (update :list-ui dissoc {:domain :timeline-tracks :entity-key k})
+                (update :list-ui dissoc (chain-paths/tracks-list id))
                 (update-in [:ui :shows :selected] (fnil disj #{}) id))
       (contains? (get-in state [:playback :active-cues]) k)
       (update :playback cue-timing/deactivate-cue k)

@@ -173,8 +173,9 @@
                    {:state (update (put-cue state col row cue) :zone-groups #(merge zone-groups %))}
                    {:state state})
     (:ilda :svg) {:state state
-                  :dispatch {:event/type :ilda/chosen :file-path path
-                             :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}}
+                  :dispatch (h/for-document {:event/type :ilda/chosen :file-path path
+                                             :then (h/for-document {:event/type :grid/ilda-dropped :col col :row row} state)}
+                                            state)}
     {:state state}))
 
 (defn- handle-grid-ilda-dropped

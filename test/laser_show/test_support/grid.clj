@@ -2,6 +2,7 @@
   "Cue grids for tests: a cue a test places gets its slot's id (cid), so a
    test can name it, its key (ck) and its path before and after events."
   (:require [clojure.walk :as cwalk]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.state.grid :as grid])
   (:import [java.util UUID]))
 
@@ -70,18 +71,18 @@
 (defn cue-list
   "The address of the list of the items of the cue a test placed at [col row],
    or with owner-id of that item's effects."
-  ([col row] {:domain :cue-chains :entity-key (cid col row)})
-  ([col row owner-id] (assoc (cue-list col row) :owner-id owner-id)))
+  ([col row] (chain-paths/cue-list (grid/cue-key (cid col row))))
+  ([col row owner-id] (chain-paths/effects-of (cue-list col row) owner-id)))
 
 (defn fx-list
   "The address of the list of the effect cell a test placed at [col row]."
   [col row]
-  {:domain :effect-chains :entity-key (fid col row)})
+  (chain-paths/cell-list (grid/fx-key (fid col row))))
 
 (defn laser-list
   "The address of the list of a laser's calibration effects."
   [projector-id]
-  {:domain :projector-effects :entity-key projector-id})
+  (chain-paths/laser-list projector-id))
 
 (defn placed
   "state, whose [:chains :cue-chains] or [:chains :effect-chains] a test

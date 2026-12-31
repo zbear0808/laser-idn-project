@@ -5,6 +5,7 @@
    writes the items, the selection and its undo label in one result; a list
    that is gone changes nothing ({})."
   (:require [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.timing :as timing]
@@ -219,8 +220,11 @@
 
 (defn handle
   "Handle a list event (handle-list-event) with its list's items as they are
-   now; {} once the list is gone (chain.helpers/list-items-path)."
-  [{:keys [state] address :list :as event}]
-  (if (chain-helpers/list-items-path state address)
-    (handle-list-event event (items-in event))
-    {}))
+   now; {} once the list is gone (chain.helpers/list-items-path), and, logged
+   as an error, for an address no list has."
+  [{:keys [event/type state] address :list :as event}]
+  (cond
+    (not (chain-paths/list-address? address)) (do (log/error "No list has the address" (pr-str address) "of" type)
+                                                  {})
+    (chain-helpers/list-items-path state address) (handle-list-event event (items-in event))
+    :else {}))
