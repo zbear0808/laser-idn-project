@@ -11,7 +11,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
-            [laser-show.common.util :as u]
+            [laser-show.common.files :as files]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.state.persistent :as persistent]
@@ -193,7 +193,7 @@
         (catch Exception e
           (log/warn e "Couldn't save the cue" name "in" folder)
           (doseq [^File f @!copied] (Files/deleteIfExists (.toPath f)))
-          {:error (str "Couldn't save " name " in " (.getName dir) ": " (u/error-text e) ".")})))))
+          {:error (str "Couldn't save " name " in " (.getName dir) ": " (files/reason :write (.getName dir) e) ".")})))))
 
 (defn- write-effects!
   [folder cell]
@@ -206,7 +206,7 @@
         {:path (str (io/file dir placed)) :name name})
       (catch Exception e
         (log/warn e "Couldn't save the effects" name "in" folder)
-        {:error (str "Couldn't save " name " in " (.getName dir) ": " (u/error-text e) ".")}))))
+        {:error (str "Couldn't save " name " in " (.getName dir) ": " (files/reason :write (.getName dir) e) ".")}))))
 
 (defn write!
   "Save cell (:kind :cue, or :effect for an effects cell) into folder as <its name>.edn, a cue's
@@ -259,7 +259,7 @@
         {:error (str file-name " is too long to be a " (if (= :cue kind) "cue" "cell") ", or isn't a file.")})
       (catch Exception e
         (log/warn e "Couldn't read the file" path)
-        {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))))
+        {:error (files/failure :read file-name e)}))))
 
 (defn- edn-kind
   [^File file]

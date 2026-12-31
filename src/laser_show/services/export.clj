@@ -14,6 +14,7 @@
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as modulation]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.common.files :as files]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.output.driver :as driver]
             [laser-show.output.exporter :as exporter]
@@ -22,11 +23,10 @@
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.extractors :as ex]
             [laser-show.state.grid :as grid]
-            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows])
   (:import [clojure.lang IReduceInit]
-           [java.io File]
+           [java.io File OutputStream]
            [java.nio.file AtomicMoveNotSupportedException CopyOption Files StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -206,17 +206,18 @@
   [{:keys [name export!] :as exporter} request path]
   (let [wrote? (volatile! false)
         answer (volatile! nil)]
-    (ilda-files/write-file! path
-                            (fn [write!]
-                              (vreset! answer
-                                       (driver/with-loader exporter
-                                         #(export! request
-                                                   (fn [^bytes piece]
-                                                     (when (pos? (alength piece))
-                                                       (vreset! wrote? true)
-                                                       (write! piece))))))
-                              (when-not @wrote?
-                                (throw (ex-info (str name " wrote nothing.") {})))))
+    (files/replace! path
+                    (fn [^OutputStream out]
+                      (vreset! answer
+                               (driver/with-loader exporter
+                                 #(export! request
+                                           (fn [^bytes piece]
+                                             (when (pos? (alength piece))
+                                               (vreset! wrote? true)
+                                               (.write out piece))))))
+                      (when-not @wrote?
+                        (throw (ex-info (str name " wrote nothing.") {}))))
+                    {})
     (let [warning (when (map? @answer) (:warning @answer))]
       (when (and (string? warning) (not (str/blank? warning))) warning))))
 

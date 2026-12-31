@@ -6,9 +6,9 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
+            [laser-show.common.files :as files]
             [laser-show.common.worker :as worker]
-            [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-store :as rig-store])
+            [laser-show.state.persistent :as persistent])
   (:import [java.io File]
            [java.nio.file CopyOption Files]
            [java.time Instant ZoneId]
@@ -73,13 +73,13 @@
     (log-once! problem)
     (let [edn (edn-file rig-path)]
       (try
-        (rig-store/write-text! edn (io/file (str edn ".tmp")) (pr-str {:source source}) (fn []))
+        (files/replace! edn (files/text-writer (pr-str {:source source})) {})
         (let [{:keys [saved? reason]} (persistent/write-project! (str (zip-file rig-path)) files)]
           (if saved?
             (reset! !logged-reason nil)
             (log-once! reason)))
         (catch Exception e
-          (log-once! (ex-message e)))))))
+          (log-once! (files/reason :write (.getName edn) e)))))))
 
 (defn- write-pending!
   []

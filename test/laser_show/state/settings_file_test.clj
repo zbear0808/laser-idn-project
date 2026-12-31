@@ -77,7 +77,7 @@
             blocker (io/file dir "blocker")]
         (settings-file/write! path sf-doc)
         (spit blocker "a file, not a folder")
-        (is (string? (:error (settings-file/write! (str (io/file blocker "settings.edn")) sf-doc))))
+        (is (= {:error "blocker is in the way"} (settings-file/write! (str (io/file blocker "settings.edn")) sf-doc)))
         (is (= sf-doc (:doc (settings-file/read-file path))) "the file as it was")
         (is (= #{"settings.edn" "blocker"} (sf-names dir)) "no temp file left")))))
 

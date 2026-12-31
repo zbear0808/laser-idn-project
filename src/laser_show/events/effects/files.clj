@@ -3,7 +3,8 @@
    add-ons, rekordbox, ILDA, MIDI and cue files, the browser's folders and exports.
    Four go on inside the turn, on the event thread, through the continue fn events.core
    gives them; the rest reply with dispatch from another thread."
-  (:require [laser-show.common.util :as u]
+  (:require [clojure.java.io :as io]
+            [laser-show.common.files :as files]
             [laser-show.events.effects.async :as async]
             [laser-show.output.addons :as addons]
             [laser-show.output.exporter :as exporter]
@@ -21,7 +22,21 @@
             [laser-show.state.recovery-store :as recovery-store]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.settings-file :as settings-file])
-  (:import [java.io File]))
+  (:import [java.io File OutputStream]))
+
+(defn- path-name
+  [path]
+  (or (not-empty (.getName (io/file path))) (str path)))
+
+(defn- job!
+  [dispatch on-result {:keys [task work error message]}]
+  (async/submit! dispatch {:task task
+                           :on :pool
+                           :work work
+                           :done #(merge on-result %)
+                           :failed #(assoc on-result :error (error %))
+                           :level :warn
+                           :message message}))
 
 (defn effect-save-project
   "The :project/save effect: persistent/write-project! on the event thread, then
@@ -70,13 +85,11 @@
 (defn effect-save-state-debug
   "The :debug/save-state effect: the state into dir, off the event thread; on-result gets :path or :error."
   [{:keys [dir on-result]} dispatch]
-  (async/submit! dispatch {:task :debug/save-state
-                           :on :pool
-                           :work #(state/save-state-debug! dir)
-                           :done #(assoc on-result :path %)
-                           :failed #(assoc on-result :error (u/error-text %))
-                           :level :warn
-                           :message (str "Could not save the state to " dir)}))
+  (job! dispatch on-result
+        {:task :debug/save-state
+         :work #(hash-map :path (state/save-state-debug! dir))
+         :error #(files/reason :write (path-name dir) %)
+         :message (str "Could not save the state to " dir)}))
 
 (defn effect-read-recent
   "The :recent/read effect: on-result gets the recent shows at path as :shows."
@@ -141,126 +154,102 @@
                            :failed (fn [t]
                                      {:event/type :addons/install-failed
                                       :file-path file-path
-                                      :error (u/error-text t)})
+                                      :error (files/reason :write (path-name file-path) t)})
                            :level :warn
                            :message (str "Could not install add-on " file-path)}))
-
-(defn- read-error-sentence
-  [source ^Throwable t]
-  (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
-    (ex-message t)
-    (str "Couldn't read " (:path source) ": " (u/error-text t) ".")))
 
 (defn effect-rekordbox-read
   "The :rekordbox/read effect: on-result gets :library or :error, with request-id and playlist-id."
   [{:keys [source library playlist-id request-id on-result]} dispatch]
-  (let [answer #(merge on-result {:request-id request-id :playlist-id playlist-id} %)]
-    (async/submit! dispatch {:task :rekordbox/read
-                             :on :pool
-                             :work #(let [lib (or library (rekordbox-read/read-source source))]
-                                      (cond-> lib
-                                        (some? playlist-id) (rekordbox-read/with-analysis playlist-id)))
-                             :done #(answer {:library %})
-                             :failed #(answer {:error (read-error-sentence source %)})
-                             :level :warn
-                             :message (str "Couldn't read the rekordbox library at " (:path source))})))
+  (job! dispatch (assoc on-result :request-id request-id :playlist-id playlist-id)
+        {:task :rekordbox/read
+         :work #(let [lib (or library (rekordbox-read/read-source source))]
+                  {:library (cond-> lib
+                              (some? playlist-id) (rekordbox-read/with-analysis playlist-id))})
+         :error #(files/failure :read (path-name (:path source)) %)
+         :message (str "Couldn't read the rekordbox library at " (:path source))}))
 
 (defn effect-ilda-read
   "The :ilda/read effect: on-result gets ilda-files/read-file's or read-resource's map."
-  [{:keys [path resource on-result]} dispatch]
-  (let [what (if (some? resource) resource path)]
-    (async/submit! dispatch {:task :ilda/read
-                             :on :pool
-                             :work #(if (some? resource)
-                                      (ilda-files/read-resource resource)
-                                      (ilda-files/read-file path))
-                             :done #(merge on-result %)
-                             :failed #(merge on-result (ilda-files/read-failure (ilda-files/source-name {:path path :resource resource}) %))
-                             :level :warn
-                             :message (str "Couldn't read the ILDA file " what)})))
+  [{:keys [path resource on-result] :as request} dispatch]
+  (job! dispatch on-result
+        {:task :ilda/read
+         :work #(if (some? resource)
+                  (ilda-files/read-resource resource)
+                  (ilda-files/read-file path))
+         :error #(files/failure :read (ilda-files/source-name request) %)
+         :message (str "Couldn't read the ILDA file " (if (some? resource) resource path))}))
 
 (defn effect-midi-file-read
   "The :midi-file/read effect: on-result gets midi-files/read-file's map or :error, and :file-name."
   [{:keys [path on-result]} dispatch]
-  (let [answer #(merge on-result {:file-name (ilda-files/file-name path)} %)]
-    (async/submit! dispatch {:task :midi-file/read
-                             :on :pool
-                             :work #(midi-files/read-file path)
-                             :done answer
-                             :failed #(answer {:error (read-error-sentence {:path path} %)})
-                             :level :warn
-                             :message (str "Couldn't read the MIDI file " path)})))
+  (let [file-name (path-name path)]
+    (job! dispatch (assoc on-result :file-name file-name)
+          {:task :midi-file/read
+           :work #(midi-files/read-file path)
+           :error #(files/failure :read file-name %)
+           :message (str "Couldn't read the MIDI file " path)})))
 
 (defn effect-cell-file-read
   "The :cell-file/read effect: on-result gets cell-file/read-file's map."
   [{:keys [kind path on-result]} dispatch]
-  (async/submit! dispatch {:task :cell-file/read
-                           :on :pool
-                           :work #(cell-file/read-file kind path)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't read " path ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't read the file " path)}))
+  (job! dispatch on-result
+        {:task :cell-file/read
+         :work #(cell-file/read-file kind path)
+         :error #(files/failure :read (path-name path) %)
+         :message (str "Couldn't read the file " path)}))
 
 (defn effect-cell-file-write
   "The :cell-file/write effect: on-result gets cell-file/write!'s map."
   [{:keys [kind folder cell on-result]} dispatch]
-  (async/submit! dispatch {:task :cell-file/write
-                           :on :pool
-                           :work #(cell-file/write! kind folder cell)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't save in " folder ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't save a cell in " folder)}))
+  (job! dispatch on-result
+        {:task :cell-file/write
+         :work #(cell-file/write! kind folder cell)
+         :error #(str "Couldn't save in " folder ": " (files/reason :write (path-name folder) %) ".")
+         :message (str "Couldn't save a cell in " folder)}))
 
 (defn effect-browser-list
   "The :browser/list effect: each request's on-result gets its folder's :entries or :error."
   [requests dispatch]
   (doseq [{:keys [path on-result]} requests]
-    (async/submit! dispatch {:task :browser/list
-                             :on :pool
-                             :work #(if (examples/browser-path? path)
-                                      (examples/list-folder path)
-                                      (cell-file/list-folder path))
-                             :done #(merge on-result %)
-                             :failed #(assoc on-result :error (str "Couldn't list " path ": " (u/error-text %) "."))
-                             :level :warn
-                             :message (str "Couldn't list the folder " path)})))
+    (job! dispatch on-result
+          {:task :browser/list
+           :work #(if (examples/browser-path? path)
+                    (examples/list-folder path)
+                    (cell-file/list-folder path))
+           :error #(str "Couldn't list " path ": " (files/reason :read (path-name path) %) ".")
+           :message (str "Couldn't list the folder " path)})))
 
 (defn effect-browser-read-item
   "The :browser/read-item effect: on-result gets audition/read-item's map or :error."
   [{:keys [item on-result]} dispatch]
-  (async/submit! dispatch {:task :browser/read-item
-                           :on :pool
-                           :work #(audition/read-item item)
-                           :done #(merge on-result %)
-                           :failed #(assoc on-result :error (str "Couldn't play " (:name item) ": " (u/error-text %) "."))
-                           :level :warn
-                           :message (str "Couldn't play " (:name item))}))
+  (job! dispatch on-result
+        {:task :browser/read-item
+         :work #(audition/read-item item)
+         :error #(str "Couldn't play " (:name item) ": " (files/reason :read (:name item) %) ".")
+         :message (str "Couldn't play " (:name item))}))
 
 (defn effect-ilda-write
   "The :ilda/write effect: on-result gets :path, with :dark-reason, or :error."
   [{:keys [path state export on-result]} dispatch]
-  (async/submit! dispatch {:task :ilda/write
-                           :on :pool
-                           :work #(let [why (volatile! nil)
-                                        export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
-                                    (ilda-files/write-file! path (fn [write!] (vreset! why (export! write!))))
-                                    (cond-> {:path path} @why (assoc :dark-reason @why)))
-                           :done #(merge on-result %)
-                           :failed #(merge on-result (ilda-files/write-failure path %))
-                           :level :warn
-                           :message (str "Couldn't export the ILDA file " path)}))
+  (job! dispatch on-result
+        {:task :ilda/write
+         :work #(let [why (volatile! nil)
+                      export! (partial offline-render/ilda-export! state export (offline-render/input-values state))]
+                  (files/replace! path (fn [^OutputStream out]
+                                         (vreset! why (export! (fn [^bytes piece] (.write out piece)))))
+                                  {})
+                  (cond-> {:path path} @why (assoc :dark-reason @why)))
+         :error #(files/failure :write (path-name path) %)
+         :message (str "Couldn't export the ILDA file " path)}))
 
 (defn effect-export-write
   "The :export/write effect: on-result gets export/export!'s map or :error."
   [{:keys [path state exporter export on-result]} dispatch]
-  (async/submit! dispatch {:task :export/write
-                           :on :pool
-                           :work #(if-let [found (exporter/lookup exporter)]
-                                    (export/export! state found export (offline-render/input-values state) path)
-                                    (throw (ex-info "The add-on that exports this is gone: nothing was written." {})))
-                           :done #(merge on-result %)
-                           :failed #(merge on-result (ilda-files/write-failure path %))
-                           :level :warn
-                           :message (str "Couldn't export to " path)}))
+  (job! dispatch on-result
+        {:task :export/write
+         :work #(if-let [found (exporter/lookup exporter)]
+                  (export/export! state found export (offline-render/input-values state) path)
+                  (throw (ex-info "The add-on that exports this is gone: nothing was written." {})))
+         :error #(files/failure :write (path-name path) %)
+         :message (str "Couldn't export to " path)}))

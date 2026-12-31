@@ -39,7 +39,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `status/` | What state the show is in: the status band (`band.clj`), the problems (`problems.clj`), the words for what went wrong (`words.clj`) and for the buffer test (`lead_test.clj`). Pure |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
-| `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread), `process_priority.clj` (the app above other programs, a namespace per system in `process_priority/`; on macOS and Linux the clock and the senders real-time) |
+| `common/` | `util.clj` (collection and number helpers), `files.clj` (writing a file whole or not at all, and the words for a file error), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread), `process_priority.clj` (the app above other programs, a namespace per system in `process_priority/`; on macOS and Linux the clock and the senders real-time) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
 

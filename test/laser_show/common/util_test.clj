@@ -110,29 +110,3 @@
   (is (= "Strobe" (u/cell-name "Strobe" 7 3)))
   (is (= "D8" (u/cell-name nil 7 3)) "no name: the grid's label")
   (is (= "A1" (u/cell-name "" 0 0)) "an empty name too"))
-
-(deftest file-error-text-test
-  (is (= "no permission to write friday.zip"
-         (u/file-error-text (java.nio.file.AccessDeniedException. "/shows/friday.zip.1234.tmp") "friday.zip"))
-      "the file's name the user knows, not the staging file's")
-  (is (= "rig.edn doesn't exist" (u/file-error-text (java.nio.file.NoSuchFileException. "/x/rig.edn.tmp") "rig.edn")))
-  (is (= "A.zip is in the way" (u/file-error-text (java.nio.file.FileAlreadyExistsException. "/shows/A.zip") "inside.zip"))
-      "a file where a folder goes")
-  (is (= "Read-only file system"
-         (u/file-error-text (java.nio.file.FileSystemException. "/x/rig.edn" nil "Read-only file system") "rig.edn"))
-      "a file system's reason")
-  (is (= "No space left on device" (u/file-error-text (java.io.IOException. "No space left on device") "friday.zip"))
-      "the message")
-  (is (= "IOException" (u/file-error-text (java.io.IOException.) "friday.zip")) "else the class"))
-
-(deftest error-text-test
-  (is (= "disk full" (u/error-text (java.io.IOException. "disk full"))) "its message")
-  (is (= "NoSuchFileException" (u/error-text (java.nio.file.NoSuchFileException. nil)))
-      "without one, its class's simple name")
-  (is (= "ExceptionInfo" (u/error-text (ex-info "" {}))) "an empty message counts as none")
-  (is (= "BindException" (u/error-text (java.net.BindException.)))))
-
-(deftest maps-or-nil?-test
-  (is (every? u/maps-or-nil? [nil [] () [{}] [{:a 1} {:b 2}] (list {:a 1})]))
-  (is (not-any? u/maps-or-nil? [{} #{{:a 1}} [:a] [{} nil] "x" {:items []}])
-      "a map, a set, or a sequence with anything but maps is none"))

@@ -52,7 +52,8 @@
     (try
       (doseq [namespace-maps? [true false]]
         (binding [*print-namespace-maps* namespace-maps?]
-          (ser/save-to-zip! path files {"extra.bin" (byte-array [1 2 3])}))
+          (with-open [out (io/output-stream path)]
+            (ser/save-to-zip! out files {"extra.bin" (byte-array [1 2 3])})))
         (is (= files (ser/load-from-zip path :filenames #{"content.edn" "hardware.edn"}))
             "every kind of value, with namespace maps printed or not")
         (is (= [1 2 3] (vec (get (ser/member-bytes path ["extra.bin"] 10) "extra.bin")))))
