@@ -62,6 +62,24 @@
       (is (= {:text "EARTH.ILD isn't an ILDA file." :level :error}
              (select-keys (get-in r [:state :ui :notice]) [:text :level]))))))
 
+(deftest an-import-for-a-document-that-was-replaced-changes-nothing-test
+  (let [opened (fn [id] (assoc-in (domains/build-initial-state) [:project :document-id] id))
+        before (opened #uuid "00000000-0000-4000-8000-0000000011e1")
+        after (opened #uuid "00000000-0000-4000-8000-0000000011e2")
+        handle (fn [state event] (handlers/handle-event (assoc event :state state)))
+        chooser (:on-result (:fx/show-file-chooser (handle before {:event/type :ilda/import :then ilda-then})))
+        chosen (assoc chooser :file-path "/x/GHOST.ild")
+        read-file {:file {:sha "abc" :name "GHOST.ild" :frames 916} :projector 0 :skipped-projectors #{}}]
+    (is (nil? (:ilda/read (handle after chosen))) "replaced while the chooser was open: no file is read")
+    (doseq [[from asked] {"a chosen file" chosen
+                          "a test pattern" {:event/type :ilda/import-built-in :resource "ilda/TEST_12K.ILD" :then ilda-then}}
+            :let [reply (:on-result (:ilda/read (handle before asked)))]
+            [what answer] {"read" read-file "refused" {:error "GHOST.ild isn't an ILDA file."}}
+            :let [answered (merge reply answer)]]
+      (testing (str from ", " what)
+        (is (not= {:state before} (handle before answered)) "in the same document, it adds or says why")
+        (is (= {} (handle after answered)) "in another, nothing, not even a notice")))))
+
 (deftest read-effect-puts-the-file-in-the-store-test
   (let [{:keys [file projector skipped-projectors] :as result} (ilda-read-result "test-resources/ilda-files/GHOST.ild")]
     (is (= {:event/type :ilda/imported :then ilda-then} (select-keys result [:event/type :then])))
