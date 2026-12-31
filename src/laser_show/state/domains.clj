@@ -67,7 +67,7 @@
   {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held cue's or show's and a HIT, ACCENT or FLASH key's carry :at, its press (ms), and a cue's or show's :run, the run it started or joined, or a later held press started in its place (triggers.bindings/hold, triggers.holds), and an effect cell's :switched?, that its press switched the cell on, so its release switches it off; held :max-hold-secs, one with :at ends as if released (:trigger/expire, vibes.watchdog; a role goes on while another key holds it), and a cue or show some other press started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected or pulled out (that input's keys only), MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :device :channel :note} (the input's name, channels 0-15), {:source :osc|:gamepad|:keyboard :id}; and a While-held cue's grid pad, {:source :pad :id [col row]} (events/handlers/grid.clj). A While-held cue's or show's and a HIT, ACCENT or FLASH key's carry :at, its press (ms), and a cue's or show's :run, the run its hold limit may end: the one it started or joined, or that a later held press started or another key's release left to it (triggers.bindings/hold, triggers.holds), and an effect cell's :switched?, that its press switched the cell on, so its release switches it off; held :max-hold-secs, one with :at ends as if released (:trigger/expire, vibes.watchdog; a role goes on while another key holds it), and a cue or show a click or a hand Play started since plays on. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected or pulled out (that input's keys only), MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off, a MIDI channel filter or OSC mapping changed, the main window's blur for the pads, :trigger/window-focus), and with every other on New and Open"}})
 
 (register-domain! :recording
   "Recording the vibe pads into a show (timeline.recording). Session only:
@@ -174,14 +174,11 @@
               :doc "the failures that stay in the status band's list until dismissed or put right, newest first, at most 20 rows (status.problems/add-stored); about this machine, never saved or undone. What is wrong now is derived (subs.status/live-problems)"}
    :dialogs {:on-open :reset
              :default {:cue-chain-editor {:open? false
-                                          :cue nil
-                                          :col nil
-                                          :row nil
+                                          :cue-key nil
                                           :active-preset-tab :geometric
                                           :active-effect-tab :shape}
                        :effect-chain-editor {:open? false
-                                             :col nil
-                                             :row nil
+                                             :cell-key nil
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
                        :quantize-settings {:open? false}
@@ -250,8 +247,8 @@
              :doc "The file browser left of the cue and effects grids (views/components/file_browser.clj, events/handlers/browser.clj), for the session: never saved or undone. :expanded, the folders open in its tree; :listings {folder {:entries [{:name :kind :path}]} or {:error}}, what each last listed (state.cell-file/list-folder, or state.examples/list-folder for an example's folder, whose entries carry the cue or effects cell a drop copies); :pending {folder request}, the listing each waits for, :request the last one asked: a listing back for an older request is dropped; :playing, the item playing on screen, and :live, the one playing on the lasers (its cue plays under timeline.shows/browser-key), each nil or {:key (services.audition/item-key) :name :request}, with :cue once it is read and, for :live, :restart, the transport's restart request when it was pressed"}})
 
 (register-domain! :list-ui
-  "The hierarchical lists' UI state, {component-id {:selected-ids
-   :last-selected-id :dragging-ids :drop-target-id :drop-position
+  "The hierarchical lists' UI state by list address (chain.helpers/list-items-path),
+   {address {:selected-ids :last-selected-id :dragging-ids :drop-target-id :drop-position
    :renaming-id}}; the items live in :chains."
   {:on-open :reset}
   {})

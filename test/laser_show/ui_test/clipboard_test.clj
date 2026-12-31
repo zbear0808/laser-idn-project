@@ -36,9 +36,8 @@
 (defn- shortcut! [robot ^KeyCode code]
   (ui/press! robot KeyCode/SHORTCUT code))
 
-(def ^:private cue-items-path [:chains :cue-chains (tg/cid 0 0) :items])
-(defn- cue-items [] (get-in (raw) cue-items-path))
-(defn- selected [] (get-in (raw) [:list-ui [:cue-chain 0 0] :selected-ids]))
+(defn- cue-items [] (get-in (raw) [:chains :cue-chains (tg/cid 0 0) :items]))
+(defn- selected [] (get-in (raw) [:list-ui (tg/cue-list 0 0) :selected-ids]))
 
 (defn- open-cue-editor! []
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
@@ -47,7 +46,7 @@
 
 (defn- add-cue-items! [ids]
   (doseq [id ids]
-    (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id id}))
+    (events/dispatch! {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0) :item-id id}))
   (ui/wait-for! #(= (+ 1 (count ids)) (count (ui/query-all ".chain-item")))))
 
 (defn- select-cue-item!
@@ -56,14 +55,10 @@
   (ui/wait-for! #(= #{(:id (nth (cue-items) n))} (selected))))
 
 (defn- copy-event []
-  {:event/type :list/copy-selected :component-id [:cue-chain 0 0]
-   :items-path cue-items-path})
+  {:event/type :list/copy-selected :list (tg/cue-list 0 0)})
 
 (def ^:private paste-event
-  {:event/type :list/paste-items :component-id [:cue-chain 0 0]
-   :items-path cue-items-path
-   :on-change-event :chain/set-items
-   :on-change-params {:domain :cue-chains :entity-key (tg/cid 0 0)}})
+  {:event/type :list/paste-items :list (tg/cue-list 0 0)})
 
 (defn- ms-until-marker!
   [evs]
@@ -90,8 +85,8 @@
 
 (deftest ^:os-specific copy-and-paste-do-not-hold-up-other-events-test
   (set-os-text! "")
-  (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                     :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+  (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
+                     :item-id (:id (first (cue-items))) :mode :single})
   (flush!)
   (testing "a paste with an empty slot: the read waits for the FX thread, the agent doesn't"
     (is (nil? (slot)))
@@ -142,8 +137,8 @@
   (ui/wait-for! #(some? (ui/first-node selector)))
   (ui/on-fx-thread #(.isDisabled (ui/first-node selector))))
 
-(def ^:private cue-paste "#list-editor-cue-chain-0-0 #chain-paste-items")
-(def ^:private item-fx-paste "#list-editor-item-effects-0-0 #chain-paste-items")
+(def ^:private cue-paste (fixtures/list-selector (tg/cue-list 0 0) "#chain-paste-items"))
+(defn- item-fx-paste [] (fixtures/list-selector (tg/cue-list 0 0 (:id (first (cue-items)))) "#chain-paste-items"))
 (def ^:private chain-paste "#chain-paste-items")
 
 (defn- two-projectors!
@@ -156,19 +151,19 @@
   (let [id-of (fn [n] (some (fn [[id p]] (when (= n (:name p)) id)) (:projectors (raw))))
         a (id-of "Fake 1")
         b (id-of "Fake 2")]
-    (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key a
-                       :items [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
-                                :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
-                                         :g-curve-points [[0.0 0.0] [1.0 1.0]]
-                                         :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
-                               {:id (random-uuid) :effect-id :axis-transform :enabled? true
-                                :params {:mirror-x? false :mirror-y? false :swap-axes? false}}]})
-    (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key b :items []})
+    (events/write-state! assoc-in [:chains :projector-effects a :items]
+                         [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
+                           :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
+                                    :g-curve-points [[0.0 0.0] [1.0 1.0]]
+                                    :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+                          {:id (random-uuid) :effect-id :axis-transform :enabled? true
+                           :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
+    (events/write-state! assoc-in [:chains :projector-effects b :items] [])
     (events/dispatch! {:event/type :projectors/select-projector :projector-id a})
     (flush!)
-    (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects a]
+    (events/dispatch! {:event/type :list/select-item :list (tg/laser-list a)
                        :item-id (:id (second (get-in (raw) [:chains :projector-effects a :items])))
-                       :mode :single :items-path [:chains :projector-effects a :items]})
+                       :mode :single})
     (flush!)
     [a b]))
 
@@ -192,22 +187,22 @@
                (fn []
                  (ui/click! robot "#projectors-tab")
                  (ui/wait-for! #(some? (ui/first-node chain-paste)))
-                 (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects a]
+                 (events/dispatch! {:event/type :list/select-item :list (tg/laser-list a)
                                     :item-id (:id (first (get-in (raw) [:chains :projector-effects a :items])))
-                                    :mode :single :items-path [:chains :projector-effects a :items]})
+                                    :mode :single})
                  (flush!)
                  (ui/click! robot "#chain-copy-selection")
                  (ui/wait-for! #(= :item-effects (:type (slot))))
                  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
                  (ui/wait-for! #(some (fn [t] (and t (str/starts-with? t "Effects Chain"))) (ui/window-titles)))
-                 (ui/wait-for! #(some? (ui/first-node "#list-editor-effect-chain-0-3")))
+                 (ui/wait-for! #(some? (ui/first-node (fixtures/list-selector (tg/fx-list 0 3)))))
                  (flush!)))]
     (is (zero? reads) "no OS read while rendering: the slot held a clip, so no paste read either")
     (testing "the count's control: a paste with an empty slot reads the OS clipboard once"
       (set-os-text! "")
       (events/write-state! assoc-in [:ui :clipboard] nil)
-      (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                         :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+      (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
+                         :item-id (:id (first (cue-items))) :mode :single})
       (is (= 1 (count-os-reads (fn []
                                  (events/dispatch! paste-event)
                                  (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text])))
@@ -226,7 +221,7 @@
     (testing "and another projector's chain takes it"
       (events/dispatch! {:event/type :projectors/select-projector :projector-id b})
       (ui/wait-for! #(= "Fake 2" (ui/node-text "#projector-config-title")))
-      (let [b-paste (str "#list-editor-projector-effects-" (name b) " #chain-paste-items")]
+      (let [b-paste (fixtures/list-selector (tg/laser-list b) "#chain-paste-items")]
         (ui/wait-for! #(not (disabled? b-paste)))
         (flush!)
         (ui/scroll-into-view! b-paste)
@@ -235,7 +230,7 @@
         (ui/click! robot b-paste))
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
-      (ui/click-node! robot (ui/first-node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
+      (ui/click-node! robot (ui/first-node (fixtures/list-selector (tg/laser-list b) ".chain-item")))
       (flush!)
       (shortcut! robot KeyCode/V)
       (flush!)
@@ -255,8 +250,8 @@
   (let [robot (ui/robot)
         _ (two-projectors!)
         fx-items #(get-in (raw) (tg/fx-path (raw) [0 3] :items))
-        fx-row "#list-editor-effect-chain-0-3 .chain-item"
-        fx-paste "#list-editor-effect-chain-0-3 #chain-paste-items"
+        fx-row (fixtures/list-selector (tg/fx-list 0 3) ".chain-item")
+        fx-paste (fixtures/list-selector (tg/fx-list 0 3) "#chain-paste-items")
         open-fx-editor! (fn []
                           (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
                           (ui/wait-for! #(some? (ui/first-node fx-paste))))
@@ -274,8 +269,8 @@
         (is (= enabled? (items-change-on-paste? robot fx-row fx-items)) "the effects grid's chain"))
       (close-fx-editor!))
     (testing "cue items on the clipboard (the cue list's Copy)"
-      (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                         :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+      (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
+                         :item-id (:id (first (cue-items))) :mode :single})
       (events/dispatch! (copy-event))
       (ui/wait-for! #(= :cue-chain-items (:type (slot))))
       (open-fx-editor!)
@@ -320,8 +315,8 @@
     (testing "the Cue Chain Editor's two lists, and a paste that finds nothing"
       (open-cue-editor!)
       (select-cue-item! robot 0)
-      (ui/wait-for! #(some? (ui/first-node item-fx-paste)))
-      (is (= [false false] [(disabled? cue-paste) (disabled? item-fx-paste)]))
+      (ui/wait-for! #(some? (ui/first-node (item-fx-paste))))
+      (is (= [false false] [(disabled? cue-paste) (disabled? (item-fx-paste))]))
       (ui/click! robot cue-paste)
       (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text])))
       (ui/wait-for! #(= "Nothing to paste here"
@@ -332,8 +327,8 @@
 (deftest ^:os-specific menu-paste-agrees-with-the-clipboard-test
   (let [robot (ui/robot)
         cell #(get-in (raw) (tg/cue-path (raw) %))]
-    (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                       :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+    (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
+                       :item-id (:id (first (cue-items))) :mode :single})
     (events/dispatch! (copy-event))
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
     (ui/click! robot "#grid-cell-5-2")
@@ -364,11 +359,11 @@
 
 (deftest ^:os-specific cut-then-paste-restores-the-items-test
   (let [robot (ui/robot)
-        cut "#list-editor-cue-chain-0-0 #chain-cut-selection"]
+        cut (fixtures/list-selector (tg/cue-list 0 0) "#chain-cut-selection")]
     (set-os-text! "")
     (open-cue-editor!)
     (add-cue-items! [:square :triangle])
-    (events/dispatch! {:event/type :list/clear-selection :component-id [:cue-chain 0 0]})
+    (events/dispatch! {:event/type :list/clear-selection :list (tg/cue-list 0 0)})
     (ui/wait-for! #(empty? (selected)))
     (ui/wait-for! #(disabled? cut))
     (is (disabled? cut) "nothing selected: nothing to cut")
@@ -385,8 +380,8 @@
 
 (deftest ^:os-specific step-grid-paste-follows-the-one-clipboard-test
   (set-os-text! "")
-  (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
-                     :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+  (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0)
+                     :item-id (:id (first (cue-items))) :mode :single})
   (events/dispatch! (copy-event))
   (ui/wait-for! #(= :cue-chain-items (:type (slot))))
   (events/dispatch! {:event/type :target-steps/add :cue-key (tg/ck 0 0)})

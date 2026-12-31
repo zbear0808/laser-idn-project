@@ -256,10 +256,10 @@
     (cond
       (not (and (some? at) (= at (:at held)))) {}
       (bindings/cue-role-key? held) (role-expired ended held)
-      (and (still-plays? state held) (not (holds/held? ended (:target held))))
-      (assoc (notice/show-notice ended (expired-text state held) :warning)
-             :dispatch (release-event key held (timing/current-time-ms event)))
-      :else {:state ended})))
+      (not (still-plays? state held)) {:state ended}
+      (holds/held? ended (:target held)) {:state (holds/hand-over ended (:target held))}
+      :else (assoc (notice/show-notice ended (expired-text state held) :warning)
+                   :dispatch (release-event key held (timing/current-time-ms event))))))
 
 (defn- handle-window-focus
   [{focused? :fx/event :as event}]

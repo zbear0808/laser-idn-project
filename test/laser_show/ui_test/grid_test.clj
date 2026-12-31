@@ -212,7 +212,7 @@
       (ui/wait-for! #(not (playing?)))
       (ui/release-node! robot cell))
     (testing "set back to Toggle: the click toggles it on"
-      (handled! {:event/type :cue-chain/set-trigger-mode :col 2 :row 1 :fx/event {:id :toggle}})
+      (handled! {:event/type :cue-chain/set-trigger-mode :cue-key (tg/ck 2 1) :fx/event {:id :toggle}})
       (ui/mouse-click! robot cell)
       (ui/wait-for! playing?))))
 
@@ -354,7 +354,7 @@
       (is (every? (set (menu-ids neighbour)) ["new-reaction-menu" "new-reroute-cell"])))
     (testing "Edit opens the tree it stores"
       (fire-menu-item! source "Edit Effect Chain...")
-      (ui/wait-for! #(= [true 2 1] ((juxt :open? :col :row) (get-in (state/get-raw-state) [:ui :dialogs :effect-chain-editor]))))
+      (ui/wait-for! #(= [true (tg/fk 2 1)] ((juxt :open? :cell-key) (get-in (state/get-raw-state) [:ui :dialogs :effect-chain-editor]))))
       (ui/wait-for! #(= ["Reroute" "Scale"] (ui/texts ".chain-item-name")))
       (is (= ["Outer" "Off"] (ui/texts ".group-name-label")))
       (is (= tree (effects-cell 2 1)))
@@ -786,7 +786,7 @@
   (testing "an empty cell's still opens the editor on a new cue"
     (double-click-cell! "#grid-cell-0-1")
     (ui/wait-for! #(and (editor-open? :cue-chain-editor)
-                        (= [0 1] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor])))))))
+                        (= [0 1] (grid-layout/slot-of (state/get-raw-state) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor :cue-key])))))))
 
 (deftest ^:os-specific alt-click-edits-a-filled-cell-without-playing-it-test
   (let [robot (ui/robot)
@@ -804,7 +804,7 @@
       (ui/wait-for! #(ui/has-style-class? "#grid-cell-2-1" "grid-cell-content"))
       (ui/modifier-click-node! robot (ui/first-node "#grid-cell-2-1") KeyCode/ALT)
       (ui/wait-for! #(and (editor-open? :cue-chain-editor)
-                          (= 2 (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor :col]))))
+                          (= (tg/ck 2 1) (get-in (state/get-raw-state) [:ui :dialogs :cue-chain-editor :cue-key]))))
       (is (events/flush!))
       (is (not (started?)))
       (handled! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))

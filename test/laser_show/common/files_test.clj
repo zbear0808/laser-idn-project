@@ -24,11 +24,11 @@
 
 (deftest failure-test
   (is (= "245760 frames are more than an ILDA file holds (65535)."
-         (files/failure :write "out.ild" (ex-info "245760 frames are more than an ILDA file holds (65535)." {:no-atomic-move :replace})))
+         (files/failure :write "out.ild" (ex-info "245760 frames are more than an ILDA file holds (65535)." {})))
       "a refusal is a sentence already")
   (is (= "Couldn't write out.ild: disk full." (files/failure :write "out.ild" (IOException. "disk full"))))
   (is (= "Couldn't read out.ild: out.ild doesn't exist." (files/failure :read "out.ild" (NoSuchFileException. "/x/out.ild"))))
-  (is (= "Couldn't read out.ild: ExceptionInfo." (files/failure :read "out.ild" (ex-info "" {:no-atomic-move :replace})))))
+  (is (= "Couldn't read out.ild: ExceptionInfo." (files/failure :read "out.ild" (ex-info "" {})))))
 
 (defn- pieces
   [& data]
@@ -48,27 +48,32 @@
         (as-it-was? "the folder is made, and each piece written in order")
         (testing "a write that fails part way"
           (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
-                                (files/replace! path #(do ((pieces [9 9]) %) (throw (ex-info "boom" {:no-atomic-move :replace}))) {:no-atomic-move :replace})))
+                                (files/replace! path #(do ((pieces [9 9]) %) (throw (ex-info "boom" {}))) {:no-atomic-move :replace})))
           (as-it-was? "part way"))
         (testing "a :before-move! that refuses what was written, which it can read whole"
           (let [seen (atom nil)]
             (is (thrown-with-msg? clojure.lang.ExceptionInfo #"refused"
                                   (files/replace! path (pieces [9] [8])
-                                                  {:no-atomic-move :replace :before-move! #(do (reset! seen (content %)) (throw (ex-info "refused" {:no-atomic-move :replace})))})))
+                                                  {:no-atomic-move :replace :before-move! #(do (reset! seen (content %)) (throw (ex-info "refused" {})))})))
             (is (= [9 8] @seen)))
           (as-it-was? "refused"))
+        (testing "a disk that can't be forced"
+          (with-redefs-fn {#'files/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
+            #(is (thrown-with-msg? IOException #"Input/output" (files/replace! path (pieces [9]) {:no-atomic-move :replace}))))
+          (as-it-was? "not forced"))
         (testing "a move that fails"
           (with-redefs-fn {#'files/move-atomically! (fn [& _] (throw (IOException. "No space left on device")))}
             #(is (thrown-with-msg? IOException #"No space" (files/replace! path (pieces [9]) {:no-atomic-move :replace}))))
           (as-it-was? "not moved"))
-        (testing "forced to disk, then :before-move!, then moved"
+        (testing "every byte forced to disk, then :before-move!, then moved"
           (let [calls (atom [])
+                temp #(first (remove #{(io/file path)} (.listFiles folder)))
                 force! @#'files/force-to-disk!
                 move! @#'files/move-atomically!]
-            (with-redefs-fn {#'files/force-to-disk! (fn [out] (swap! calls conj :force) (force! out))
+            (with-redefs-fn {#'files/force-to-disk! (fn [out] (swap! calls conj [:force (content (temp))]) (force! out))
                              #'files/move-atomically! (fn [from to] (swap! calls conj :move) (move! from to))}
               #(files/replace! path (pieces [4]) {:no-atomic-move :replace :before-move! (fn [_] (swap! calls conj :before-move))}))
-            (is (= [:force :before-move :move] @calls))
+            (is (= [[:force [4]] :before-move :move] @calls))
             (is (= [4] (content path)))))
         (testing "a file system with no atomic move"
           (with-redefs-fn {#'files/move-atomically! (fn [from to] (throw (AtomicMoveNotSupportedException. (str from) (str to) "no")))}

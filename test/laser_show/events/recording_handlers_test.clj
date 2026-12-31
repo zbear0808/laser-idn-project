@@ -7,6 +7,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
@@ -89,6 +90,25 @@
       (is (= :playing (get-in (record playing) [:recording :session :start :mode])))
       (let [paused (rh-run playing {:event/type :timeline/toggle-play :show-id s1})]
         (is (false? (:paused? (intent (record paused))))))))
+  (testing "Stop held other cues and shows: Record lights its show alone, from the cursor, paused before the Stop or not"
+    (let [world (assoc-in (rh-world) [:chains :shows s2] (get-in (rh-world) [:chains :shows s1]))
+          others [{:event/type :shows/toggle-run :show-id s2} {:event/type :grid/activate-key :key (tg/ck 0 0) :run (random-uuid)}]
+          play {:event/type :timeline/play :show-id s1 :from 3.0}
+          pause {:event/type :timeline/toggle-play :show-id s1}
+          stop {:event/type :transport/stop}
+          lit (fn [state] (when (get-in state [:playback :playing?]) (set (keys (get-in state [:playback :active-cues])))))]
+      (doseq [[what events] [["not playing" others] ["playing" (conj others play)] ["paused" (conj others play pause)]]
+              :let [held (reduce rh-run world (conj events stop))
+                    s (record held)]]
+        (is (< 1 (count (get-in held [:playback :active-cues]))) what)
+        (is (= #{[:show s1]} (lit s)) what)
+        (is (= {:timeline? true :start-beat 8.0 :at-global-beat 68.0} (dissoc (intent s) :run)) what)
+        (is (= (:run (intent s)) (get-in s [:recording :session :run])) what))
+      (let [dark (reduce rh-run world (conj others play pause {:event/type :vibe/press :role :blackout}))
+            s (record dark)]
+        (is (nil? (lit s)) "BLACKOUT: Record lights nothing")
+        (is (= (set (keys (get-in dark [:playback :active-cues]))) (set (keys (get-in s [:playback :active-cues]))))
+            "and Play brings back all it held"))))
   (testing "Record is Play by hand: it stops the show played by hand; into a show that plays, it changes neither"
     (let [play (fn [state id] (rh-run state {:event/type :shows/play :show-id id}))
           shows-of (fn [state] [(set (map second (keys (get-in state [:playback :active-cues])))) (get-in state [:ui :shows :manual])])

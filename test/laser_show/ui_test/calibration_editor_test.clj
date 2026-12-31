@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
@@ -34,19 +35,19 @@
                                                     :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
                             (assoc-in [:projector-ui :active-projector] :a)
                             (assoc-in [:chains :projector-effects :a :items] items)
-                            (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})))
+                            (assoc-in [:list-ui (tg/laser-list :a)] {:selected-ids #{id} :last-selected-id id})))
   (events/dispatch! {:event/type :ui/set-active-tab :tab-id :projectors})
   (ui/wait-for! ready?))
 
 (defn- set-chain!
   [items]
-  (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key :a :items items}))
+  (events/write-state! assoc-in [:chains :projector-effects :a :items] items))
 
 (defn- tab-active? [selector] (ui/has-style-class? selector "tab-btn-active"))
 
 (deftest the-curves-channel-stays-with-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)
-        select! (fn [id] (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects :a]
+        select! (fn [id] (events/dispatch! {:event/type :list/select-item :list (tg/laser-list :a)
                                             :item-id id :mode :single}))
         rows #(ui/query-all "#list-editor-projector-effects-a .chain-item")
         selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "selected"))]
@@ -55,8 +56,7 @@
       (ui/on-fx-thread #(.fire ^Button green)))
     (ui/wait-for! #(tab-active? "#g-tab"))
     (testing "C1's Green, after the list moves C1 below C2"
-      (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key :a
-                         :items [(effect c2) (effect c1)]})
+      (fixtures/drop-before! (tg/laser-list :a) c2 c1)
       (ui/wait-for! #(and (= [c2 c1] (mapv :id (chain))) (selected-row? 1)))
       (is (tab-active? "#g-tab") "still C1's channel")
       (is (not (tab-active? "#r-tab"))))
@@ -114,7 +114,7 @@
   (let [[kept gone] (repeatedly 2 random-uuid)
         editor #(ui/first-node "#param-kpps-field")]
     (show-chain! [(decimate kept) (curves gone)] kept #(some? (editor)))
-    (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects :a] :item-id gone :mode :ctrl})
+    (events/dispatch! {:event/type :list/select-item :list (tg/laser-list :a) :item-id gone :mode :ctrl})
     (ui/wait-for! #(nil? (editor)))
     (set-chain! [(decimate kept)])
     (is (ui/wait-for! #(some? (editor))))))

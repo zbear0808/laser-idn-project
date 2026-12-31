@@ -41,7 +41,7 @@
 (defn- stop-voice
   [state {:keys [cell] :as voice}]
   (if (holds/key-holds? state cell)
-    state
+    (cond-> state (live? state voice) (holds/hand-over cell))
     (cut-voice state voice)))
 
 (defn- forget-stale

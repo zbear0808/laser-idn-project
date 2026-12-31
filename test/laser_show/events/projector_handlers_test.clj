@@ -408,7 +408,7 @@
       (assoc-in [:chains :projector-effects :p1 :items] [{:id (random-uuid) :effect-id :rgb-curves :params {}}])
       (assoc-in [:chains :projector-effects :p2 :items] [])
       (assoc-in [:ui :projector-effect-ui-state :p1] {:active-curve-channel :r})
-      (assoc-in [:list-ui [:projector-effects :p1]] {:selected-ids #{}})
+      (assoc-in [:list-ui (tg/laser-list :p1)] {:selected-ids #{}})
       (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1})
       (assoc-in [:virtual-projectors :vp2] {:name "VP2" :parent-projector-id :p2})
       (assoc-in [:projector-ui :active-projector] :p1)
@@ -434,7 +434,7 @@
     (is (some? (get-in state [:projectors :p2])) "the other projector stays")
     (is (not (contains? (get-in state [:chains :projector-effects]) :p1)))
     (is (not (contains? (get-in state [:ui :projector-effect-ui-state]) :p1)))
-    (is (not (contains? (:list-ui state) [:projector-effects :p1])))
+    (is (not (contains? (:list-ui state) (tg/laser-list :p1))))
     (is (= #{:vp2} (set (keys (:virtual-projectors state)))) "its virtual projectors go with it")
     (is (nil? (get-in state [:projector-ui :active-projector])))
     (is (nil? (get-in state [:projector-ui :calibrating-projector-id])))
@@ -1123,16 +1123,15 @@
   (let [s0 (history/mark-clean state-with-projector)
         removed (piped-state s0 {:event/type :projectors/remove :projector-id test-projector-id})
         at {:domain :projector-effects :entity-key test-projector-id}
-        items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :rgb-curves :enabled? true :params {}}]
-        set-items (merge at {:event/type :chain/set-items :items items})
+        add-group {:event/type :list/create-empty-group :list at}
         add-keyframe (merge at {:event/type :keyframe/add :effect-path [1] :position 0.5})
         chain #(get-in % [:chains :projector-effects test-projector-id])]
     (is (not (contains? (get-in removed [:chains :projector-effects]) test-projector-id)))
-    (doseq [event [set-items add-keyframe]]
+    (doseq [event [add-group add-keyframe]]
       (is (nil? (:state (events/handle-event-pipeline (assoc event :state removed :time 2000))))
           (str (:event/type event) ": nothing to commit, so no orphan chain and no undo step")))
     (testing "a projector that is there still takes them"
-      (is (= items (:items (chain (piped-state s0 set-items)))))
+      (is (not= (chain s0) (chain (piped-state s0 add-group))))
       (is (not= (chain s0) (chain (piped-state s0 add-keyframe)))))))
 
 (def ^:private fields-descriptor
@@ -1233,8 +1232,8 @@
                                      ["a Service" {:host "10.0.0.7" :service-id " 2 "}
                                       {:service-id 2 :stable-id [:host "10.0.0.7" 2]}]]]
         (is (= expected (select-keys (first (added (submit-form (open {:name (:name form) :driver-config (dissoc form :name)})))) (keys expected))) label)))
-    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number; a typed one is that output"
-      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 2] [{:service-id "2"} 2]]]
+    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number, and a 0, IDN's default service, as blank; any other typed one is that output"
+      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 1] [{:service-id "2"} 2]]]
         (let [added (:state (submit-form (open {:driver-config (assoc typed :host "10.0.0.5")})))]
           (is (= expected (count (get-in (scan added (scanned "10.0.0.5" unit-l 1)) [:state :projectors]))) (pr-str typed)))))
     (testing "another driver's fields as typed last, coerced"
@@ -1315,7 +1314,7 @@
                                            :key :service-id :value typed :state state}))
         shown #((juxt :service-id :stable-id) (get-in % [:projectors id]))]
     (doseq [[typed service of-unit of-host] [["2" 2 [:unit unit-l 2] [:host "10.0.0.5" 2]]
-                                             ["0" 0 [:unit unit-l 0] [:host "10.0.0.5" 0]]
+                                             ["0" nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]
                                              [" " nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]]]
       (testing (pr-str typed)
         (is (= [service of-unit] (shown (:state (edit on-rig typed)))))
@@ -1326,8 +1325,10 @@
             "the scan's name was the old output's")))
     (doseq [typed ["300" "x" "1"]]
       (is (= {:state on-rig} (edit on-rig typed)) typed))
+    (let [found-at-0 (update-in on-rig [:projectors id] assoc :service-id 0 :stable-id [:unit unit-l 0])]
+      (is (= {:state found-at-0} (edit found-at-0 "0")) "the 0 a scan gave stays, with its unit"))
     (testing "the next scan finds it, with no second card"
-      (doseq [[typed output] [["2" 2] [" " 1]]
+      (doseq [[typed output] [["2" 2] ["0" 1] [" " 1]]
               state [on-rig by-host]
               :let [found (:state (scan (:state (edit state typed)) (scanned "10.0.0.5" unit-l output)))]]
         (is (= (set (keys (:projectors on-rig))) (set (keys (:projectors found)))) (pr-str typed))

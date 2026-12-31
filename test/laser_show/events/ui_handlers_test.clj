@@ -23,17 +23,16 @@
   "State with effect-chain-editor dialog open."
   (-> base-state
       (assoc-in [:ui :dialogs :effect-chain-editor :open?] true)
-      (assoc-in [:ui :dialogs :effect-chain-editor :col] 0)
-      (assoc-in [:ui :dialogs :effect-chain-editor :row] 0)))
+      (assoc-in [:ui :dialogs :effect-chain-editor :cell-key] (tg/fk 0 0))))
 
 (deftest handle-update-dialog-data-test
   (doseq [[why event dialog]
           [["what :updates holds is merged in" {:updates {:editing-name? true :custom-value 42}}
-            {:editing-name? true :custom-value 42 :col 0 :row 0}]
-           [":tab-id sets :active-bank-tab" {:tab-id :color} {:active-bank-tab :color :col 0 :row 0}]
+            {:editing-name? true :custom-value 42 :cell-key (tg/fk 0 0)}]
+           [":tab-id sets :active-bank-tab" {:tab-id :color} {:active-bank-tab :color :cell-key (tg/fk 0 0)}]
            ["extra keys at the top level are merged in" {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}
             {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}]
-           ["no updates change nothing" {} {:col 0 :row 0}]
+           ["no updates change nothing" {} {:cell-key (tg/fk 0 0)}]
            ["reserved keys (:fx/event, :state) are not merged" {:editing-name? true :fx/event {:some :event-data}}
             {:editing-name? true :fx/event nil}]]]
     (let [after (get-in (ui-handlers/handle (merge {:event/type :ui/update-dialog-data :dialog-id :effect-chain-editor
@@ -46,12 +45,11 @@
   (testing "Opening a dialog sets :open? to true"
     (let [event {:event/type :ui/open-dialog
                  :dialog-id :effect-chain-editor
-                 :data {:col 1 :row 2}
+                 :data {:cell-key (tg/fk 1 2)}
                  :state base-state}
           result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
-      (is (= 1 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
-      (is (= 2 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
+      (is (= (tg/fk 1 2) (get-in result [:state :ui :dialogs :effect-chain-editor :cell-key]))))))
 
 (deftest open-dialog-clears-editing-name-test
   (let [u #uuid "00000000-0000-0000-0000-0000000005c1"
@@ -71,14 +69,15 @@
                   (is (= (:chains clean) (:chains (grid-layout/prune-empty after))) "an empty cue an editor made is no edit")
                   (is (empty? (get-in after [:history :undo-stack])))
                   (is (false? (get-in after [:project :dirty?])))))]
-    (doseq [[id event modes-at] [[:cue-chain-editor :cue-chain/open-editor [:ui-modes]]
-                                 [:effect-chain-editor :effect-chain/open-editor [:ui-modes]]]
-            [open? col row] [[false 1 0] [true 5 3]]]
+    (doseq [[id event grid key-field modes-at] [[:cue-chain-editor :cue-chain/open-editor :cues :cue-key [:ui-modes]]
+                                                [:effect-chain-editor :effect-chain/open-editor :effects :cell-key [:ui-modes]]]
+            open? [false true]]
       (testing (str id (if open? " switching cells mid-rename" " reopening after a mid-rename close"))
         (let [path [:ui :dialogs id]
-              prior (assoc-in {:open? open? :col col :row row :editing-name? true} modes-at modes)
-              after (pipeline/run-event (assoc-in clean path prior) {:event/type event :col 1 :row 0})]
-          (check id after {:col 1 :row 0} modes-at true))))
+              [with-other other] (grid-layout/ensure-at clean grid [5 3])
+              prior (assoc-in {:open? open? key-field other :editing-name? true} modes-at modes)
+              after (pipeline/run-event (assoc-in with-other path prior) {:event/type event :col 1 :row 0})]
+          (check id after {key-field (grid-layout/key-at after grid [1 0])} modes-at true))))
     (doseq [[open? from] [[false u] [true u2]]]
       (testing (str ":timeline-cue-editor" (if open? " switching shows mid-rename" " reopening after a mid-rename close"))
         (let [modes-at [:effect-ui :items :ui-modes]
@@ -94,7 +93,7 @@
                  :state state-with-dialog-open}
           result (ui-handlers/handle event)]
       (is (false? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
+      (is (= (tg/fk 0 0) (get-in result [:state :ui :dialogs :effect-chain-editor :cell-key]))))))
 
 (deftest close-dialog-forgets-a-form-test
   (let [path [:ui :dialogs :add-projector-manual]

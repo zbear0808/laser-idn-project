@@ -240,7 +240,7 @@
                   (tg/assoc-cue-in [0 0] [:items 0 :target] :auto/left)
                   (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
         item (get-in state (tg/cue-path state [0 0] :items 0 :id))
-        set-target {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id item}]
+        set-target {:event/type :cue-chain/set-item-target :cue-key (tg/ck 0 0) :item-id item}]
     (check-view!
      {:view "an item's target chip, Combine too"
       :state state

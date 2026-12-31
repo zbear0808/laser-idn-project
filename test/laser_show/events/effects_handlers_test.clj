@@ -113,24 +113,27 @@
 
 (deftest add-effect-from-bank-reads-the-registry-test
   (let [scale (effects/get-effect :scale)
+        there (tg/with-fx base-state [2 1] {:items [] :active? false})
         add (fn [event]
-              (effects-handlers/handle (merge {:event/type :effect-chain/add-effect-from-bank :col 2 :row 1 :state base-state} event)))]
+              (effects-handlers/handle (merge {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fk 2 1) :state there} event)))]
     (try
       (effects/register-effect! (assoc-in scale [:parameters 0 :default] 7.0))
-      (let [{:keys [state dispatch]} (add {:item-id :scale :item scale})
+      (let [{:keys [state]} (add {:item-id :scale :item scale})
             [added & more] (get-in state (tg/fx-path state [2 1] :items))]
         (is (= :scale (:effect-id added)))
         (is (= {:x-scale 7.0 :y-scale 1.0 :uniform? false :smart? false} (:params added))
             "the definition registered when the click is handled, not one the event carries")
         (is (nil? more))
         (is (uuid? (:id added)))
-        (is (false? (get-in state (tg/fx-path state [2 1] :active?))) "a new cell, off")
-        (is (= {:event/type :list/select-item :component-id [:effect-chain 2 1] :item-id (:id added) :mode :single}
-               dispatch)))
+        (is (= #{(:id added)} (get-in state [:list-ui (tg/fx-list 2 1) :selected-ids])) "selected"))
       (finally
         (effects/register-effect! scale)))
-    (is (= {:state base-state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
-    (is (= {:state base-state} (add {:item scale})) "no id: nothing, whatever definition the event carries")))
+    (is (= {:state there} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
+    (is (= {:state there} (add {:item scale})) "no id: nothing, whatever definition the event carries")
+    (testing "a cell that is gone, or a cue: nothing ({})"
+      (doseq [k [(tg/fk 3 0) (tg/ck 0 0)]
+              event [{:event/type :effect-chain/add-effect-from-bank :item-id :scale} {:event/type :effect-chain/set-name :name "Gone"}]]
+        (is (= {} (effects-handlers/handle (assoc event :cell-key k :state (tg/with-cue there [0 0] {:items []})))))))))
 
 
 (deftest move-onto-a-filled-cell-deletes-its-cell-test

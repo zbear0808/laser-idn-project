@@ -98,13 +98,7 @@
       (ui/assert-disabled! "#timeline-nudge-beat-fwd")
       (ui/assert-visible! "#timeline-nudge-beat-hint")
       (click-in-inspector! robot "#timeline-nudge-ms-fwd")
-      (ui/wait-for! #(== 10.0 (anchor bare-id))))
-    (testing "CDJ refused (no track, no tempo): Off selected again"
-      (click-in-inspector! robot "#timeline-chase-djlink")
-      (Thread/sleep 400)
-      (ui/wait-for! #(not (ui/selected? "#timeline-chase-djlink")))
-      (is (ui/selected? "#timeline-chase-off"))
-      (is (nil? (chase-of bare-id))))))
+      (ui/wait-for! #(== 10.0 (anchor bare-id))))))
 
 (defn- open-now-playing! [robot]
   (open-shows! robot library)

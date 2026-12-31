@@ -765,29 +765,6 @@
       (finally
         (test-files/delete-tree! dir)))))
 
-(deftest a-save-is-forced-to-disk-before-it-replaces-the-show-test
-  (let [^File dir (test-files/temp-dir! "forced-save")
-        path (str (io/file dir "A.zip"))
-        good (persistent/project-files (test-state))
-        newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))
-        staged #(first (remove #{"A.zip"} (names-in dir)))
-        calls (atom [])
-        force! @#'files/force-to-disk!
-        publish! @#'files/move-atomically!]
-    (try
-      (is (:saved? (persistent/write-project! path good)))
-      (testing "the whole zip is forced, then moved"
-        (with-redefs-fn {#'files/force-to-disk! (fn [out]
-                                                (swap! calls conj [:force (persistent/read-project (str (io/file dir (staged))))])
-                                                (force! out))
-                         #'files/move-atomically! (fn [from to]
-                                                      (swap! calls conj [:move])
-                                                      (publish! from to))}
-          #(is (= {:saved? true} (persistent/write-project! path newer))))
-        (is (= [[:force newer] [:move]] @calls)))
-      (finally
-        (test-files/delete-tree! dir)))))
-
 (deftest write-project-says-why-test
   (let [^File dir (test-files/temp-dir! "says-why")
         path (str (io/file dir "friday.zip"))
@@ -808,10 +785,6 @@
           (with-redefs [ser/save-to-zip! (fn [& _] (throw (IOException. "No space left on device")))]
             (is (= {:saved? false :reason "No space left on device"} (persistent/write-project! path newer))))
           (kept? "disk full"))
-        (testing "a disk that can't be forced"
-          (with-redefs-fn {#'files/force-to-disk! (fn [_] (throw (IOException. "Input/output error")))}
-            #(is (= {:saved? false :reason "Input/output error"} (persistent/write-project! path newer))))
-          (kept? "not forced"))
         (testing "a zip that doesn't read back as the show"
           (let [save-to-zip! ser/save-to-zip!]
             (with-redefs [ser/save-to-zip! (fn [out files & opts]

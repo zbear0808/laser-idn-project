@@ -15,6 +15,7 @@
    [laser-show.state.history :as history]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
+   [laser-show.test-support.grid :as tg]
    [laser-show.test-support.isolation :as isolation]
    [laser-show.test-support.wait :as wait]))
 
@@ -44,6 +45,7 @@
                                :stable-id [:host "10.0.0.1" 0]}})
       (assoc-in [:rig-file :path] path)
       (assoc-in [:project :document-id] (random-uuid))
+      (tg/with-cue [2 0] {:items [] :name "Third"})
       (history/mark-clean)))
 
 (defn- confirm-dialog []
@@ -51,7 +53,7 @@
 
 (defn- rename-cue!
   [text]
-  (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name text}))
+  (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name text}))
 
 (defn- lock-free?
   [path]

@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.grid :as tg]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.keys :as keys])
@@ -137,7 +138,7 @@
                                           :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
                                                    :g-curve-points [[0.0 0.0] [1.0 1.0]]
                                                    :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
-                              (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})))))
+                              (assoc-in [:list-ui (tg/laser-list :a)] {:selected-ids #{id} :last-selected-id id})))))
 
 (deftest ^:os-specific each-column-scrolls-on-its-own-test
   (let [robot (ui/robot)
@@ -266,7 +267,7 @@
     (ui/wait-for! #(some? (ui/query "#list-editor-projector-effects-a .chain-item")))
     (ui/scroll-into-view! "#list-editor-projector-effects-a")
     (ui/click-node! robot (second (ui/query-all "#list-editor-projector-effects-a .chain-item")))
-    (ui/wait-for! #(= #{axis} (get-in (state/get-raw-state) [:list-ui [:projector-effects :a] :selected-ids])))
+    (ui/wait-for! #(= #{axis} (get-in (state/get-raw-state) [:list-ui (tg/laser-list :a) :selected-ids])))
     (let [cells (grid)]
       (ui/focus! robot "#list-editor-projector-effects-a #chain-copy-selection")
       (ui/wait-for! #(= "chain-copy-selection"

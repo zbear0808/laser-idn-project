@@ -1,9 +1,8 @@
 (ns laser-show.views.components.list
   "A self-contained hierarchical list: multi-select, drag and drop, copy and paste (new
    ids), groups nested up to 3 deep, rename, keyboard shortcuts. Each edit is a :list/*
-   event with its command address (:component-id, :items-path, :on-change-event,
-   :on-change-params), so its keys, clicks and drops act on the list it shows when they
-   come (list-address)."
+   event with the list's address (:list, chain.helpers/list-items-path), read from its
+   node when the input comes (list-address), so it acts on the list then shown."
   (:require
    [clojure.string :as str]
    [clj-font-awesome.core :as fa]
@@ -37,49 +36,18 @@
   (reify javafx.event.EventHandler
     (handle [_ event] (f event))))
 
-(defn- handle-selection!
-  [component-id item-id ctrl? shift? items-path]
-  (let [mode (cond
-               (and ctrl? shift?) :ctrl-shift
-               shift? :shift
-               ctrl? :ctrl
-               :else :single)]
-    (events/dispatch!
-     (u/->map& component-id item-id mode items-path
-               :event/type :list/select-item))))
-
-(defn- select-all!
-  [component-id items-path]
-  (events/dispatch! (u/->map& component-id items-path
-                              :event/type :list/select-all)))
-
-(defn- clear-selection!
-  [component-id]
-  (events/dispatch! {:event/type :list/clear-selection
-                     :component-id component-id}))
-
-(def ^:private change-keys
-  [:component-id :items-path :on-change-event :on-change-params])
-
 (defn- send!
-  [address event-type ks extra]
-  (events/dispatch! (merge {:event/type event-type} (zipmap ks (map address ks)) extra)))
+  ([address event-type] (send! address event-type {}))
+  ([address event-type extra]
+   (events/dispatch! (merge {:event/type event-type :list address} extra))))
 
-(defn- send-selection!
-  [event-type address]
-  (send! address event-type
-         (if (= :list/copy-selected event-type) [:component-id :items-path] change-keys)
-         {}))
-
-(defn- start-rename!
-  [component-id item-id]
-  (events/dispatch! (u/->map& component-id item-id
-                              :event/type :list/start-rename)))
-
-(defn- cancel-rename!
-  [component-id]
-  (events/dispatch! {:event/type :list/cancel-rename
-                     :component-id component-id}))
+(defn- click-mode
+  [ctrl? shift?]
+  (cond
+    (and ctrl? shift?) :ctrl-shift
+    shift? :shift
+    ctrl? :ctrl
+    :else :single))
 
 (def ^:private max-depth-class
   3)
@@ -128,10 +96,8 @@
 
 (defn- select-for-menu!
   [^javafx.scene.Node node item-id]
-  (when-let [{:keys [component-id items-path]} (list-address node)]
-    (events/dispatch! (u/->map& component-id item-id items-path
-                                :event/type :list/select-item
-                                :mode :context))
+  (when-let [address (list-address node)]
+    (send! address :list/select-item {:item-id item-id :mode :context})
     (request-list-focus! node)))
 
 (defn- setup-click-handler!
@@ -146,7 +112,7 @@
     (.setOnMouseClicked node
                         (on-fx-event
                          (fn [^MouseEvent event]
-                           (when-let [{:keys [component-id items-path]} (when-not @menu-press? (list-address node))]
+                           (when-let [address (when-not @menu-press? (list-address node))]
                              (let [button (.getButton event)
                                    click-count (.getClickCount event)
                                    ctrl? (or (.isShortcutDown event) (.isControlDown event))
@@ -155,8 +121,8 @@
                                  (= button MouseButton/PRIMARY)
                                  (do
                                    (if (= click-count 2)
-                                     (start-rename! component-id item-id)
-                                     (handle-selection! component-id item-id ctrl? shift? items-path))
+                                     (send! address :list/start-rename {:item-id item-id})
+                                     (send! address :list/select-item {:item-id item-id :mode (click-mode ctrl? shift?)}))
                                    (request-list-focus! node)
                                    (.consume event))
 
@@ -167,18 +133,18 @@
   (into {}
         (for [event-type [:list/copy-selected :list/cut-selected :list/paste-items :list/delete-selected
                           :list/create-empty-group :list/group-selected]]
-          [event-type (fn [e] (some->> (event-address e) (send-selection! event-type)))])))
+          [event-type (fn [e] (some-> (event-address e) (send! event-type)))])))
 
 (defn- enable-action
   [item-id]
   (fn [^javafx.event.ActionEvent e]
     (when-let [address (event-address e)]
-      (send! address :list/set-enabled (rest change-keys)
+      (send! address :list/set-enabled
              {:item-id item-id :enabled? (.isSelected ^javafx.scene.control.CheckBox (.getSource e))}))))
 
 (defn- cancel-rename-in!
   [node]
-  (some-> (list-address node) :component-id cancel-rename!))
+  (some-> (list-address node) (send! :list/cancel-rename)))
 
 (defn- rename-done!
   [^javafx.scene.control.TextField field]
@@ -188,7 +154,7 @@
   [^javafx.scene.control.TextField field]
   (rename-done! field)
   (when-let [address (list-address field)]
-    (send! address :list/commit-rename change-keys
+    (send! address :list/commit-rename
            {:item-id (:item-id (::rename (.getUserData field))) :new-name (.getText field)})))
 
 (defn- finish-rename-in!
@@ -315,7 +281,7 @@
                                                   :style-class "group-collapse-icon"}
                                         :style-class "group-collapse-btn"
                                         :tooltip {:fx/type :tooltip :text (if collapsed? "Expand" "Collapse")}
-                                        :on-action (fn [e] (some-> (event-address e) (send! :list/toggle-collapse (rest change-keys) {:item-id group-id})))}
+                                        :on-action (fn [e] (some-> (event-address e) (send! :list/toggle-collapse {:item-id group-id})))}
 
                                        {:fx/type :check-box
                                         :selected enabled?
@@ -340,7 +306,7 @@
                                         :text "⊗"
                                         :style-class "group-ungroup-btn"
                                         :tooltip {:fx/type :tooltip :text "Ungroup: keep the items, lose the group"}
-                                        :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}]}}
+                                        :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup {:item-id group-id})))}]}}
         context-menu (some-> (:group menus) (text/call-spec group))]
     (with-menu context-menu header-node)))
 
@@ -454,12 +420,12 @@
   (list-dnd/setup-container-drop-target! node #(list-address node)))
 
 (defn- list-sidebar
-  [{:keys [fx/context items labels menus header-label header-action empty-text component-id]}]
-  (let [ui-state (subs/list-ui context component-id items)
+  [{:keys [fx/context items labels menus header-label header-action empty-text] address :list}]
+  (let [ui-state (subs/list-ui context address items)
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
         can-create-group? (< chain-depth chains/max-nesting-depth)
-        list-type (clipboard/list-type component-id)
+        list-type (clipboard/list-type address)
         can-paste? (and (some? list-type) (fx/sub-ctx context subs/can-paste? list-type))
         rows-props {:labels labels
                     :ui (list-ui ui-state)
@@ -525,8 +491,8 @@
       items-content]}))
 
 (defn- anything-selected?
-  [^javafx.scene.Node node component-id]
-  (seq (:selected-ids (item-tree/live-selection (get-in (state/get-raw-state) [:list-ui component-id])
+  [^javafx.scene.Node node address]
+  (seq (:selected-ids (item-tree/live-selection (get-in (state/get-raw-state) [:list-ui address])
                                                 (::items (.getUserData node))))))
 
 (defn- setup-keyboard-handlers!
@@ -540,62 +506,67 @@
       (when (keys/list-key-target? node event)
         (let [code (.getCode event)
               ctrl? (or (.isShortcutDown event) (.isControlDown event))
-              {:keys [component-id items-path] :as address} (list-address node)
+              address (list-address node)
               handled? (cond
                          (nil? address) false
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/C))
-                         (do (send-selection! :list/copy-selected address) true)
+                         (do (send! address :list/copy-selected) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/V))
-                         (do (send-selection! :list/paste-items address) true)
+                         (do (send! address :list/paste-items) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/X))
-                         (do (send-selection! :list/cut-selected address) true)
+                         (do (send! address :list/cut-selected) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/A))
-                         (do (select-all! component-id items-path) true)
+                         (do (send! address :list/select-all) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/G))
-                         (do (send-selection! :list/group-selected address) true)
+                         (do (send! address :list/group-selected) true)
 
                          (= code javafx.scene.input.KeyCode/DELETE)
-                         (do (send-selection! :list/delete-selected address) true)
+                         (do (send! address :list/delete-selected) true)
 
                          (and (= code javafx.scene.input.KeyCode/ESCAPE)
-                              (anything-selected? node component-id))
-                         (do (clear-selection! component-id) true)
+                              (anything-selected? node address))
+                         (do (send! address :list/clear-selection) true)
 
                          :else false)]
           (when handled?
             (.consume event))))))))
 
+(defn list-id
+  "The :id of the node of the list address names."
+  [{:keys [domain entity-key owner-id]}]
+  (->> (flatten [domain entity-key owner-id])
+       (filter some?)
+       (map #(if (keyword? %) (name %) (str %)))
+       (str/join "-")
+       (str "list-editor-")))
+
 (defn list-editor
-  "The list editor; its selection lives in [:list-ui component-id]. Every label and menu
-   fn is a top-level fn or [f & args], never a closure, so its rows don't re-render.
+  "The list editor of the list :list names, its selection in [:list-ui address]. Every
+   label and menu fn is a top-level fn or [f & args], never a closure, so its rows don't re-render.
    get-item-name: what a rename starts from, for a label that says more than the name."
-  [{:keys [items component-id
+  [{:keys [items
            get-item-label get-item-name get-group-label
            get-context-menu
            item-id-key item-registry-fn
-           on-change-event on-change-params items-path
-           header-label header-action empty-text fallback-label]}]
+           header-label header-action empty-text fallback-label]
+    address :list}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.Node node]
                  (setup-keyboard-handlers! node)
                  (.setFocusTraversable node true))
    :desc {:fx/type :v-box
-          :id (str "list-editor-"
-                   (str/join "-"
-                             (map #(if (keyword? %) (name %) (str %))
-                                  (if (sequential? component-id)
-                                    component-id
-                                    [component-id]))))
-          :user-data {::address (u/->map component-id items-path on-change-event on-change-params)
+          :id (list-id address)
+          :user-data {::address address
                       ::items items}
           :children [(u/->map&
-                      items header-label header-action empty-text component-id
+                      items header-label header-action empty-text
                       :fx/type list-sidebar
+                      :list address
                       :v-box/vgrow :always
                       :labels (u/->map get-item-label get-item-name get-group-label item-id-key item-registry-fn fallback-label)
                       :menus {:item get-context-menu

@@ -2,7 +2,7 @@
   "The timeline's 220 px track header column, its rows layout/rows (so each is as tall
    as its lane), scrolled with the viewport. Each row: colour, indent, chevron, name
    (double-click renames), Target chip, mute; a right-click menu; rows drag to reorder
-   (:timeline/update-tracks), and bank items drop on them (timeline.drop)."
+   (list-dnd), and bank items drop on them (timeline.drop)."
   (:require [cljfx.api :as fx]
             [cljfx.fx.node :as fx.node]
             [clj-font-awesome.core :as fa]
@@ -248,10 +248,7 @@
 (defn- track-list
   [^Node node]
   (when-let [show-id (:show-id (.getUserData node))]
-    {:component-id [:timeline-tracks show-id]
-     :items-path (conj (shows/show-path show-id) :tracks)
-     :on-change-event :timeline/update-tracks
-     :on-change-params {:show-id show-id}}))
+    {:domain :timeline-tracks :entity-key (shows/play-key show-id)}))
 
 (defn- bank-drop-target!
   [^Node node]

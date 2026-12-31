@@ -612,28 +612,6 @@
         out (if (contains? interpolation/interpolation-fns shape) (reduce #(shape-at %1 %2 shape) pts idxs) pts)]
     (if (= out pts) pts out)))
 
-(defn- scaled-span
-  [pts {:keys [span value-scale time-scale]} window]
-  (let [pts (vec pts)
-        [lo hi] (finite-span span window)]
-    (if (or (nil? lo) (>= (double lo) (double hi)))
-      pts
-      (let [lo (double lo)
-            hi (double hi)
-            vs (double (or (cue-timing/finite value-scale) 1.0))
-            ts (double (or (cue-timing/finite time-scale) 1.0))
-            mid (* 0.5 (+ lo hi))]
-        (vec (sort-by beat-of
-                      (mapv (fn [p]
-                              (let [b (beat-of p)
-                                    v (double (nth p 1))]
-                                (if (<= lo b hi)
-                                  (let [nb (Math/clamp (+ mid (* (- b mid) ts)) (double (first window)) (double (second window)))
-                                        nv (Math/clamp (+ 0.5 (* (- v 0.5) vs)) 0.0 1.0)]
-                                    (into [nb nv] (subvec (vec p) 2)))
-                                  p)))
-                            pts)))))))
-
 (defn edit-points
   "pts after an op's :edit inside window [lo hi] own beats (clamped); pts itself for one that can't
    apply or changes nothing. :set writes the last point at a beat, or adds one; :replace keeps the
@@ -658,7 +636,6 @@
                         (replaced pts {:span sp :points spts} window)
                         pts)
                       pts)
-      :scale-span (scaled-span pts o window)
       :clear (if (empty? pts) pts [])
       pts)))
 

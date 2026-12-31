@@ -1,343 +1,226 @@
 (ns laser-show.events.handlers.list
-  "Hierarchical list events: selection, drag and drop, rename and item
-   operations, in [:list-ui component-id]. Item operations read the items from
-   state by :items-path (an item effects list names its item by id), and the
-   selection without the ids that are gone from them (list-ui)."
+  "Hierarchical list events. Each names its list by one address, :list
+   (chain.helpers/list-items-path): where its items are and, in [:list-ui
+   address], the key of its selection, drag and rename. An item operation
+   writes the items, the selection and its undo label in one result; a list
+   that is gone changes nothing ({})."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.item-tree :as item-tree]
+            [laser-show.common.timing :as timing]
+            [laser-show.common.util :as u]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.helpers :as h]
-            [laser-show.common.timing :as timing]
             [laser-show.state.clipboard :as clipboard]))
 
-(defn- resolve-ordered-ids
-  [{:keys [items-path]} state]
-  (chains/collect-all-ids (get-in state items-path [])))
+(defn- selecting
+  [ids last-id]
+  {:selected-ids ids :last-selected-id last-id :renaming-id nil})
+
+(def ^:private no-selection
+  (selecting #{} nil))
+
+(def ^:private no-drag
+  {:dragging-ids nil :drop-target-id nil :drop-position nil})
+
+(defn- items-in
+  [{:keys [state] address :list}]
+  (vec (get-in state (chain-helpers/list-items-path state address))))
 
 (defn- list-ui
-  [state {:keys [component-id items-path]}]
-  (cond-> (get-in state [:list-ui component-id])
-    items-path (item-tree/live-selection (get-in state items-path))))
+  [{:keys [state] address :list} items]
+  (item-tree/live-selection (get-in state [:list-ui address]) items))
+
+(defn- merge-ui
+  [{:keys [state] address :list} ui]
+  {:state (update-in state [:list-ui address] merge ui)})
+
+(defn- edited
+  [{:keys [state] address :list} items ui description]
+  {:state (cond-> (assoc-in state (chain-helpers/list-items-path state address) items)
+            ui (assoc-in [:list-ui address] ui))
+   :history/description description})
+
+(defn- stored-ui
+  [{:keys [state] address :list}]
+  (get-in state [:list-ui address]))
+
+(defn- owned-by?
+  [{:keys [domain entity-key]} list-address]
+  (and (contains? list-address :owner-id)
+       (= domain (:domain list-address))
+       (= entity-key (:entity-key list-address))))
+
+(defn- with-selection
+  [state address selection]
+  (cond-> (update-in state [:list-ui address] merge selection)
+    (not (contains? address :owner-id)) (update :list-ui u/remove-keys #(owned-by? address %))))
+
+(defn select-only
+  "state with item id alone selected in the list address names, as a click on
+   it does: nothing stays selected in the lists its items own."
+  [state address id]
+  (with-selection state address (item-tree/calculate-selection nil nil id :single)))
+
+(defn select-sole
+  "state with the one item of items selected in the list address names, as its
+   editor opens (select-only); state when there are none or several."
+  [state address items]
+  (if (= 1 (count items))
+    (select-only state address (:id (first items)))
+    state))
 
 (defn- handle-select-item
-  [{:keys [component-id item-id mode selected-ids-override last-id-override state] :as event}]
-  (let [current-state (list-ui state event)
-        new-state (cond
-                    selected-ids-override
-                    {:selected-ids selected-ids-override
-                     :last-selected-id (or last-id-override (:last-selected-id current-state))}
-
-                    (#{:single :ctrl} mode)
-                    (item-tree/calculate-selection current-state nil item-id mode)
-
-                    :else
-                    (let [all-ids (resolve-ordered-ids event state)]
-                      (item-tree/calculate-selection current-state all-ids item-id mode)))
-        state-with-selection (update-in state [:list-ui component-id] merge new-state)
-        state-final (if (and (vector? component-id)
-                             (= :cue-chain (first component-id)))
-                      (let [[_ col row] component-id
-                            item-effects-component-id [:item-effects col row]]
-                        (assoc-in state-with-selection
-                                  [:list-ui item-effects-component-id]
-                                  {:selected-ids #{} :last-selected-id nil}))
-                      state-with-selection)]
-    {:state state-final}))
+  [{:keys [item-id mode state] address :list :as event} items]
+  {:state (with-selection state address
+            (item-tree/calculate-selection (list-ui event items) (chains/collect-all-ids items) item-id mode))})
 
 (defn- handle-select-for-menu
-  [{:keys [item-id state] :as event}]
-  (if (contains? (:selected-ids (list-ui state event)) item-id)
-    {:state state}
-    (handle-select-item (assoc event :mode :single))))
+  [{:keys [item-id state] address :list :as event} items]
+  {:state (if (contains? (:selected-ids (list-ui event items)) item-id)
+            state
+            (select-only state address item-id))})
 
 (defn- handle-select-all
-  [{:keys [component-id state] :as event}]
-  (let [ids (resolve-ordered-ids event state)]
-    {:state (update-in state [:list-ui component-id]
-                       merge {:selected-ids (set ids)
-                              :last-selected-id (first ids)})}))
-
-(defn- handle-clear-selection
-  [{:keys [component-id state]}]
-  {:state (update-in state [:list-ui component-id]
-                     merge {:selected-ids #{}
-                            :last-selected-id nil
-                            :renaming-id nil})})
+  [event items]
+  (let [ids (chains/collect-all-ids items)]
+    (merge-ui event {:selected-ids (set ids)
+                     :last-selected-id (first ids)})))
 
 (defn- handle-start-drag
-  [{:keys [component-id item-id items-path state] :as event}]
-  (let [{:keys [selected-ids]} (list-ui state event)
-        items (when items-path (get-in state items-path []))
-        initial-dragging (if (contains? selected-ids item-id)
-                           selected-ids
-                           #{item-id})
-        dragging-ids (if (seq items)
-                       (item-tree/normalize-selected-ids initial-dragging items)
-                       initial-dragging)
-        new-selected (if (contains? selected-ids item-id)
-                       selected-ids
-                       #{item-id})]
-    {:state (update-in state [:list-ui component-id]
-                       merge {:dragging-ids dragging-ids
-                              :selected-ids new-selected
-                              :last-selected-id item-id})}))
-
-(defn- handle-update-drop-target
-  [{:keys [component-id target-id drop-position state]}]
-  {:state (update-in state [:list-ui component-id]
-                     merge {:drop-target-id target-id
-                            :drop-position drop-position})})
-
-(defn- handle-clear-drag
-  [{:keys [component-id state]}]
-  {:state (update-in state [:list-ui component-id]
-                     merge {:dragging-ids nil
-                            :drop-target-id nil
-                            :drop-position nil})})
+  [{:keys [item-id] :as event} items]
+  (let [{:keys [selected-ids]} (list-ui event items)
+        dragged (if (contains? selected-ids item-id) selected-ids #{item-id})]
+    (merge-ui event {:dragging-ids (item-tree/normalize-selected-ids dragged items)
+                     :selected-ids dragged
+                     :last-selected-id item-id})))
 
 (defn- handle-perform-drop
-  [{:keys [component-id dragging-ids target-id drop-position
-           on-change-event on-change-params items-path state]}]
-  (let [items (get-in state items-path [])
-        clear-drag-state {:dragging-ids nil
-                          :drop-target-id nil
-                          :drop-position nil}]
-    (if (and (seq dragging-ids) (seq items))
-      (let [new-items (item-tree/move-items items dragging-ids target-id drop-position)]
-        {:state (update-in state [:list-ui component-id] merge clear-drag-state)
-         :dispatch (assoc on-change-params
-                          :event/type on-change-event
-                          :items new-items
-                          :history/description "Reorder Items")})
-      {:state (update-in state [:list-ui component-id] merge clear-drag-state)})))
+  [{:keys [dragging-ids target-id drop-position] :as event} items]
+  (if (and (seq dragging-ids) (seq items))
+    (edited event
+            (item-tree/move-items items dragging-ids target-id drop-position)
+            (merge (stored-ui event) no-drag)
+            "Reorder Items")
+    (merge-ui event no-drag)))
 
-(defn- handle-start-rename
-  [{:keys [component-id item-id state]}]
-  {:state (assoc-in state [:list-ui component-id :renaming-id] item-id)})
-
-(defn- handle-cancel-rename
-  [{:keys [component-id state]}]
-  {:state (assoc-in state [:list-ui component-id :renaming-id] nil)})
-
-(defn- handle-auto-select-single-item
-  [{:keys [component-id items-path state]}]
-  (let [items (get-in state items-path [])
-        single-item? (= 1 (count items))
-        first-item-id (when single-item? (:id (first items)))]
-    (if single-item?
-      {:state state
-       :dispatch {:event/type :list/select-item
-                  :component-id component-id
-                  :item-id first-item-id
-                  :mode :single}}
-      {:state state})))
+(defn- selected-roots
+  [event items]
+  (not-empty (item-tree/normalize-selected-ids (:selected-ids (list-ui event items)) items)))
 
 (defn- handle-delete-selected
-  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
-  (let [items (get-in state items-path [])
-        {:keys [selected-ids]} (list-ui state event)]
-    (if (seq selected-ids)
-      (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
-            new-items (item-tree/remove-by-ids items normalized-ids)
-            cleared-state (assoc-in state [:list-ui component-id]
-                                    {:selected-ids #{}
-                                     :last-selected-id nil
-                                     :renaming-id nil})]
-        {:state cleared-state
-         :dispatch (assoc on-change-params
-                          :event/type on-change-event
-                          :items new-items
-                          :history/description "Delete Item(s)")})
-      {:state state})))
+  [event items]
+  (if-let [ids (selected-roots event items)]
+    (edited event (item-tree/remove-by-ids items ids) no-selection "Delete Item(s)")
+    {:state (:state event)}))
+
+(defn- selected-clip
+  [{address :list :as event} items]
+  (when-let [ids (selected-roots event items)]
+    (clipboard/list-clip (clipboard/list-type address)
+                         (chains/deep-copy-items (item-tree/collect-by-ids items ids))
+                         (timing/current-time-ms event))))
 
 (defn- handle-copy-selected
-  [{:keys [component-id items-path state] :as event}]
-  (let [items (get-in state items-path [])
-        {:keys [selected-ids]} (list-ui state event)
-        clip (when (seq selected-ids)
-               (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)
-                     selected-items (item-tree/collect-by-ids items normalized-ids)]
-                 (clipboard/list-clip (clipboard/list-type component-id)
-                                      (chains/deep-copy-items selected-items)
-                                      (timing/current-time-ms event))))]
-    (if clip
-      {:state (assoc-in state [:ui :clipboard] clip)
-       :clipboard/write clip}
-      {:state state})))
+  [{:keys [state] :as event} items]
+  (if-let [clip (selected-clip event items)]
+    {:state (assoc-in state [:ui :clipboard] clip)
+     :clipboard/write clip}
+    {:state state}))
 
 (defn- handle-cut-selected
-  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
-  (let [items (get-in state items-path [])
-        {:keys [selected-ids]} (list-ui state event)
-        normalized-ids (when (seq selected-ids) (item-tree/normalize-selected-ids selected-ids items))
-        clip (when (seq normalized-ids)
-               (clipboard/list-clip (clipboard/list-type component-id)
-                                    (chains/deep-copy-items (item-tree/collect-by-ids items normalized-ids))
-                                    (timing/current-time-ms event)))]
-    (if clip
-      {:state (-> state
-                  (assoc-in [:ui :clipboard] clip)
-                  (assoc-in [:list-ui component-id] {:selected-ids #{}
-                                                     :last-selected-id nil
-                                                     :renaming-id nil}))
-       :clipboard/write clip
-       :dispatch (assoc on-change-params
-                        :event/type on-change-event
-                        :items (item-tree/remove-by-ids items normalized-ids)
-                        :history/description "Cut Item(s)")}
-      {:state state})))
+  [{:keys [state] :as event} items]
+  (if-let [clip (selected-clip event items)]
+    (-> (edited event (item-tree/remove-by-ids items (selected-roots event items)) no-selection "Cut Item(s)")
+        (assoc-in [:state :ui :clipboard] clip)
+        (assoc :clipboard/write clip))
+    {:state state}))
 
 (defn- handle-paste-items
-  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
-  (if-let [list-type (clipboard/list-type component-id)]
+  [{:keys [state] address :list :as event} items]
+  (if-let [list-type (clipboard/list-type address)]
     (h/with-clipboard
      event
      (fn [state clip]
        (when-let [clipboard-items (not-empty (clipboard/payload clip list-type))]
-         (let [items (get-in state items-path [])
-               {:keys [last-selected-id]} (list-ui state event)
-               items-to-paste (chains/deep-copy-items clipboard-items)
-               new-items (item-tree/insert-after-id items last-selected-id items-to-paste)
-               pasted-ids (set (map :id items-to-paste))
-               last-pasted-id (:id (last items-to-paste))
-               new-state (assoc-in state [:list-ui component-id]
-                                   {:selected-ids pasted-ids
-                                    :last-selected-id last-pasted-id
-                                    :renaming-id nil})]
-           {:state new-state
-            :dispatch (assoc on-change-params
-                             :event/type on-change-event
-                             :items new-items
-                             :history/description "Paste Item(s)")}))))
+         (let [pasted (chains/deep-copy-items clipboard-items)]
+           (edited (assoc event :state state)
+                   (item-tree/insert-after-id items (:last-selected-id (list-ui event items)) pasted)
+                   (selecting (into #{} (map :id) pasted) (:id (last pasted)))
+                   "Paste Item(s)")))))
     {:state state}))
 
 (defn- handle-group-selected
-  [{:keys [component-id items-path on-change-event on-change-params state] :as event}]
-  (let [items (get-in state items-path [])
-        {:keys [selected-ids]} (list-ui state event)]
-    (if (and (seq items) (seq selected-ids))
-      (let [normalized-ids (item-tree/normalize-selected-ids selected-ids items)]
-        (if-let [{:keys [items group-id]} (item-tree/group-items-by-ids items normalized-ids)]
-          {:state (assoc-in state [:list-ui component-id]
-                            {:selected-ids #{group-id}
-                             :last-selected-id group-id
-                             :renaming-id nil})
-           :dispatch (assoc on-change-params
-                            :event/type on-change-event
-                            :items items
-                            :history/description "Group Items")}
-          (do
-            (log/warn "group-selected - items not at same level")
-            {:state state})))
-      {:state state})))
+  [{:keys [state] :as event} items]
+  (if-let [ids (selected-roots event items)]
+    (if-let [{:keys [items group-id]} (item-tree/group-items-by-ids items ids)]
+      (edited event items (selecting #{group-id} group-id) "Group Items")
+      (do
+        (log/warn "group-selected - items not at same level")
+        {:state state}))
+    {:state state}))
 
 (defn- handle-create-empty-group
-  [{:keys [component-id items-path on-change-event on-change-params state]}]
-  (let [items (get-in state items-path [])
-        new-group (chains/create-group [])
-        new-items (conj items new-group)
-        group-id (:id new-group)
-        new-state (assoc-in state [:list-ui component-id]
-                            {:selected-ids #{group-id}
-                             :last-selected-id group-id
-                             :renaming-id nil})]
-    {:state new-state
-     :dispatch (assoc on-change-params
-                      :event/type on-change-event
-                      :items new-items
-                      :history/description "Add Group")}))
+  [event items]
+  (let [group (chains/create-group [])]
+    (edited event (conj items group) (selecting #{(:id group)} (:id group)) "Add Group")))
 
 (defn- handle-ungroup
-  [{:keys [component-id items-path item-id on-change-event on-change-params state]}]
-  (let [items (get-in state items-path [])
-        new-items (item-tree/ungroup-by-id items item-id)]
-    (if (not= items new-items)
-      {:state (assoc-in state [:list-ui component-id]
-                        {:selected-ids #{}
-                         :last-selected-id nil
-                         :renaming-id nil})
-       :dispatch (assoc on-change-params
-                        :event/type on-change-event
-                        :items new-items
-                        :history/description "Ungroup")}
-      {:state state})))
+  [{:keys [item-id state] :as event} items]
+  (let [ungrouped (item-tree/ungroup-by-id items item-id)]
+    (if (= items ungrouped)
+      {:state state}
+      (edited event ungrouped no-selection "Ungroup"))))
 
 (defn- handle-toggle-collapse
-  [{:keys [items-path item-id on-change-event on-change-params state]}]
-  (let [items (get-in state items-path [])
-        new-items (item-tree/update-by-id items item-id #(update % :collapsed? not))]
-    {:state state
-     :dispatch (assoc on-change-params
-                      :event/type on-change-event
-                      :items new-items
-                      :history/description "Collapse Group")}))
+  [{:keys [item-id] :as event} items]
+  (edited event (item-tree/update-by-id items item-id #(update % :collapsed? not)) (stored-ui event) "Collapse Group"))
 
 (defn- handle-commit-rename
-  [{:keys [component-id items-path item-id new-name on-change-event on-change-params state]}]
-  (let [items (get-in state items-path [])
-        new-items (item-tree/set-item-field items item-id :name new-name)
-        new-state (assoc-in state [:list-ui component-id :renaming-id] nil)]
-    {:state new-state
-     :dispatch (assoc on-change-params
-                      :event/type on-change-event
-                      :items new-items
-                      :history/description "Rename Item")}))
+  [{:keys [item-id new-name] :as event} items]
+  (edited event
+          (item-tree/set-item-field items item-id :name new-name)
+          (assoc (stored-ui event) :renaming-id nil)
+          "Rename Item"))
 
 (defn- handle-set-enabled
-  [{:keys [items-path item-id enabled? on-change-event on-change-params state]}]
-  (let [items (get-in state items-path [])
-        new-items (item-tree/set-item-field items item-id :enabled? enabled?)]
-    {:state state
-     :dispatch (assoc on-change-params
-                      :event/type on-change-event
-                      :items new-items
-                      :history/description "Enable/Disable Item")}))
+  [{:keys [item-id enabled?] :as event} items]
+  (edited event (item-tree/set-item-field items item-id :enabled? enabled?) (stored-ui event) "Enable/Disable Item"))
 
 (defn- handle-list-event
-  [{:keys [event/type] :as event}]
+  [{:keys [event/type] :as event} items]
   (case type
     :list/select-item (if (= :context (:mode event))
-                        (handle-select-for-menu event)
-                        (handle-select-item event))
-    :list/select-all (handle-select-all event)
-    :list/clear-selection (handle-clear-selection event)
+                        (handle-select-for-menu event items)
+                        (handle-select-item event items))
+    :list/select-all (handle-select-all event items)
+    :list/clear-selection (merge-ui event no-selection)
 
-    :list/start-drag (handle-start-drag event)
-    :list/update-drop-target (handle-update-drop-target event)
-    :list/clear-drag (handle-clear-drag event)
-    :list/perform-drop (handle-perform-drop event)
+    :list/start-drag (handle-start-drag event items)
+    :list/update-drop-target (merge-ui event {:drop-target-id (:target-id event) :drop-position (:drop-position event)})
+    :list/clear-drag (merge-ui event no-drag)
+    :list/perform-drop (handle-perform-drop event items)
 
-    :list/start-rename (handle-start-rename event)
-    :list/cancel-rename (handle-cancel-rename event)
+    :list/start-rename (merge-ui event {:renaming-id (:item-id event)})
+    :list/cancel-rename (merge-ui event {:renaming-id nil})
 
-    :list/delete-selected (handle-delete-selected event)
-    :list/copy-selected (handle-copy-selected event)
-    :list/cut-selected (handle-cut-selected event)
-    :list/paste-items (handle-paste-items event)
-    :list/group-selected (handle-group-selected event)
-    :list/create-empty-group (handle-create-empty-group event)
-    :list/ungroup (handle-ungroup event)
-    :list/toggle-collapse (handle-toggle-collapse event)
-    :list/commit-rename (handle-commit-rename event)
-    :list/set-enabled (handle-set-enabled event)
-
-    :list/auto-select-single-item (handle-auto-select-single-item event)
+    :list/delete-selected (handle-delete-selected event items)
+    :list/copy-selected (handle-copy-selected event items)
+    :list/cut-selected (handle-cut-selected event items)
+    :list/paste-items (handle-paste-items event items)
+    :list/group-selected (handle-group-selected event items)
+    :list/create-empty-group (handle-create-empty-group event items)
+    :list/ungroup (handle-ungroup event items)
+    :list/toggle-collapse (handle-toggle-collapse event items)
+    :list/commit-rename (handle-commit-rename event items)
+    :list/set-enabled (handle-set-enabled event items)
 
     {}))
 
-(defn- with-items-path
-  [{:keys [items-path items-owner state] :as event}]
-  (if-let [owner (or items-owner (when (map? items-path) items-path))]
-    (when-let [path (chain-helpers/owner-effects-path state owner)]
-      (assoc event :items-path path :items-owner owner))
-    event))
-
 (defn handle
-  "Handle a list event (handle-list-event) with its list's items where they
-   are now (with-items-path): an event in an item's effects list for an
-   item that is gone does nothing ({})."
-  [event]
-  (if-let [event (with-items-path event)]
-    (handle-list-event event)
+  "Handle a list event (handle-list-event) with its list's items as they are
+   now; {} once the list is gone (chain.helpers/list-items-path)."
+  [{:keys [state] address :list :as event}]
+  (if (chain-helpers/list-items-path state address)
+    (handle-list-event event (items-in event))
     {}))

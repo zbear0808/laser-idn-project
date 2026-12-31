@@ -205,9 +205,9 @@
     (cons node (mapcat nodes (concat children unskinned)))))
 
 (defn selected
-  "state with the list component-id's selection set to ids."
-  [state component-id ids]
-  (assoc-in state [:list-ui component-id :selected-ids] ids))
+  "state with the selection of the list address names set to ids."
+  [state address ids]
+  (assoc-in state [:list-ui address :selected-ids] ids))
 
 (defn projector
   "Projector n, on, with the default safety zone, as the rig holds one."

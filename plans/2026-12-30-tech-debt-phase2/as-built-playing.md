@@ -70,3 +70,32 @@ The trigger walk couldn't fail before P3, since a show's hold named no run. With
 - **README § Play by hand** doesn't say that one show plays by hand at a time. The text is in the lane's reply.
 - **Unchanged from before:** a show stopped with ■ stays the hand show. If a toggle key then starts it, Now Playing's ■ ends it, and so does playing another show by hand (from the editor too, now).
 - § 9's items stay out: Record's own "any cue start", exports (2.4), two keys on one effect cell.
+
+## Fix round (on `ee4da8581`)
+
+All three findings of `review-playing.md` are real: each one's row was red first, then built.
+
+- `d6611bf11` A hand show that Undo took away counts as none
+- `fd618df17` Record after Stop lights its show alone, one paused before it too
+- `4e2fc97e3` A key's release never ends what another While-held key is still down on
+
+| Finding | Built |
+|---|---|
+| F1 | `shows/hand-show-id` (**NEW**) is nil for a show that is gone. Every handler and `take-hand` read the hand show through it. `subs/shows/now-playing` already gave nothing for one |
+| F2 | Record starts through `cue-timing/activate-cue`, so what Stop held is let go. Under BLACKOUT or E-STOP it lights nothing and keeps what is held |
+| Paused, Stop, Record | A small change: `record-mode` calls it `:stopped`, so it starts anew from the cursor with the count-in, as a show Stop held while playing does. Paused under BLACKOUT is as before |
+| F3 | `holds/key-holds?` asks whether a key is down on it, whatever run plays, for releases of keys, pads, HIT, ACCENT and FLASH. A release that leaves others down gives them the run (`holds/hand-over`) |
+
+**Why the hand-over:** a key's limit ends only the run the key names. Without it, K1 (release lost), a click, then K2 down and up left the cue on for good. The trigger walk finds that.
+
+**The cue test changed:** "a click's run is no hold's" pinned `a+ click b+ b-` as dark with `a` still down. It stays lit now, until `a` is up or past its limit.
+
+**A click has no reason in the code to end differently.** Three things around it are as before:
+
+- One key down, then a click or a hand Play, then that key's limit: it plays on. The key's release would still end it.
+- For another show's hand Play, a key holds only the run it names (`holds/key-holds-run?`): K1 on A, table A, table B still stops A with K1 down. The brief was about releases.
+- HIT, ACCENT and FLASH hold only their own run. HIT and a key on one cue, a click, then the key up: it ends with HIT still down.
+
+**Tests:** 19 focused unit namespaces, 495 tests, with one failure: `comments-test/short-docstrings`, which names six docstrings, none of them this lane's: `events/handlers/input.clj:2`, `events/handlers/timecode.clj:2`, `input/devices.clj:2` and `:369`, `state/core.clj:143`, `state/domains.clj:545`. UI, fresh JVM: shows tab, timeline editor, perform and now playing, 86 tests, green. kondo on `src test`: clean.
+
+**Sweep:** the same three walks. The trigger walk now has a cue that a click restarts, and I-8 counts a key as holding whatever run plays, so its seeds draw new steps again. Sweep `VIBE_FUZZ_SEEDS=200` (`laser-show.vibes.engine-fuzz-test`) too, since `stop-voice` in `vibes/engine.clj` changed.

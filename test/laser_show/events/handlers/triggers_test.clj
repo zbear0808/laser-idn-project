@@ -143,8 +143,7 @@
                                    {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}))
             s1 (routed two-keys (note :note-on))
             s2 (routed s1 (note :note-on 61))
-            emptied (:state (handlers/handle-event {:event/type :chain/set-items :domain :cue-chains
-                                                    :entity-key (tg/cid 0 0) :items [] :state s2}))
+            emptied (tg/assoc-cue-in s2 [0 0] [:items] [])
             let-go (routed emptied (note :note-off))
             let-go-again (routed let-go (note :note-off 61))]
         (is (every? uuid? [(run s1) (run s2)]))
@@ -556,9 +555,20 @@
         (is (= expected (map lit? (walked mode events))))))
     (testing "a hold that ends under another says nothing"
       (is (nil? (get-in (last (walked :gate [a+ b+ (expire note-60)])) [:ui :notice]))))
-    (testing "a click's run is no hold's: a key held since before it doesn't keep it on"
-      (let [s (assoc-in (s0 :gate) [:config :cue :trigger-mode] :retrigger)]
-        (is (= [true true true false] (map lit? (rest (reductions played s [a+ click b+ b-])))))))
+    (testing "a click in between starts it anew, and it plays until the last key is up, or past its limit"
+      (doseq [mode [:gate :decay]
+              [events expected]
+              [[[a+ click a-] [true true false]]
+               [[a+ click b+ b- a-] [true true true true false]]
+               [[a+ click b+ a- b-] [true true true true false]]
+               [[a+ b+ click b- a-] [true true true true false]]
+               [[a+ click h+ h- a-] [true true true true false]]
+               [[a+ click b+ b- (expire note-60)] [true true true true false]]
+               [[a+ click h+ h- (expire note-60)] [true true true true false]]
+               [[a+ b+ click blackout a- b- play] [true true true false false false false]]]
+              :let [s (assoc-in (s0 mode) [:config :cue :trigger-mode] :retrigger)]]
+        (is (= expected (map lit? (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) s events))))
+            (str mode " " expected))))
     (testing "an edit that takes HIT's cue from the audience ends it under a held key"
       (let [s (-> (s0 :gate)
                   (tg/assoc-cue-in [0 0] [:target] :crowd)
@@ -614,6 +624,12 @@
                 [[#{a} nil 1] [#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
                ["a key, then the show by hand: a new run, which the key's release still ends" [k1+ (table a) k1-]
                 [[#{a} nil 1] [#{a} a 2] [#{} a 2]]]
+               ["two keys, then the show by hand: on until both are up" [k1+ k2+ (table a) k1- k2-]
+                [[#{a} nil 1] [#{a} nil 1] [#{a} a 2] [#{a} a 2] [#{} a 2]]]
+               ["two keys, the show by hand, one up, the other past its limit" [k1+ k2+ (table a) k2- k1-limit]
+                [[#{a} nil 1] [#{a} nil 1] [#{a} a 2] [#{a} a 2] [#{} a 2]]]
+               ["a key past its limit, the show played by hand since: it plays on" [k1+ (table a) k1-limit]
+                [[#{a} nil 1] [#{a} a 2] [#{a} a 2]]]
                ["a key, Stop, then the editor's Play: a hand start's run is no key's" [k1+ stop space (table b)]
                 [[#{a} nil 1] [#{} nil 1] [#{a} a 2] [#{b} b 3]]]
                ["BLACKOUT under two keys" [k1+ k2+ blackout k1- k2- play]

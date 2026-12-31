@@ -16,13 +16,13 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(def ^:private item-effects-list "#list-editor-item-effects-0-0")
-
 (defn- items [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items)))
 (defn- item [id] (some #(when (= id (:id %)) %) (items)))
 (defn- effect-ids [id] (mapv :id (:effects (item id))))
 (defn- amounts [id] (mapv #(get-in % [:params :amount]) (:effects (item id))))
 (defn- intensity [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
+
+(defn- effect-rows [item-id] (ui/query-all (fixtures/list-selector (tg/cue-list 0 0 item-id) ".chain-item")))
 
 (defn- open-on-circle!
   []
@@ -33,21 +33,20 @@
                      :params {:size 0.5 :num-points 16} :effects [(intensity c)]}]
     (events/write-state! #(-> %
                               (tg/with-cue [0 0] {:items [circle-item square-item]})
-                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{circle} :last-selected-id circle})
-                              (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{a} :last-selected-id a})))
+                              (assoc-in [:list-ui (tg/cue-list 0 0)] {:selected-ids #{circle} :last-selected-id circle})
+                              (assoc-in [:list-ui (tg/cue-list 0 0 circle)] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(and (some? (ui/first-node "#param-amount-field")) (= 2 (count (ui/query-all (str item-effects-list " .chain-item"))))))
+    (ui/wait-for! #(and (some? (ui/first-node "#param-amount-field")) (= 2 (count (effect-rows circle)))))
     {:circle circle :square square :a a :b b :c c :circle-item circle-item :square-item square-item}))
 
 (defn- start-drag!
-  [effect-id]
-  (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0] :item-id effect-id
-                     :items-path [:chains :cue-chains (tg/cid 0 0) :items 0 :effects]})
-  (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :dragging-ids]))))
+  [effects-list effect-id]
+  (events/dispatch! {:event/type :list/start-drag :list effects-list :item-id effect-id})
+  (ui/wait-for! #(seq (get-in (state/get-raw-state) [:list-ui effects-list :dragging-ids]))))
 
 (defn- drop-after!
-  [^Node row effect-id]
-  (let [db (ui/test-dragboard (list-dnd/drag-content [:item-effects 0 0] effect-id) [TransferMode/MOVE])
+  [^Node row effects-list effect-id]
+  (let [db (ui/test-dragboard (list-dnd/drag-content effects-list effect-id) [TransferMode/MOVE])
         y (- (.getHeight (.getBoundsInLocal row)) 2.0)
         scene (.localToScene row 20.0 y)
         screen (.localToScreen row 20.0 y)]
@@ -55,17 +54,16 @@
       (Event/fireEvent row (DragEvent. type db (.getX scene) (.getY scene) (.getX screen) (.getY screen)
                                        TransferMode/MOVE nil row nil)))))
 
-(defn- effect-rows [] (ui/query-all (str item-effects-list " .chain-item")))
-
 (deftest ^:os-specific item-effect-inputs-behind-a-reorder-land-on-their-item-test
   (let [{:keys [circle square a b c]} (open-on-circle!)
-        reorder! #(fixtures/set-cue-items! (vec (reverse (items))))]
+        circles (tg/cue-list 0 0 circle)
+        reorder! #(let [[x y] (map :id (items))] (fixtures/drop-before! (tg/cue-list 0 0) y x))]
     (testing "a drop in the item effects list, queued behind the cue list's reorder"
-      (start-drag! a)
+      (start-drag! circles a)
       (let [before (fixtures/undo-depth)
-            b-row (second (effect-rows))]
+            b-row (second (effect-rows circle))]
         (ui/on-fx-thread #(do (reorder!)
-                              (drop-after! b-row a)))
+                              (drop-after! b-row circles a)))
         (is (ui/wait-for! #(= [b a] (effect-ids circle))) "Circle's effects, now second")
         (is (= [square circle] (mapv :id (items))))
         (is (= [c] (effect-ids square)) "Square's, in Circle's place, as they were")
@@ -82,7 +80,7 @@
         (is (= [c] (effect-ids square)) "Square's as they were")
         (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the add's")))
     (testing "A's Amount, typed, queued behind another reorder"
-      (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id a :mode :single})
+      (events/dispatch! {:event/type :list/select-item :list circles :item-id a :mode :single})
       (ui/wait-for! #(some? (ui/first-node "#param-amount-field")))
       (let [before (fixtures/undo-depth)
             field (ui/first-node "#param-amount-field")]
@@ -94,12 +92,12 @@
         (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's")))))
 
 (deftest ^:os-specific several-selected-effects-show-no-editor-test
-  (let [{:keys [a b]} (open-on-circle!)
+  (let [{:keys [circle a b]} (open-on-circle!)
         placeholder? #(boolean (some #{"Select an effect from the chain"} (ui/texts ".hint")))
-        select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id id :mode mode}))]
+        select! (fn [id mode] (events/dispatch! {:event/type :list/select-item :list (tg/cue-list 0 0 circle) :item-id id :mode mode}))]
     (is (not (placeholder?)))
     (select! b :ctrl)
-    (ui/wait-for! #(= #{a b} (get-in (state/get-raw-state) [:list-ui [:item-effects 0 0] :selected-ids])))
+    (ui/wait-for! #(= #{a b} (get-in (state/get-raw-state) [:list-ui (tg/cue-list 0 0 circle) :selected-ids])))
     (is (ui/wait-for! #(and (placeholder?) (nil? (ui/first-node "#param-amount-field")))) "two selected: neither's values")
     (select! b :single)
     (is (ui/wait-for! #(and (not (placeholder?)) (some? (ui/first-node "#param-amount-field")))) "one again: its editor")))

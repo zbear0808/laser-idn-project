@@ -15,7 +15,7 @@
 
 (defn tracks-list-id
   [show-id]
-  [:timeline-tracks show-id])
+  {:domain :timeline-tracks :entity-key (shows/play-key show-id)})
 
 (defn view-get [state show-id k]
   (get (editor-defaults/view (get-in state (view-path show-id))) k))

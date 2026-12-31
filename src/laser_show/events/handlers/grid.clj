@@ -54,7 +54,7 @@
 (defn- release-key
   [state k]
   (if (holds/held? state k)
-    state
+    (holds/hand-over state k)
     (update state :playback cue-timing/deactivate-cue k)))
 
 (defn- handle-grid-trigger-cell

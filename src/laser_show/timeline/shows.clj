@@ -40,6 +40,12 @@
   (when (some? id)
     (get-in state (show-path id))))
 
+(defn hand-show-id
+  "The show last played by hand ([:ui :shows :manual]), or nil: none was, or it is gone (Undo took it away)."
+  [state]
+  (let [id (get-in state [:ui :shows :manual])]
+    (when (show-at state id) id)))
+
 (defn live-timing
   "Show id's [:playback :active-cues] entry while the transport runs, paused
    or not; nil for one that Stop, BLACKOUT or E-STOP holds, and for a nil id."

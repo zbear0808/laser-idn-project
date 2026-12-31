@@ -483,11 +483,8 @@
      :style-class ["inspector-chain"]
      :children [{:fx/type list-view/list-editor
                  :items effects
-                 :component-id [:projector-effects projector-id]
-                 :items-path [:chains :projector-effects projector-id :items]
+                 :list {:domain :projector-effects :entity-key projector-id}
                  :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
-                 :on-change-event :chain/set-items
-                 :on-change-params {:domain :projector-effects :entity-key projector-id}
                  :header-label "CALIBRATION"
                  :header-action {:fx/type projector-add-effect-menu :projector-id projector-id}
                  :empty-text "No calibration effects"}]}))
@@ -580,12 +577,11 @@
   [{:keys [fx/context]}]
   (let [projector (fx/sub-ctx context projector-subs/active-projector)
         projector-id (:id projector)
-        list-component-id (when projector-id [:projector-effects projector-id])
         effect-ui-state (when projector-id
                           (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
-        {:keys [selected-ids]} (subs/list-ui context list-component-id effects)
+        {:keys [selected-ids]} (subs/list-ui context {:domain :projector-effects :entity-key projector-id} effects)
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :v-box

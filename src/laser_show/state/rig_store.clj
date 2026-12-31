@@ -7,7 +7,6 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.tools.logging :as log]
-            [laser-show.common.files :as files]
             [laser-show.common.worker :as worker]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser])
@@ -87,22 +86,17 @@
               :notice (unreadable-notice kept nil zone)})))))))
 
 (defn write!
-  "Writes doc to path (files/replace!), a file that reads copied to
+  "Writes doc to path (ser/write-file!), a file that reads copied to
    rig.edn.bak just before the move. {:at ms}, or {:error reason} with the
    file as it was."
   [path doc]
   (let [file (io/file path)]
-    (try
-      (files/replace! file (files/text-writer (str header (ser/serialize doc :pretty? true)))
-                      {:no-atomic-move :replace
-                       :before-move! (fn [_]
-                                       (when (and (.exists file) (parse file))
-                                         (Files/copy (.toPath file) (.toPath (sibling path ".bak"))
-                                                     (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))})
-      {:at (System/currentTimeMillis)}
-      (catch Exception e
-        (log/error e "Could not write the rig file" (str path))
-        {:error (files/reason :write (.getName file) e)}))))
+    (ser/write-file! path header doc
+                     {:no-atomic-move :replace
+                      :before-move! (fn [_]
+                                      (when (and (.exists file) (parse file))
+                                        (Files/copy (.toPath file) (.toPath (sibling path ".bak"))
+                                                    (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))})))
 
 (defonce ^{:private true}
   !held

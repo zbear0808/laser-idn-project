@@ -67,6 +67,22 @@
 
 (declare with-fxs)
 
+(defn cue-list
+  "The address of the list of the items of the cue a test placed at [col row],
+   or with owner-id of that item's effects."
+  ([col row] {:domain :cue-chains :entity-key (cid col row)})
+  ([col row owner-id] (assoc (cue-list col row) :owner-id owner-id)))
+
+(defn fx-list
+  "The address of the list of the effect cell a test placed at [col row]."
+  [col row]
+  {:domain :effect-chains :entity-key (fid col row)})
+
+(defn laser-list
+  "The address of the list of a laser's calibration effects."
+  [projector-id]
+  {:domain :projector-effects :entity-key projector-id})
+
 (defn placed
   "state, whose [:chains :cue-chains] or [:chains :effect-chains] a test
    wrote by slot ({[col row] chain}), with each one under its cid or fid and

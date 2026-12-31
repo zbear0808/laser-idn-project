@@ -107,7 +107,7 @@
 
 (defn- handle-stop
   [{:keys [state]}]
-  (let [manual (get-in state [:ui :shows :manual])]
+  (let [manual (shows/hand-show-id state)]
     (if (or (nil? manual) (playback/chases? (shows/show-at state manual)))
       {:state state}
       {:state (playback/stop-show state manual)})))
@@ -323,7 +323,7 @@
                 (update-in [:chains :shows] dissoc id)
                 (update-in [:playback :chase-stopped] dissoc k)
                 (update-in [:ui :timeline-editor] dissoc id)
-                (update :list-ui dissoc [:timeline-tracks id])
+                (update :list-ui dissoc {:domain :timeline-tracks :entity-key k})
                 (update-in [:ui :shows :selected] (fnil disj #{}) id))
       (contains? (get-in state [:playback :active-cues]) k)
       (update :playback cue-timing/deactivate-cue k)
@@ -460,13 +460,10 @@
 
 (defn- handle-toggle-play
   [{:keys [state] :as event}]
-  (let [manual (get-in state [:ui :shows :manual])
+  (let [manual (shows/hand-show-id state)
         show (shows/show-at state manual)
         timing (shows/live-timing state manual)]
     (cond
-      (and (some? manual) (nil? show))
-      {:state state}
-
       (playback/chases? show)
       (h/play-following state show)
 
@@ -490,7 +487,7 @@
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [manual (get-in state [:ui :shows :manual])]
+  (let [manual (shows/hand-show-id state)]
     {:state (if (and (or (nil? show-id) (= show-id manual)) (by-hand? state manual))
               (playback/seek-show state manual beat)
               state)}))
@@ -498,13 +495,13 @@
 (defn- next-show
   [state]
   (let [visible (shows/visible-ids state)
-        i (.indexOf ^java.util.List visible (get-in state [:ui :shows :manual]))]
+        i (.indexOf ^java.util.List visible (shows/hand-show-id state))]
     (u/seek #(by-hand? state %) (subvec visible (inc i)))))
 
 (defn- handle-next
   [{:keys [state] :as event}]
-  (let [manual (get-in state [:ui :shows :manual])]
-    (if (and (some? manual) (some? (shows/show-at state manual)) (not (by-hand? state manual)))
+  (let [manual (shows/hand-show-id state)]
+    (if (and (some? manual) (not (by-hand? state manual)))
       {:state state}
       (if-let [id (next-show state)]
         (handle-play (assoc event :show-id id))

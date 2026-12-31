@@ -1,8 +1,9 @@
 (ns laser-show.events.handlers.cue-chain
-  "Cue chain editor events (:cue-chain/*): open, add a preset, a preset's
-   params and colour and its effects (by the item's :id, where it is now), the
-   banks' tabs and targets. Effect-level edits are :chain/* events with
-   {:domain :cue-chains}."
+  "Cue chain editor events (:cue-chain/*): open (by slot, which makes a cue in
+   an empty one), and the edits of the cue :cue-key names, which do nothing ({})
+   once it is gone: add a preset, a preset's params and colour and its effects
+   (by the item's :id, where it is now), the banks' tabs and targets.
+   Effect-level edits are :chain/* events with {:domain :cue-chains}."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
@@ -16,22 +17,27 @@
             [laser-show.animation.presets :as presets]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.chain.params :as params]
+            [laser-show.events.handlers.list :as list-handlers]
             [laser-show.events.handlers.modulator :as modulator]
             [laser-show.events.helpers :as h]
             [laser-show.state.domains :as domains]
             [laser-show.state.grid :as grid]))
 
-(defn- cue-chain-path
-  [state col row]
-  (some-> (grid/key-at state :cues [col row]) (grid/path :items)))
+(defn- cue-of
+  [state cue-key]
+  (when (grid/cue-key? cue-key) (grid/chain state cue-key)))
 
-(defn- placed
-  [state col row]
-  (first (grid/ensure-at state :cues [col row])))
+(defn- cue-chain-path
+  [state cue-key]
+  (when (cue-of state cue-key) (grid/path cue-key :items)))
+
+(defn- cue-list
+  [cue-key]
+  {:domain :cue-chains :entity-key (grid/key-id cue-key)})
 
 (defn- cue-item-path
-  [state col row item-id]
-  (let [items-path (cue-chain-path state col row)
+  [state cue-key item-id]
+  (let [items-path (cue-chain-path state cue-key)
         items (some->> items-path (get-in state))]
     (when (and (some? item-id) (sequential? items))
       (some->> (chains/find-path-by-id (vec items) item-id) (into items-path)))))
@@ -40,51 +46,38 @@
   [{:keys [col row state]}]
   (log/debug "Opening cue chain editor" {:col col :row row})
   (let [[state k] (grid/ensure-at state :cues [col row])]
-    {:state (update-in state [:ui :dialogs :cue-chain-editor] merge
-                       {:open? true
-                        :cue (grid/key-id k)
-                        :opened-empty? (grid/empty-chain? (grid/chain state k))
-                        :col col
-                        :row row
-                        :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
-                        :editing-name? false})
-     :dispatch {:event/type :list/auto-select-single-item
-                :component-id [:cue-chain col row]
-                :items-path (grid/path k :items)}}))
+    {:state (-> state
+                (update-in [:ui :dialogs :cue-chain-editor] merge
+                           {:open? true
+                            :cue-key k
+                            :opened-empty? (grid/empty-chain? (grid/chain state k))
+                            :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
+                            :editing-name? false})
+                (list-handlers/select-sole (cue-list k) (:items (grid/chain state k))))}))
 
 (defn- handle-cue-chain-add-preset
-  [{:keys [col row item-id params state]}]
-  (let [new-preset (chains/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
-        new-preset-id (:id new-preset)
-        state (placed state col row)]
-    {:state (-> state
-                (update-in (cue-chain-path state col row) (fnil conj []) new-preset))
-     :dispatch {:event/type :list/select-item
-                :component-id [:cue-chain col row]
-                :item-id new-preset-id
-                :mode :single}}))
+  [{:keys [cue-key item-id params state]}]
+  (if-let [items-path (cue-chain-path state cue-key)]
+    (let [new-preset (chains/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))]
+      {:state (-> state
+                  (update-in items-path (fnil conj []) new-preset)
+                  (list-handlers/select-only (cue-list cue-key) (:id new-preset)))})
+    {}))
 
 (defn- handle-cue-chain-add-effect-from-bank
-  [{:keys [col row owner-id item-id state]}]
-  (if-let [owner-path (cue-item-path state col row owner-id)]
+  [{:keys [cue-key owner-id item-id state]}]
+  (if-let [owner-path (cue-item-path state cue-key owner-id)]
     (if-let [params-map (effects/get-default-params item-id)]
-      (let [new-effect (chains/ensure-item-fields {:effect-id item-id
-                                              :params params-map})
-            new-effect-id (:id new-effect)
-            target-path (conj owner-path :effects)
-            current-effects (get-in state target-path [])]
+      (let [new-effect (chains/ensure-item-fields {:effect-id item-id :params params-map})]
         {:state (-> state
-                    (assoc-in target-path (conj current-effects new-effect)))
-         :dispatch {:event/type :list/select-item
-                    :component-id [:item-effects col row]
-                    :item-id new-effect-id
-                    :mode :single}})
+                    (update-in (conj owner-path :effects) (fnil conj []) new-effect)
+                    (list-handlers/select-only (assoc (cue-list cue-key) :owner-id owner-id) (:id new-effect)))})
       {:state state})
     {}))
 
 (defn- preset-edit
-  [{:keys [col row item-id state]} f]
-  (let [config (chain-paths/chain-config :cue-chains (grid/id-at state :cues [col row]))
+  [{:keys [cue-key item-id state]} f]
+  (let [config (chain-paths/chain-config :cue-chains (grid/key-id cue-key))
         items (get-in state (:items-path config))
         path (when (and (some? item-id) (sequential? items))
                (chains/find-path-by-id (vec items) item-id))
@@ -127,30 +120,21 @@
   [{:keys [tab-id state]}]
   {:state (assoc-in state [:ui :dialogs :cue-chain-editor :active-effect-tab] tab-id)})
 
-(defn- handle-cue-chain-set-item-effects
-  [{:keys [col row item-id items state]}]
-  (if-let [item-path (cue-item-path state col row item-id)]
-    {:state (assoc-in state (conj item-path :effects) items)}
-    {}))
-
 (defn- with-target
   [m t]
   (if (some? t) (assoc m :target t) (dissoc m :target)))
 
 (defn- handle-cue-chain-set-target
-  [{:keys [col row state] :as event}]
-  (if-let [k (grid/key-at state :cues [col row])]
-    {:state (update-in state (grid/path k) #(-> % (dissoc :target-steps) (with-target (h/chosen-target event))))}
-    {:state state}))
+  [{:keys [cue-key state] :as event}]
+  (if (cue-of state cue-key)
+    {:state (update-in state (grid/path cue-key) #(-> % (dissoc :target-steps) (with-target (h/chosen-target event))))}
+    {}))
 
 (defn- handle-cue-chain-set-item-target
-  [{:keys [col row item-id state] :as event}]
-  (let [items-path (cue-chain-path state col row)
-        item-path (when (and items-path (some? item-id))
-                    (chains/find-path-by-id (get-in state items-path) item-id))]
-    (if item-path
-      {:state (update-in state (into items-path item-path) with-target (h/chosen-target event))}
-      {})))
+  [{:keys [cue-key item-id state] :as event}]
+  (if-let [item-path (cue-item-path state cue-key item-id)]
+    {:state (update-in state item-path with-target (h/chosen-target event))}
+    {}))
 
 (def ^:private speed-range
   {:min 0.25 :max 4.0})
@@ -182,30 +166,30 @@
   (speed-number (if (string? text) (parse-double (str/trim text)) (h/first-some (:value event) (:fx/event event)))))
 
 (defn- handle-cue-chain-set-speed
-  [{:keys [col row state mod-type mod-param-key knob-toggle?] :as event}]
-  (if-let [cue (grid/chain-at state :cues [col row])]
+  [{:keys [cue-key state mod-type mod-param-key knob-toggle?] :as event}]
+  (if-let [cue (cue-of state cue-key)]
     (let [speed (if (or knob-toggle? mod-type mod-param-key)
                   (knob-speed (:speed cue) event)
                   (typed-speed event))
           cue' (when (some? speed) (with-speed cue speed))]
       (if (and cue' (not= cue' cue))
-        {:state (assoc-in state (grid/path (grid/key-at state :cues [col row])) cue')}
+        {:state (assoc-in state (grid/path cue-key) cue')}
         {}))
     {}))
 
 (defn- handle-cue-chain-set-name
-  [{:keys [col row name state]}]
-  (let [state (placed state col row)]
+  [{:keys [cue-key name state]}]
+  (if (cue-of state cue-key)
     {:state (-> state
-                (assoc-in (grid/path (grid/key-at state :cues [col row]) :name) (when (seq name) name))
-                (assoc-in [:ui :dialogs :cue-chain-editor :editing-name?] false))}))
+                (assoc-in (grid/path cue-key :name) (when (seq name) name))
+                (assoc-in [:ui :dialogs :cue-chain-editor :editing-name?] false))}
+    {}))
 
 (defn- handle-cue-chain-set-trigger-mode
-  [{:keys [col row fx/event state]}]
-  (let [mode (or (:id event) :toggle)
-        state (placed state col row)]
-    (log/debug "Setting per-cue trigger mode:" {:col col :row row :mode mode :fx-event event})
-    {:state (assoc-in state (grid/path (grid/key-at state :cues [col row]) :trigger-mode) mode)}))
+  [{:keys [cue-key fx/event state]}]
+  (if (cue-of state cue-key)
+    {:state (assoc-in state (grid/path cue-key :trigger-mode) (or (:id event) :toggle))}
+    {}))
 
 (defn handle
   "Handles a :cue-chain/* event; effect lists, params, curves and UI modes
@@ -220,8 +204,6 @@
     
     :cue-chain/set-preset-tab (handle-cue-chain-set-preset-tab event)
     :cue-chain/set-effect-tab (handle-cue-chain-set-effect-tab event)
-    
-    :cue-chain/set-item-effects (handle-cue-chain-set-item-effects event)
     
     :cue-chain/set-target (handle-cue-chain-set-target event)
     :cue-chain/set-item-target (handle-cue-chain-set-item-target event)

@@ -462,7 +462,7 @@
         (is (some #{(tg/fk 5 3)} (fx in)))
         (is (= s (click s :vibe/toggle-fx :fx 6 3)))
         (testing "and, its items deleted since, a click still takes it out"
-          (let [emptied (pipeline/run-event in {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 5 3) :items []})]
+          (let [emptied (tg/assoc-fx-in in [5 3] [:items] [])]
             (is (= [] (get-in emptied (tg/fx-path emptied [5 3] :items))))
             (is (not-any? #{(tg/fk 5 3)} (fx (click emptied :vibe/toggle-fx :fx 5 3))))))))))
 
