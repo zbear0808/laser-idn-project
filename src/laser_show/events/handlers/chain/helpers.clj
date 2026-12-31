@@ -60,12 +60,12 @@
           (-> items-path (into owner-path) (conj :effects)))))))
 
 (def ^:private instance-namespaces
-  #{"chain" "keyframe"})
+  #{"chain" "keyframe" "modulator"})
 
 (defn wrap-effect-instance-target
-  "Pipeline step just outside the show lock: a :chain/* or :keyframe/* event
-   naming its effect by instance goes on with :effect-path where it is now, so
-   the lock judges that effect; {} once it is gone."
+  "Pipeline step just outside the show lock: a :chain/*, :keyframe/* or
+   :modulator/* event naming its effect by instance goes on with :effect-path
+   where it is now, so the lock judges that effect; {} once it is gone."
   [handler]
   (fn [{:keys [event/type effect-instance-id state] :as event}]
     (if (and (some? effect-instance-id)
