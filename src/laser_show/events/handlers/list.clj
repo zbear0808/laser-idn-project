@@ -62,6 +62,14 @@
   [state address id]
   (with-selection state address (item-tree/calculate-selection nil nil id :single)))
 
+(defn select-sole
+  "state with the one item of items selected in the list address names, as its
+   editor opens (select-only); state when there are none or several."
+  [state address items]
+  (if (= 1 (count items))
+    (select-only state address (:id (first items)))
+    state))
+
 (defn- handle-select-item
   [{:keys [item-id mode state] address :list :as event} items]
   {:state (with-selection state address

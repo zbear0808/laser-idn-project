@@ -45,15 +45,15 @@
 (defn- handle-cue-chain-open-editor
   [{:keys [col row state]}]
   (log/debug "Opening cue chain editor" {:col col :row row})
-  (let [[state k] (grid/ensure-at state :cues [col row])
-        [item & more] (:items (grid/chain state k))]
-    {:state (cond-> (update-in state [:ui :dialogs :cue-chain-editor] merge
-                                    {:open? true
-                                     :cue-key k
-                                     :opened-empty? (grid/empty-chain? (grid/chain state k))
-                                     :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
-                                     :editing-name? false})
-              (and item (nil? more)) (list-handlers/select-only (cue-list k) (:id item)))}))
+  (let [[state k] (grid/ensure-at state :cues [col row])]
+    {:state (-> state
+                (update-in [:ui :dialogs :cue-chain-editor] merge
+                           {:open? true
+                            :cue-key k
+                            :opened-empty? (grid/empty-chain? (grid/chain state k))
+                            :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
+                            :editing-name? false})
+                (list-handlers/select-sole (cue-list k) (:items (grid/chain state k))))}))
 
 (defn- handle-cue-chain-add-preset
   [{:keys [cue-key item-id params state]}]

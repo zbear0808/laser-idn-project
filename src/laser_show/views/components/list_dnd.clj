@@ -1,9 +1,9 @@
 (ns laser-show.views.components.list-dnd
   "Drag and drop for the list. Each setup takes address, a fn giving the list's address
    (chain.helpers/list-items-path) or nil, called when an event comes, since a later
-   render can give the node to another list. A drag carries its list and item in the app's private format and
-   only its own list takes it; a drop that moves nothing says so (setDropCompleted
-   false)."
+   render can give the node to another list. A drag carries its list and item in the
+   app's private format and only its own list takes it; a drop that moves nothing says
+   so (setDropCompleted false)."
   (:require
    [laser-show.events.core :as events]
    [laser-show.state.core :as state]

@@ -139,15 +139,15 @@
 
 (defn- handle-effect-chain-open-editor
   [{:keys [col row state]}]
-  (let [[state k] (grid/ensure-at state :effects [col row])
-        [item & more] (:items (grid/chain state k))]
-    {:state (cond-> (update-in state [:ui :dialogs :effect-chain-editor] merge
-                                    {:open? true
-                                     :cell-key k
-                                     :opened-empty? (grid/empty-chain? (grid/chain state k))
-                                     :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
-                                     :editing-name? false})
-              (and item (nil? more)) (list-handlers/select-only (cell-list k) (:id item)))}))
+  (let [[state k] (grid/ensure-at state :effects [col row])]
+    {:state (-> state
+                (update-in [:ui :dialogs :effect-chain-editor] merge
+                           {:open? true
+                            :cell-key k
+                            :opened-empty? (grid/empty-chain? (grid/chain state k))
+                            :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])
+                            :editing-name? false})
+                (list-handlers/select-sole (cell-list k) (:items (grid/chain state k))))}))
 
 (defn- cell-of
   [state cell-key]
