@@ -1,6 +1,7 @@
 (ns candidates
   "Ranks the tests that stage a coincidence, for the rare-failure-audit skill."
-  (:require [clojure.java.io :as io]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]))
 
 (def signals
@@ -20,11 +21,12 @@
   #"(?i)\b(while|during|mid|before|after|again|twice|until|then|late|stale|races?|interrupted|retired|outlasts?|behind|queued|fences?|old|too|supersed\w+)\b")
 
 (def dont-flag
-  "File patterns the audit never proposes to cut, with the reason."
-  [[#"/animation/safety|/idn/frame_rules|/events/safety_guard|calibration_dark|not_a_frame_dark|dark_contract|/animation/test_pattern" "safety stage"]
-   [#"/idn/reference_test" "IDN oracle"]
-   [#"_walk_test|_fuzz_test|_property_test" "seeded walk"]
-   [#"/perf/" "scorecard"]])
+  "File patterns the audit never proposes to cut, with the reason: test-pyramid's, and its own."
+  (into (mapv (fn [[pattern why]] [(re-pattern pattern) why])
+              (get-in (edn/read-string (slurp "scripts/test_pyramid.edn")) [:dont-flag :test-files]))
+        [[#"/idn/reference_test" "IDN oracle"]
+         [#"_walk_test|_fuzz_test|_property_test" "seeded walk"]
+         [#"/perf/" "scorecard"]]))
 
 (defn- top-forms [file]
   (let [lines (str/split-lines (slurp file))]

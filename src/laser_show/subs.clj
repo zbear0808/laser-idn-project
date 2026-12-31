@@ -7,6 +7,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.item-tree :as item-tree]
             [laser-show.animation.presets :as presets]
             [laser-show.common.build-info :as build-info]
             [laser-show.common.text :as phrases]
@@ -544,7 +545,7 @@
 (defn list-ui-state
   "A hierarchical list's UI state by component-id ([:cue-chain col row] …):
    {:selected-ids :last-selected-id :dragging-ids :drop-target-id :drop-position
-   :renaming-id}."
+   :renaming-id}. Its ids can be of items that are gone: list-ui drops those."
   [context component-id]
   (get (fx/sub-val context :list-ui)
        component-id
@@ -554,6 +555,13 @@
         :drop-target-id nil
         :drop-position nil
         :renaming-id nil}))
+
+(defn list-ui
+  "list-ui-state with only items selected that are in items, the list's own
+   (item-tree/live-selection). Called with the component's context, not through
+   fx/sub-ctx, whose cache would keep an entry for each edit of items."
+  [context component-id items]
+  (item-tree/live-selection (fx/sub-ctx context list-ui-state component-id) items))
 
 (defn stylesheet-urls
   "Every stylesheet URL for scenes (css.core/all-stylesheet-urls),

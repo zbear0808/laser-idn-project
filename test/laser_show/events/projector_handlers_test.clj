@@ -223,8 +223,10 @@
           edited (projector-handlers/handle {:event/type :projectors/update-settings :projector-id test-projector-id
                                              :updates {:host host :port 7255} :state (on-lan state-with-projector)})
           added (projector-handlers/handle {:event/type :projectors/submit-manual-form
-                                            :state (assoc-in (on-lan sample-state) [:ui :dialogs :add-projector-manual]
-                                                             {:open? true :host host :port "7255"})})]
+                                            :state (-> (on-lan sample-state)
+                                                       (assoc-in [:backend :output :drivers] (driver/descriptors))
+                                                       (assoc-in [:ui :dialogs :add-projector-manual]
+                                                                 {:open? true :driver-config {:host host :port "7255"}}))})]
       (is (= host (get-in edited [:state :projectors test-projector-id :host])))
       (is (= [host] (map :host (vals (get-in added [:state :projectors])))))
       (is (= [nil nil] (map #(get-in % [:state :ui :notice]) [edited added])) host)
@@ -1212,7 +1214,9 @@
                                                              event {:state state}))))
         added #(vals (get-in % [:state :projectors]))]
     (testing "the form as it is now, not as the button showed it"
-      (let [result (submit-form (typed (open {:host "10.0.0.5"}) {:updates {:host "10.0.0.6" :name "Stage left" :port "7300"}}))
+      (let [result (submit-form (-> (open {:driver-config {:host "10.0.0.5" :port "7300"}})
+                                    (typed {:updates {:name "Stage left"}})
+                                    (typed {:event/type :projectors/set-manual-field :key :host :value "10.0.0.6"})))
             [p & more] (added result)]
         (is (nil? more))
         (is (= {:name "Stage left" :host "10.0.0.6" :port 7300 :enabled? false} (select-keys p [:name :host :port :enabled?])))
@@ -1224,9 +1228,16 @@
       (doseq [[label form expected] [["no name: its host; no port: 7255" {:host "10.0.0.7"} {:name "10.0.0.7" :port 7255}]
                                      ["a blank name; a port with spaces" {:host "10.0.0.7" :name "  " :port " 7301 "}
                                       {:name "10.0.0.7" :port 7301}]
-                                     ["a number that is no port: 7255" {:host "10.0.0.7" :port "70000"} {:name "10.0.0.7" :port 7255}]
-                                     ["text: 7255" {:host "10.0.0.7" :port "abc"} {:name "10.0.0.7" :port 7255}]]]
-        (is (= expected (select-keys (first (added (submit-form (open form)))) [:name :port])) label)))
+                                     ["a blank port: 7255" {:host "10.0.0.7" :port " "} {:port 7255}]
+                                     ["a pasted host, trimmed; no Service: no output chosen" {:host " 10.0.0.7 "}
+                                      {:name "10.0.0.7" :host "10.0.0.7" :service-id nil :stable-id [:host "10.0.0.7" 0]}]
+                                     ["a Service" {:host "10.0.0.7" :service-id " 2 "}
+                                      {:service-id 2 :stable-id [:host "10.0.0.7" 2]}]]]
+        (is (= expected (select-keys (first (added (submit-form (open {:name (:name form) :driver-config (dissoc form :name)})))) (keys expected))) label)))
+    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number; a typed one is that output"
+      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 2] [{:service-id "2"} 2]]]
+        (let [added (:state (submit-form (open {:driver-config (assoc typed :host "10.0.0.5")})))]
+          (is (= expected (count (get-in (scan added (scanned "10.0.0.5" unit-l 1)) [:state :projectors]))) (pr-str typed)))))
     (testing "another driver's fields as typed last, coerced"
       (let [s (-> (open {:driver :lsps :driver-config {:host "10.0.0.1"}})
                   (typed {:updates {:name "Bridge"}})
@@ -1236,15 +1247,15 @@
         (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400 :listen-replies? false}}
                (select-keys p [:name :driver :driver-config])))))
     (testing "a form that can't be added adds nothing, and stays open as typed"
-      (doseq [[label form] [["no host" {:name "Stage left" :port "7300"}]
-                            ["a blank host" {:host "   "}]
+      (doseq [[label form] [["no host" {:name "Stage left" :driver-config {:port "7300"}}]
+                            ["an IDN field that doesn't coerce" {:driver-config {:host "10.0.0.7" :port "72x"}}]
                             ["a driver field that doesn't coerce" {:driver :lsps :driver-config {:host "h" :port "99999"}}]
                             ["a required driver field left empty" {:driver :lsps :driver-config {:port "7266"}}]
                             ["a driver that isn't installed" {:driver :acme/nova :driver-config {:serial "NV-00123"}}]]]
         (let [s (open form)]
           (is (= s (:state (submit-form s))) label))))
     (testing "with the dialog closed, nothing, whatever its form holds"
-      (let [s (assoc-in driver-state [:ui :dialogs :add-projector-manual] {:open? false :host "10.0.0.5"})]
+      (let [s (assoc-in driver-state [:ui :dialogs :add-projector-manual] {:open? false :driver-config {:host "10.0.0.5"}})]
         (is (= s (:state (submit-form s))))))))
 
 (defn- with-lsps

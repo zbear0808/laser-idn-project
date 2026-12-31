@@ -603,13 +603,11 @@
   (let [projector (fx/sub-ctx context projector-subs/active-projector)
         projector-id (:id projector)
         list-component-id (when projector-id [:projector-effects projector-id])
-        list-ui-state (when list-component-id
-                        (fx/sub-ctx context subs/list-ui-state list-component-id))
-        selected-ids (:selected-ids list-ui-state #{})
         effect-ui-state (when projector-id
                           (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
+        {:keys [selected-ids]} (subs/list-ui context list-component-id effects)
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :v-box

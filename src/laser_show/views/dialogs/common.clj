@@ -160,10 +160,10 @@
   {:fx/type fx/ext-on-instance-lifecycle :on-created f :desc desc})
 
 (defn dialog-stage
-  "The window of dialog-id, shown while it is open, with the main window's stylesheets;
-   its close sends :ui/close-dialog unless :on-close-request. An Escape nothing else in a
-   non-modal one takes is BLACKOUT; one that uses the key (a Cancel button) says :own-escape?."
-  [{:keys [fx/context dialog-id title content modality resizable fit-to-content? focus-default-button?
+  "The window of dialog-id, shown while it is open; its close sends :ui/close-dialog unless
+   :on-close-request. An :application-modal one opens on its default button. An Escape nothing else
+   in a non-modal one takes is BLACKOUT; one that uses the key (a Cancel button) says :own-escape?."
+  [{:keys [fx/context dialog-id title content modality resizable fit-to-content?
            width height min-width min-height on-close-request undo-keys? on-key-extra window-keys own-escape? on-focused-changed]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
@@ -174,7 +174,7 @@
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
                        :root (cond-> content
                                fit-to-content? (on-created fit-window-to-content!)
-                               focus-default-button? (on-created focus-default-button-in-scene!))}
+                               (= :application-modal modality) (on-created focus-default-button-in-scene!))}
                 on-key (assoc :on-key-pressed on-key))]
     (u/assoc-some {:fx/type :stage
                    :showing (fx/sub-ctx context subs/dialog-open? dialog-id)

@@ -140,6 +140,23 @@
       (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! blackout?))))
 
+(deftest a-selection-undone-is-not-shown-test
+  (let [robot (ui/robot)]
+    (three-items-second-selected! robot)
+    (ui/click! robot (in-list "#chain-copy-selection"))
+    (ui/wait-for! #(ui/enabled? (in-list "#chain-paste-items")))
+    (ui/click! robot (in-list "#chain-paste-items"))
+    (ui/wait-for! #(= 4 (count (cue-items))))
+    (ui/wait-for! #(= ["1 selected"] (ui/texts (in-list ".chain-selection-count"))))
+    (events/dispatch! {:event/type :edit/undo})
+    (ui/wait-for! #(= 3 (count (cue-items))))
+    (is (ui/wait-for! #(empty? (ui/query-all (in-list ".chain-selection-count")))))
+    (is (ui/wait-for! #(not (ui/enabled? (in-list "#chain-delete-selection")))))
+    (testing "and Escape is BLACKOUT, as with nothing selected"
+      (ui/focus! robot (in-list "#chain-paste-items"))
+      (ui/press! robot KeyCode/ESCAPE)
+      (ui/wait-for! blackout?))))
+
 (deftest ^:os-specific select-all-after-clicking-a-row-checkbox-test
   (let [robot (ui/robot)
         enabled #(mapv (fn [i] (:enabled? i true)) (cue-items))]

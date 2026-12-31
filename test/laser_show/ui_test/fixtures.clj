@@ -184,7 +184,7 @@
 
 (defn with-app
   "Each fixture: mounts the app with start-test! on the test starter (no hardware or
-   network, temp rig and add-ons folders) and unmounts it; anything uncaught meanwhile
+   network, a temp app folder) and unmounts it; anything uncaught meanwhile
    fails the test, and a mount that throws is its error, never thrown out of the fixture."
   [tests]
   (let [starter starter/starter-state
