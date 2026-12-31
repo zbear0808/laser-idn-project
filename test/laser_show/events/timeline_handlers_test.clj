@@ -336,7 +336,19 @@
         (let [bad (at (assoc bars-64 :loop {:enabled? true :start ##NaN :duration 4.0}))
               off (pipe bad {:event/type :timeline/toggle-loop})]
           (is (false? (:enabled? (loop-of off))) "an unreadable range that is on goes off")
-          (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled off)) "and then covers the show"))))
+          (is (= {:enabled? true :start 0.0 :duration 256.0} (toggled off)) "and then covers the show"))
+        (testing "what Loop says it would turn on is what it turns on, fitted into the show"
+          (let [selected (fn [from to] (assoc-in (editor (at bars-64)) [:ui :timeline-editor u :time-selection]
+                                                 {:from from :to to :lanes [{:track :t}]}))
+                saved (fn [show start duration] (at (assoc show :loop {:enabled? false :start start :duration duration})))]
+            (doseq [[says s beats] [["time selected past the end" (selected 300.0 316.0) [240.0 256.0]]
+                                    ["time selected across it" (selected 240.0 272.0) [240.0 256.0]]
+                                    ["a range saved before the show was cut" (saved bars-1-4 32.0 16.0) [0.0 16.0]]
+                                    ["a range inside it" (saved bars-64 32.0 16.0) [32.0 48.0]]
+                                    ["an unreadable one, time selected" (assoc-in (selected 300.0 304.0) (conj (shows/show-path u) :loop)
+                                                                                  {:enabled? false :start ##NaN :duration 4.0})
+                                     [252.0 256.0]]]]
+              (is (= beats (shows/loop-range s u) (model/loop-brace {:loop (toggled s)})) says))))))
     (testing "the first Loop on a 2-beat show"
       (let [s (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items [] :timeline/length 2.0})
                     {:event/type :timeline/toggle-loop})]

@@ -111,13 +111,15 @@
 
 (defn loop-range
   "What Loop turns on in show id, [start end] in beats: the show's own range, else the
-   time-selection-at, else the whole show; nil for a show too short to loop."
+   time-selection-at, fitted into the show as the edit is (model/loop-inside), else the
+   whole show; nil for a show too short to loop."
   [state id]
   (let [show (show-at state id)]
-    (when-let [{:keys [start duration]} (model/whole-loop show)]
-      (or (model/loop-brace show)
-          (region/span-of show (time-selection-at state (play-key id)) nil)
-          [start (+ (double start) (double duration))]))))
+    (when-let [whole (model/whole-loop show)]
+      (let [[start end :as beats] (or (model/loop-brace show)
+                                      (region/span-of show (time-selection-at state (play-key id)) nil))
+            looped (if beats {:start start :duration (- (double end) (double start))} whole)]
+        (model/loop-brace (model/loop-inside show (update show :loop merge looped {:enabled? true})))))))
 
 (defn play-opts
   "Session-only playback options ({:audition :soloed}) for playback key k."
