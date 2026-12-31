@@ -44,6 +44,11 @@
 (defn playing? [state]
   (:playing? (playback state)))
 
+(defn stopped?
+  "Was Stop, BLACKOUT or E-STOP pressed, and has nothing started since? false when the last cue ended by itself."
+  [state]
+  (and (true? (:stopped? (playback state))) (not (playing? state))))
+
 (defn estop?
   "Is E-STOP on ([:vibe-runtime :estop?])? Then nothing lights: the
    transport stays stopped and a start waits with the held cues."

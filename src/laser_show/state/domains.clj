@@ -35,6 +35,8 @@
   {:on-open :reset}
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it and lets the held intents go, so the start plays alone, unless BLACKOUT is on, when they play with it (cue-timing/activate-cue), and timecode taking a cell over while nothing held it closed sets it too (handlers/timing.clj install-chase); while E-STOP is on ([:vibe-runtime :estop?]) it stays false: Play is refused, a start joins the held intents, and the pipeline closes any other opener (timing/wrap-dark); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
+   :stopped? {:default false
+              :doc "Stop, BLACKOUT or E-STOP was pressed and nothing has played since: timing/wrap-dark clears it once a result plays. :playing? alone can't say so, since the last cue ending clears that too. While it is on, a vibe cue that nobody pressed for (what a solo FLASH let go of had silenced, auto-advance's bed, an edit's) joins the held cues, dark (extractors/stopped?, vibes.engine)"}
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a cue [:cue id] (state.grid/cue-key) or a
                        show [:show id] (timeline.shows/play-key), with no position:

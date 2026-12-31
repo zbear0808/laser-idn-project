@@ -543,7 +543,29 @@
     (let [s (dark-contract-run dark [{:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :bed :col 1 :row 0}] 3000)]
       (is (= (tg/ck 1 0) (get-in s [:config :vibes :library :vibe-1 :bed])) "the edit lands")
       (is (= #{} (dc-lit s)) "and lights no bed")
-      (is (dc-blackout? s)))))
+      (is (dc-blackout? s)))
+    (testing "nor after Stop, whatever was in play: the new bed waits with the held cues"
+      (doseq [[what world] [["HIT and the bed" two]
+                            ["and a click's cue" (dark-contract-run two [(dc-click 2 0)] 1500)]
+                            ["nothing" (dark-contract-run (assoc-in two [:config :vibes :library :vibe-1 :bed] nil) [(dc-press :estop)])]]
+              :let [stopped (if (= "nothing" what)
+                              (dark-contract-run (dc-clear world 1500) [(dc-click 2 0) dc-stop (dc-click 2 0)] 4000)
+                              (dark-contract-run world [dc-stop] 2000))
+                    armed (-> (dark-contract-run stopped [(dc-release :hit)] 3000)
+                              (assoc-in [:vibe-runtime :rotation] :armed))]
+              [change event] [["auto-advance" {:event/type :vibe/advance :reason :gap :from :vibe-1}]
+                              ["an edit of the bed" {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :bed :col 1 :row 0}]
+                              ["the vibe removed" {:event/type :vibe/remove :vibe :vibe-1}]]
+              :let [s (dark-contract-run armed [event] later)
+                    label (str what ", " change)]]
+        (is (= #{} (dc-lit s)) label)
+        (is (contains? (dc-held s) [1 0]) label)
+        (is (= (contains? (dc-held armed) [2 0]) (contains? (dc-held s) [2 0])) label)
+        (is (= (dc-held s) (dc-lit (dark-contract-run s [dc-play] later))) label)))
+    (testing "a VIBE tap or a pick of a vibe is a start: after Stop its bed lights alone"
+      (let [stopped (dark-contract-run two [(dc-click 2 0) dc-stop] 2000)]
+        (doseq [events [[(dc-press :vibe) (dc-release :vibe)] [{:event/type :vibe/select :vibe :vibe-2}]]]
+          (is (= #{[1 0]} (dc-lit (dark-contract-run stopped events 3000)))))))))
 
 (deftest r22-blackout-latch-generation-test
   (let [note {:source :midi :channel 0 :note 40}
