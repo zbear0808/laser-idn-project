@@ -47,7 +47,7 @@
 
 (defn- add-cue-items! [ids]
   (doseq [id ids]
-    (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id id}))
+    (events/dispatch! {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0) :item-id id}))
   (ui/wait-for! #(= (+ 1 (count ids)) (count (ui/query-all ".chain-item")))))
 
 (defn- select-cue-item!

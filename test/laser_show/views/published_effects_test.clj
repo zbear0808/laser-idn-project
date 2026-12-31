@@ -83,7 +83,7 @@
     (let [u (random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
+                     (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :cell-key (tg/fk 0 0) :active-bank-tab :shape :editing-name? false})
                      (tg/with-fx [0 0] {:items [(scale u)]})
                      (harness/selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
@@ -96,7 +96,7 @@
     (let [[p e] (repeatedly 2 random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
+                     (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue-key (tg/ck 0 0) :editing-name? false
                                                                   :active-preset-tab :geometric :active-effect-tab :shape})
                      (tg/with-cue [0 0] {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})

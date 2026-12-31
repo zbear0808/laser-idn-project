@@ -245,10 +245,10 @@
   (let [shown (persistent/default-show-state (build-initial-state))
         clip {:type :cue-chain :data {:items [{:id (random-uuid) :type :preset :preset-id :circle}]} :copied-at 1}
         fx-clip {:type :effects-cell :data {:items [{:id (random-uuid) :effect-id :scale :enabled? true}]} :copied-at 1}
-        made (reduce pipeline/run-event
+        made (reduce #(pipeline/run-event %1 (if (fn? %2) (%2 %1) %2))
                      (-> shown (assoc-in [:ui :clipboard] clip) (tg/set-fxs {}))
                      [{:event/type :cue-chain/open-editor :col 0 :row 4}
-                      {:event/type :cue-chain/add-preset :col 0 :row 4 :item-id :circle}
+                      #(hash-map :event/type :cue-chain/add-preset :cue-key (tg/key-at % [0 4]) :item-id :circle)
                       {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}
                       {:event/type :grid/paste-cell :col 1 :row 4}
                       {:event/type :grid/paste-cell :col 2 :row 4}

@@ -145,14 +145,11 @@
    :problems {:default {:stored []}
               :doc "the failures that stay in the status band's list until dismissed or put right, newest first, at most 20 rows (status.problems/add-stored); about this machine, so kept across New and Open, never saved or undone. What is wrong now is derived (subs.status/live-problems)"}
    :dialogs {:default {:cue-chain-editor {:open? false
-                                          :cue nil
-                                          :col nil
-                                          :row nil
+                                          :cue-key nil
                                           :active-preset-tab :geometric
                                           :active-effect-tab :shape}
                        :effect-chain-editor {:open? false
-                                             :col nil
-                                             :row nil
+                                             :cell-key nil
                                              :active-bank-tab :shape}
                        :timeline-cue-editor {:open? false}
                        :quantize-settings {:open? false}

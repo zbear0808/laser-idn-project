@@ -94,8 +94,8 @@
    {:event/type :rig/forget-projector :projector-id :p2}
    {:event/type :grid/set-column-target :col 2 :target :graphics}
    {:event/type :zone-groups/set-default-target :target :graphics}
-   {:event/type :cue-chain/set-target :col 0 :row 0 :target :auto/left}
-   {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id a1-item :target :auto/right}
+   {:event/type :cue-chain/set-target :cue-key (tg/ck 0 0) :target :auto/left}
+   {:event/type :cue-chain/set-item-target :cue-key (tg/ck 0 0) :item-id a1-item :target :auto/right}
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
@@ -736,19 +736,17 @@
             items [rr scale group]
             s1 (-> (starter) (tg/with-fx [4 2] {:active? true :items items}) (history/mark-clean))
             set-items (fn [items] {:event/type :chain/set-items :domain :effect-chains :entity-key (tg/fid 4 2) :items items})
-            add (fn [col id] {:event/type :effect-chain/add-effect-from-bank :col col :row 2 :item-id id})]
+            add (fn [id] {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fk 4 2) :item-id id})]
         (doseq [[what event refused?] [["delete a Reroute" (set-items [scale group]) true]
                                        ["delete its group" (set-items [rr scale]) true]
                                        ["paste one" (set-items (conj items (assoc rr :id :pasted))) true]
                                        ["switch one off" (set-items [(assoc rr :enabled? false) scale group]) true]
                                        ["switch its group off" (set-items [rr scale (assoc group :enabled? false)]) true]
-                                       ["add one from the bank" (add 4 :reroute) true]
-                                       ["add one from the bank to an empty cell" (add 5 :reroute) true]
+                                       ["add one from the bank" (add :reroute) true]
                                        ["collapse the group" (set-items [rr scale (assoc group :collapsed? true)]) false]
                                        ["delete another effect" (set-items [rr group]) false]
                                        ["switch another effect off" (set-items [rr (assoc scale :enabled? false) group]) false]
-                                       ["add another from the bank" (add 4 :scale) false]
-                                       ["add another from the bank to an empty cell" (add 5 :scale) false]]]
+                                       ["add another from the bank" (add :scale) false]]]
           (testing what
             (let [s (run (lock s1) event)]
               (is (= (when refused? "Reroute edit refused") (get-in s [:ui :show-lock-notice :text])))
@@ -856,7 +854,7 @@
                (tg/assoc-cue-in [0 0] [:items 0 :id] circle-id)
                (history/mark-clean))
         circle #(select-keys (get-in % (tg/cue-path % [0 0] :items 0 :params)) [:radius :red :green :blue])
-        item {:col 0 :row 0 :item-id circle-id}]
+        item {:cue-key (tg/ck 0 0) :item-id circle-id}]
     (doseq [event [(assoc item :event/type :cue-chain/update-preset-param :param-key :radius :fx/event 0.3)
                    (assoc item :event/type :cue-chain/update-preset-param-from-text :param-key :radius
                           :min 0.1 :max 1.0 :is-int? false :text "0.3")

@@ -86,14 +86,14 @@
                        (let [[tc tr] (any-cell rng)]
                          {:event/type :grid/move-cell :from-col fc :from-row fr :to-col tc :to-row tr})))
      (fn [^SplittableRandom rng _] {:event/type :grid/set-column-target :col (.nextInt rng 8) :target (target rng)})
-     (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
-                       {:event/type :cue-chain/set-name :col c :row r :name (one-of rng ["Intro" "Drop" ""])}))
-     (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
-                       {:event/type :cue-chain/set-target :col c :row r :target (target rng)}))
-     (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
-                       {:event/type :cue-chain/add-preset :col c :row r :item-id (one-of rng [:circle :square :wave])}))
-     (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
-                       {:event/type :cue-chain/set-trigger-mode :col c :row r :fx/event {:id (one-of rng [:toggle :retrigger])}}))
+     (fn [rng state] (when-let [cell (one-of rng (cue-cells state))]
+                       {:event/type :cue-chain/set-name :cue-key (tg/key-at state cell) :name (one-of rng ["Intro" "Drop" ""])}))
+     (fn [rng state] (when-let [cell (one-of rng (cue-cells state))]
+                       {:event/type :cue-chain/set-target :cue-key (tg/key-at state cell) :target (target rng)}))
+     (fn [rng state] (when-let [cell (one-of rng (cue-cells state))]
+                       {:event/type :cue-chain/add-preset :cue-key (tg/key-at state cell) :item-id (one-of rng [:circle :square :wave])}))
+     (fn [rng state] (when-let [cell (one-of rng (cue-cells state))]
+                       {:event/type :cue-chain/set-trigger-mode :cue-key (tg/key-at state cell) :fx/event {:id (one-of rng [:toggle :retrigger])}}))
      (fn [^SplittableRandom rng state] (when-let [[[c r] i] (preset-item rng state)]
                                          {:event/type :chain/update-param :domain :cue-chains :entity-key (grid-layout/id-at state :cues [c r])
                                           :effect-path [i] :param-key :red :value (one-of rng [0.0 0.5 1.0])}))
@@ -101,9 +101,9 @@
      (fn [rng state] (when-let [[fc fr] (one-of rng (effect-cells state))]
                        (let [[tc tr] (any-cell rng)]
                          {:event/type :effects/move-cell :from-col fc :from-row fr :to-col tc :to-row tr})))
-     (fn [rng _] (let [[c r] (any-cell rng)]
-                   {:event/type :effect-chain/add-effect-from-bank :col c :row r
-                    :item-id (one-of rng [:scale :rotation :hue-shift :intensity])}))
+     (fn [rng state] (when-let [cell (one-of rng (effect-cells state))]
+                       {:event/type :effect-chain/add-effect-from-bank :cell-key (tg/fx-key-at state cell)
+                        :item-id (one-of rng [:scale :rotation :hue-shift :intensity])}))
      (fn [^SplittableRandom rng state] (when-let [p (one-of rng (projector-ids state))]
                                          {:event/type :projectors/set-enabled :projector-id p :enabled? (.nextBoolean rng)}))
      (fn [rng state] (when-let [p (one-of rng (projector-ids state))]

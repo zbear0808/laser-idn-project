@@ -65,8 +65,8 @@
    {:id :held :name "While held"}])
 
 (defn trigger-mode-dropdown
-  "The Trigger picker for the cue at [col row]: Toggle, Retrigger or While held."
-  [{:keys [col row trigger-mode]}]
+  "The Trigger picker of the cue cue-key names: Toggle, Retrigger or While held."
+  [{:keys [cue-key trigger-mode]}]
   (let [current-option (or (u/seek #(= (:id %) trigger-mode) trigger-mode-options)
                            (first trigger-mode-options))]
     {:fx/type :h-box
@@ -88,8 +88,7 @@
                                                   "While held: it plays while its pad, key or note is held down\n"
                                                   "The toolbar's Trigger can set it for every cue")}
                              :on-value-changed {:event/type :cue-chain/set-trigger-mode
-                                                :col col
-                                                :row row}}
+                                                :cue-key cue-key}}
                             :name)]}))
 
 (defn undo-redo-event

@@ -419,7 +419,7 @@
 
 (def ^:private item-fx-paste
   (effect-list-paste [:item-effects 0 0] {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id id-a}
-                     {:on-change-event :cue-chain/set-item-effects :on-change-params {:col 0 :row 0 :item-id id-a}}))
+                     {:on-change-event :cue-chain/set-item-effects :on-change-params {:cue-key (tg/ck 0 0) :item-id id-a}}))
 
 (def ^:private fx-chain-paste
   (effect-list-paste [:effect-chain 0 0] [:chains :effect-chains (tg/fid 0 0) :items]
@@ -590,13 +590,13 @@
   (merge {:event/type type :component-id [:item-effects 0 0]
           :items-path {:domain :cue-chains :entity-key (tg/cid 0 0) :owner-id id-a}
           :on-change-event :cue-chain/set-item-effects
-          :on-change-params {:col 0 :row 0 :item-id id-a}
+          :on-change-params {:cue-key (tg/ck 0 0) :item-id id-a}
           :state state :time 1763650000003}
          more))
 
 (defn- a-change
   [items description]
-  {:event/type :cue-chain/set-item-effects :col 0 :row 0 :item-id id-a :items items :history/description description})
+  {:event/type :cue-chain/set-item-effects :cue-key (tg/ck 0 0) :item-id id-a :items items :history/description description})
 
 (deftest an-item-effects-list-acts-on-its-own-item-test
   (let [s (owned-state nil)]

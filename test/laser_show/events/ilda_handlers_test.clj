@@ -21,7 +21,7 @@
 
 (use-fixtures :each ilda-support/with-empty-store)
 
-(def ^:private ilda-then {:event/type :cue-chain/add-preset :col 1 :row 2})
+(def ^:private ilda-then {:event/type :cue-chain/add-preset :cue-key (tg/ck 1 2)})
 
 (defn- ilda-handle [event]
   (handlers/handle-event (assoc event :state (domains/build-initial-state))))
@@ -143,7 +143,7 @@
 
 (deftest import-is-one-undo-step-test
   (let [result (ilda-read-result "test-resources/ilda-files/GHOST.ild")
-        s0 (domains/build-initial-state)
+        s0 (tg/with-cue (domains/build-initial-state) [1 2] {:items []})
         imported (events/handle-event-pipeline (assoc result :state s0))]
     (is (= (pipeline/undo-depth s0) (pipeline/undo-depth (:state imported))) "the import writes nothing itself")
     (let [s1 (:state (ilda-pipeline s0 result))]
@@ -187,7 +187,7 @@
     (let [p (promise)]
       (@#'events/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
       (let [result (deref p 10000 ::timed-out)
-            s (:state (ilda-pipeline (domains/build-initial-state) result))]
+            s (:state (ilda-pipeline (tg/with-cue (domains/build-initial-state) [1 2] {:items []}) result))]
         (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
 
 (defn- export-state []

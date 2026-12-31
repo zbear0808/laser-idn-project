@@ -41,7 +41,7 @@
 (defn- effects-editor-state
   [items]
   (-> (domains/build-initial-state)
-      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
+      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :cell-key (tg/fk 0 0) :active-bank-tab :shape :editing-name? false})
       (tg/with-fx [0 0] {:items items})
       (tg/with-fx [1 0] {:items [(fx-item (random-uuid) :intensity "Other")]})))
 
@@ -51,7 +51,7 @@
 (defn- cue-editor-state
   [items]
   (-> (domains/build-initial-state)
-      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0 :editing-name? false
+      (assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :cue-key (tg/ck 0 0) :editing-name? false
                                                    :active-preset-tab :geometric :active-effect-tab :shape})
       (tg/with-cue [0 0] {:items items})
       (tg/with-cue [1 0] {:items [(preset :circle "Other")]})))

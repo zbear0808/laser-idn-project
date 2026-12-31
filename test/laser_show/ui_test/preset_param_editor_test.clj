@@ -189,7 +189,7 @@
     (ui/wait-for! #(some? (height)))
     (let [field (height)]
       (is (nil? (ui/query "#param-b1-x-speed-field")) "no width: its wave's rows are hidden")
-      (events/dispatch! {:event/type :cue-chain/update-preset-param :col 0 :row 0 :item-id id :param-key :b1-x-amp :value 0.3})
+      (events/dispatch! {:event/type :cue-chain/update-preset-param :cue-key (tg/ck 0 0) :item-id id :param-key :b1-x-amp :value 0.3})
       (is (ui/wait-for! #(some? (ui/query "#param-b1-x-speed-field"))))
       (is (identical? field (height)) "the same field, still Height's")
       (ui/on-fx-thread #(ui/fill-node! field "0.5"))

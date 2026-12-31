@@ -31,7 +31,6 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
-            [laser-show.state.grid :as grid]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
@@ -80,10 +79,10 @@
 
 (defn- edited-cells
   [state]
-  (let [{:keys [open? cue]} (get-in state [:ui :dialogs :cue-chain-editor])
+  (let [{:keys [open? cue-key]} (get-in state [:ui :dialogs :cue-chain-editor])
         {timeline-open? :open? :keys [show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
     (cond-> #{}
-      (and open? (uuid? cue)) (conj (grid/cue-key cue))
+      open? (conj cue-key)
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render

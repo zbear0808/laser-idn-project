@@ -91,7 +91,7 @@
 
 (deftest a-rows-own-target-menu-sets-its-item-test
   (fixtures/open-cue-editor! 0 0)
-  (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
+  (events/dispatch! {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0) :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
   (let [[circle square] (:items (cue 0 0))]
     (events/dispatch! {:event/type :list/perform-drop :component-id [:cue-chain 0 0]

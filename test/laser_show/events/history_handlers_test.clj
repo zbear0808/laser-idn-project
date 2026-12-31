@@ -195,7 +195,8 @@
 (deftest undo-prunes-active-cues-for-removed-cells-test
   (let [s0 (test-state)
         s1 (-> s0
-               (pipeline/run-event {:event/type :cue-chain/add-preset :col 3 :row 3 :item-id :circle})
+               (assoc-in [:ui :clipboard] {:type :cue-chain :data {:items [{:type :preset :preset-id :circle}]} :copied-at 1})
+               (pipeline/run-event {:event/type :grid/paste-cell :col 3 :row 3})
                (#(assoc-in % [:playback :active-cues (tg/key-at % [3 3])] {:trigger-time 1}))
                (assoc-in [:playback :active-cues (tg/ck 0 0)] {:trigger-time 1}))
         s2 (pipeline/run-event s1 {:event/type :edit/undo})]
@@ -391,7 +392,7 @@
                (tg/update-cue-in [0 0] [] model/convert-to-timeline {})
                history/mark-clean)
         steps (pipeline/undo-depth s0)
-        s1 (pipeline/run-event s0 {:event/type :cue-chain/add-preset :col 0 :row 0 :preset-id :circle})
+        s1 (pipeline/run-event s0 {:event/type :cue-chain/add-preset :cue-key (tg/ck 0 0) :preset-id :circle})
         items (get-in s1 (tg/cue-path s1 [0 0] :items))
         leaf-ids (model/leaf-track-ids (get-in s1 (tg/cue-path s1 [0 0] :tracks)))]
     (is (= 2 (count items)))

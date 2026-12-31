@@ -247,7 +247,7 @@
 (deftest setting-a-target-removes-steps-test
   (testing "a grid cue's Target menu pick"
     (doseq [t [:inherit :all :auto/left [:auto/left :graphics]]]
-      (let [s (pipeline/run-event (open (with-steps [[A] [B]]) a1) {:event/type :cue-chain/set-target :col 0 :row 0 :target t})]
+      (let [s (pipeline/run-event (open (with-steps [[A] [B]]) a1) {:event/type :cue-chain/set-target :cue-key (tg/ck 0 0) :target t})]
         (is (nil? (ts-at s a1)) (str t))
         (is (= "Change Cue Target" (undo-label s)) (str t)))))
   (testing "a show's"
@@ -256,7 +256,7 @@
       (is (nil? (ts-at s show-key)))
       (is (= :auto/left (get-in s [:chains :shows show-id :target])))))
   (testing "and the window's edits then do nothing"
-    (let [s (pipeline/run-event (open (with-steps [[A] [B]]) a1) {:event/type :cue-chain/set-target :col 0 :row 0 :target :all})
+    (let [s (pipeline/run-event (open (with-steps [[A] [B]]) a1) {:event/type :cue-chain/set-target :cue-key (tg/ck 0 0) :target :all})
           toggled (pipeline/run-event s {:event/type :step-grid/toggle :cue-key a1 :row A :step 1})]
       (is (= (:chains s) (:chains toggled)))
       (is (nil? (ts-at toggled a1)) "no steps made"))))
@@ -428,7 +428,7 @@
 
 (defn- labels [state] (mapv :description (get-in state [:history :undo-stack])))
 
-(def ^:private rename {:event/type :cue-chain/set-name :col 1 :row 0 :name "After"})
+(def ^:private rename {:event/type :cue-chain/set-name :cue-key (tg/ck 1 0) :name "After"})
 
 (def ^:private modulate
   {:event/type :modulator/toggle :domain :effect-chains :entity-key (tg/fid 5 3) :effect-instance-id modulated-id

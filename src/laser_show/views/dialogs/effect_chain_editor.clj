@@ -16,20 +16,18 @@
 
 (defn- editor-cell
   [context]
-  (let [{:keys [cell col row] :as dialog-data} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
-        k (if (uuid? cell) (grid/fx-key cell) (fx/sub-ctx context subs/fx-key-at col row))
-        [col row] (or (some->> k (fx/sub-ctx context subs/key-slot)) [col row])]
-    (assoc dialog-data :key k :col col :row row)))
+  (let [{:keys [cell-key] :as dialog-data} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
+        [col row] (fx/sub-ctx context subs/key-slot cell-key)]
+    (assoc dialog-data :col col :row row)))
 
 (defn- effect-bank-tabs
-  [{:keys [col row active-bank-tab]}]
+  [{:keys [cell-key active-bank-tab]}]
   {:fx/type effect-bank/effect-bank
    :active-tab active-bank-tab
    :on-tab-change {:event/type :ui/update-dialog-data
                    :dialog-id :effect-chain-editor}
    :item-event-template {:event/type :effect-chain/add-effect-from-bank
-                         :col col
-                         :row row}
+                         :cell-key cell-key}
    :scope :global})
 
 (defn- parameter-editor
@@ -57,8 +55,8 @@
 (defn- effect-chain-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cell context)
-        {:keys [col row active-bank-tab] cell-key :key} dialog-data
-        cell-data (fx/sub-ctx context subs/effect-cell-chain col row)
+        {:keys [col row active-bank-tab cell-key]} dialog-data
+        cell-data (fx/sub-ctx context subs/fx-chain-of cell-key)
         effect-chain (:items cell-data [])
         {:keys [selected-ids]} (subs/list-ui context [:effect-chain col row] effect-chain)
         active? (:active? cell-data false)
@@ -82,8 +80,7 @@
                             :placeholder default-name
                             :editing? editing-name?
                             :on-commit {:event/type :effect-chain/set-name
-                                        :col col
-                                        :row row}}
+                                        :cell-key cell-key}}
                            {:fx/type :region :h-box/hgrow :always}
                            {:fx/type panel-buttons/panel-button
                             :id "effect-chain-panel-toggle-left"
@@ -108,7 +105,7 @@
                 :rest {:fx/type :v-box
                        :spacing 0
                        :children [{:fx/type effect-bank-tabs
-                                   :col col :row row
+                                   :cell-key cell-key
                                    :active-bank-tab active-bank-tab}
                                   {:fx/type parameter-editor
                                    :v-box/vgrow :always
@@ -132,8 +129,8 @@
 
 (defn effect-chain-editor-dialog
   [{:keys [fx/context]}]
-  (let [{:keys [col row]} (editor-cell context)
-        chain-name (:name (fx/sub-ctx context subs/effect-cell-chain col row))]
+  (let [{:keys [col row cell-key]} (editor-cell context)
+        chain-name (:name (fx/sub-ctx context subs/fx-chain-of cell-key))]
     {:fx/type common/dialog-stage
      :dialog-id :effect-chain-editor
      :title (common/window-title "Effects Chain" chain-name col row)

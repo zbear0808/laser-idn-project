@@ -42,6 +42,7 @@
   (-> (domains/build-initial-state)
       (assoc-in [:timing :bpm] 140.0)
       (tg/with-cue [0 0] {:items [{:type :preset :preset-id :circle}]})
+      (tg/with-cue [2 0] {:items [] :name "Third"})
       (tg/with-fx [1 1] {:items [{:type :effect :effect-id :scale}]})
       (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
@@ -283,8 +284,8 @@
     (try
       (state/swap-state! (constantly (with-runtime document-state)))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved"})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "Unsaved again"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "Unsaved"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "Unsaved again"})
       (events/event-handler {:event/type :edit/undo})
       (state/swap-state! #(-> %
                               (assoc-in [:grid :selected-cell] [2 0])
@@ -628,7 +629,7 @@
     (try
       (state/swap-state! (constantly (assoc-in document-state amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0})))
       (events/event-handler {:event/type :file/save-as-result :file-path a-path})
-      (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name "#object"})
+      (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name "#object"})
       (let [dirty (state/get-raw-state)]
         (is (= a-path (get-in dirty [:project :current-file])))
         (is (true? (get-in dirty [:project :dirty?])))
@@ -725,7 +726,7 @@
 
 (defn- rename-cue!
   [text]
-  (events/event-handler {:event/type :cue-chain/set-name :col 2 :row 0 :name text}))
+  (events/event-handler {:event/type :cue-chain/set-name :cue-key (tg/ck 2 0) :name text}))
 
 (defn- chooser-result
   [event state file-path]
