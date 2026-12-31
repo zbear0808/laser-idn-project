@@ -406,10 +406,8 @@
                       (filter (fn [[_ cue]] (re-matches split-name (str (:name cue)))) cues))))))
 
 (defn add-split!
-  "Export each of examples/split-examples from the converter's --split copies projects in dir:
-   only the cues it split, at their cells, each under its unsplit example's name for that cell,
-   else BEYOND's. Their parts keep Left, Right and the numbered zone groups; the rest follow
-   the cue. Returns {id paths}."
+  "Export each of examples/split-examples from its split-pages project in dir: only the cues
+   split, under their unsplit example's names, else BEYOND's. Returns {id paths}."
   [dir]
   (into {} (for [{:keys [id]} examples/split-examples
                  :let [{:keys [files reason]} (persistent/open-project (str (io/file dir (str (split-pages id) ".zip"))))
