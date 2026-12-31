@@ -128,10 +128,10 @@ No key is added, renamed or removed. P4 changes which event the card's Host and 
 | Typed | `:service-id` | `:stable-id` was `[:unit U 1]` | was `[:host H 1]` |
 |---|---|---|---|
 | `2` | 2 | `[:unit U 2]` | `[:host H 2]` |
-| `0` | 0 | `[:unit U 0]` | `[:host H 0]` |
-| blank | nil | `[:host H 0]` | `[:host H 0]` |
+| blank, or `0` | nil | `[:host H 0]` | `[:host H 0]` |
 | `300`, `x` | unchanged, the old text comes back | unchanged | unchanged |
 
+- A typed `0` is kept as a blank is, here and in Add Manual: IDN's service 0 is the default service, never an output of its own (IDN-Stream § 2.2; IDN-Hello lists outputs 1–255). A number a scan found, 0 included, stays as the scan gave it.
 - Blank is what a laser added by hand has, so the next scan takes it over (`rig/match-discovered`) instead of adding it twice.
 - A changed Service drops `:service-name` and checks the address again, since "has no output 2" depends on it. The engine restarts (`fingerprint` has `:service-id`).
 - Two lasers on one output isn't refused: `rig-check` already warns.

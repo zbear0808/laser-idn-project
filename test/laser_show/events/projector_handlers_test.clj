@@ -1234,8 +1234,8 @@
                                      ["a Service" {:host "10.0.0.7" :service-id " 2 "}
                                       {:service-id 2 :stable-id [:host "10.0.0.7" 2]}]]]
         (is (= expected (select-keys (first (added (submit-form (open {:name (:name form) :driver-config (dissoc form :name)})))) (keys expected))) label)))
-    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number; a typed one is that output"
-      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 2] [{:service-id "2"} 2]]]
+    (testing "the next scan takes over a laser whose Service was left blank, whatever its one output's number, and a 0, IDN's default service, as blank; any other typed one is that output"
+      (doseq [[typed expected] [[{} 1] [{:service-id " "} 1] [{:service-id "1"} 1] [{:service-id "0"} 1] [{:service-id "2"} 2]]]
         (let [added (:state (submit-form (open {:driver-config (assoc typed :host "10.0.0.5")})))]
           (is (= expected (count (get-in (scan added (scanned "10.0.0.5" unit-l 1)) [:state :projectors]))) (pr-str typed)))))
     (testing "another driver's fields as typed last, coerced"
@@ -1316,7 +1316,7 @@
                                            :key :service-id :value typed :state state}))
         shown #((juxt :service-id :stable-id) (get-in % [:projectors id]))]
     (doseq [[typed service of-unit of-host] [["2" 2 [:unit unit-l 2] [:host "10.0.0.5" 2]]
-                                             ["0" 0 [:unit unit-l 0] [:host "10.0.0.5" 0]]
+                                             ["0" nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]
                                              [" " nil [:host "10.0.0.5" 0] [:host "10.0.0.5" 0]]]]
       (testing (pr-str typed)
         (is (= [service of-unit] (shown (:state (edit on-rig typed)))))
@@ -1327,8 +1327,10 @@
             "the scan's name was the old output's")))
     (doseq [typed ["300" "x" "1"]]
       (is (= {:state on-rig} (edit on-rig typed)) typed))
+    (let [found-at-0 (update-in on-rig [:projectors id] assoc :service-id 0 :stable-id [:unit unit-l 0])]
+      (is (= {:state found-at-0} (edit found-at-0 "0")) "the 0 a scan gave stays, with its unit"))
     (testing "the next scan finds it, with no second card"
-      (doseq [[typed output] [["2" 2] [" " 1]]
+      (doseq [[typed output] [["2" 2] ["0" 1] [" " 1]]
               state [on-rig by-host]
               :let [found (:state (scan (:state (edit state typed)) (scanned "10.0.0.5" unit-l output)))]]
         (is (= (set (keys (:projectors on-rig))) (set (keys (:projectors found)))) (pr-str typed))
