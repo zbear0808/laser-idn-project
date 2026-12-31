@@ -74,10 +74,9 @@
    :style-class ["label-secondary"]})
 
 (defn grid-cells
-  "One grid row per field spec from :start-row: its label, its control and any :errors
-   problem under it, so a form's own rows line up. Each change dispatches :event with
-   :key and :value. :ids {key id} names controls whose id isn't driver-field-<key>;
-   a label's is its control's with -label."
+  "One grid row per field spec from :start-row: its label (<id>-label), its control and any :errors problem
+   under it, so a form's own rows line up. Each change dispatches :event with :key and :value. :ids {key id}
+   names controls whose id isn't driver-field-<key>."
   [{:keys [fields ids values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]

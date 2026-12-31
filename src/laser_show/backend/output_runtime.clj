@@ -270,10 +270,9 @@
          errors))
 
 (defn status
-  "Pure-data status, or nil when stopped with nothing running: {:engines :wanted :pending?
-   :projectors {id {:state :fps :scan-limited? :warning :error :cause :kind :driver :busy? :low? :load
-   :driver-info}}}; :fps counts frames drawn, not sent; :cause output-errors/failure's; :kind :safety,
-   :stuck, :ended or :not-installed (then :driver names it); :busy? device in use."
+  "Pure-data status, nil when stopped with nothing running: {:engines :wanted :pending? :projectors {id {:state :fps
+   :scan-limited? :warning :error :cause :kind :driver :busy? :low? :load :driver-info}}}; :fps counts frames drawn,
+   not sent; :cause output-errors/failure's; :kind :safety|:stuck|:ended|:not-installed (:driver); :busy? device in use."
   []
   (let [registry @!registry
         {:keys [wanted failed busy?]} @!intent
