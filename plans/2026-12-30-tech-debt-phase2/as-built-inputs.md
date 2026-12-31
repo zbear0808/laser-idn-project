@@ -49,4 +49,9 @@ As the plan's § 2. Start Server on a busy port saves OSC on, and the button rea
 
 ## A slip with git stash
 
-`git stash` is shared by all worktrees. At 19:04 this lane dropped the `points` lane's stash by position, and `points` applied this one's. Both were restored by hash, and both lanes checked their files; neither branch holds the other's changes.
+`git stash` is shared by all worktrees. At 19:04 this lane dropped the `points` lane's stash by position, and `points` applied this one's. Both were restored by hash. Checked after the lane's last code commit:
+
+- The entry (`029d6032`, 33 files) and P3's commit (`ce45a690f`) are the same tree, so nothing of it was lost. At HEAD only `input/devices.clj` and `state/domains.clj` differ from it, by P4, P5 and the deslop commit.
+- No commit here, nor the worktree, touches `points`' files (`animation/effects.clj`, `effects/points.clj`, its tests, the scorecard). The one file under an `animation/` folder is `test/.../show_time_test.clj`, this lane's own path change (P1, P2).
+
+The lane used no stash after that: P5's red run put the old files back from `git show` and the new ones from copies.
