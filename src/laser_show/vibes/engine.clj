@@ -2,8 +2,8 @@
   "Vibe mode's five keys on the current vibe: HIT and ACCENT play their pools, FLASH holds the big
    moment, VIBE switches or locks, BLACKOUT stops all light; and E-STOP (:estop, the toolbar's, no pad
    or binding) stops every cue until held a second. Pure: each event's fn returns {:state} and a :dispatch;
-   a release undoes exactly what its press started, and lights nothing after Stop; picks come from seeded
-   shuffle bags, so the same state and event give the same result. Each press also pulses."
+   a release undoes exactly what its press started, and after Stop lights only what was pressed since; picks
+   come from seeded shuffle bags, so the same state and event give the same result. Each press also pulses."
   (:require [laser-show.state.grid :as grid]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
@@ -166,12 +166,16 @@
         (release-fx fx-on)
         (assoc-in [:vibe-runtime :duck] (into {} (remove #(ends-with-the-look? (key %) (val %))) duck)))))
 
+(defn- there?
+  [state cell {:keys [dark?]}]
+  (and (or dark? (ex/playing? state)) (some? (get-in state [:playback :active-cues cell]))))
+
 (defn- start-bed
-  [state vibe opts t]
+  [state vibe {:keys [dark?] :as opts} t]
   (let [cell (playable state vibe (:bed vibe))]
     (cond
-      (or (nil? cell) (get-in state [:playback :active-cues cell])) state
-      (solo-flash? state) (assoc-in state [:vibe-runtime :duck :bed] {:cell cell})
+      (or (nil? cell) (there? state cell opts)) state
+      (and (solo-flash? state) (not dark?)) (assoc-in state [:vibe-runtime :duck :bed] {:cell cell})
       :else (let [[run state] (start state cell opts t)]
               (assoc-in state [:vibe-runtime :voices :bed] {:cell cell :run run})))))
 
@@ -282,20 +286,20 @@
           (update-in [:vibe-runtime :voices] dissoc role)))))
 
 (defn- restore-ducked
-  [state t]
+  [state opts t]
   (let [id (library/current-id state)
         vibe (library/vibe state id)]
     (reduce-kv (fn [s role {:keys [cell mode]}]
                  (if cell
-                   (if (and (nil? (get-in s [:playback :active-cues cell])) (playable s vibe cell))
-                     (let [[run s] (start s cell (unasked s) t)]
+                   (if (and (not (there? s cell opts)) (playable s vibe cell))
+                     (let [[run s] (start s cell opts t)]
                        (assoc-in s [:vibe-runtime :voices role] (cond-> {:cell cell :run run} mode (assoc :mode mode))))
                      s)
                    (let [{:keys [cells select] now-mode :mode} (get vibe role)
                          pool (library/playable-cells s vibe cells)]
                      (if (or (empty? pool) (= :decay now-mode))
                        s
-                       (play-next s id role pool select now-mode (unasked s) t)))))
+                       (play-next s id role pool select now-mode opts t)))))
                (assoc-in state [:vibe-runtime :duck] {})
                (get-in state [:vibe-runtime :duck]))))
 
@@ -318,7 +322,16 @@
 
 (defn- release-flash
   [state t]
-  (restore-ducked (let-go-of-flash-key state) t))
+  (restore-ducked (let-go-of-flash-key state) {} t))
+
+(defn stop
+  "state, its transport just stopped, with FLASH and a held VIBE let go of, as BLACKOUT lets go of them: what a
+   solo FLASH had silenced joins the cues Stop holds, dark, so a release after Stop has nothing to light."
+  [state t]
+  (-> (pulse-release state :flash)
+      (let-go-of-flash-key)
+      (update-in [:vibe-runtime :held] dissoc :vibe)
+      (restore-ducked {:dark? true} t)))
 
 (defn- duck
   [state]
@@ -344,7 +357,8 @@
       (nil? vibe) (problem state {:why :no-vibes})
       (and (nil? cell) (empty? fx)) (problem state (or refused {:role :flash :why :empty-pool}))
       :else
-      (let [state (cond-> (let-go-of-flash (forget-stale state)) solo? duck)
+      (let [lights? (or (ex/playing? state) (and (some? cell) (ex/blackout? state)))
+            state (cond-> (let-go-of-flash (forget-stale state)) (and solo? lights?) duck)
             [run state] (if cell (start state cell {:hold? true} t) [nil state])
             [state fx-on] (switch-on state fx)]
         (-> state
@@ -354,7 +368,7 @@
                                                       cell (assoc :cell cell :run run)))
                          (assoc-in [:held :flash] {:at t :src src})
                          (update :problem (fn [p] (or refused (good-press p))))))
-            (cond-> (not solo?) (restore-ducked t)))))))
+            (cond-> (not solo?) (restore-ducked {} t)))))))
 
 (defn- toggle-lock
   [state t]
@@ -501,7 +515,7 @@
                        {:state state
                         :dispatch {:event/type :vibe/advance :reason :flash :input-time t
                                    :from (get-in state [:vibe-runtime :current])}}
-                       {:state (restore-ducked state t)}))
+                       {:state (restore-ducked state {} t)}))
             :vibe {:state (release-vibe state t)}
             :estop (release-estop state t)
             {:state state}))

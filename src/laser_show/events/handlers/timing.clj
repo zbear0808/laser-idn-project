@@ -18,6 +18,7 @@
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.tap-tempo :as tap]
+            [laser-show.vibes.engine :as engine]
             [clojure.tools.logging :as log]))
 
 (defn counted-request
@@ -60,9 +61,10 @@
         {:state (assoc-in state [:playback :playing?] true)})))
 
 (defn- handle-transport-stop
-  [{:keys [state reason]}]
+  [{:keys [state reason] :as event}]
   {:state (-> state
               (update :playback assoc :playing? false :stopped? true)
+              (engine/stop (timing/event-time event))
               (request :restart (if (and (= :blackout reason)
                                          (some? (get-in state [:recording :session]))
                                          (nil? (get-in state [:recording :session :stop])))
