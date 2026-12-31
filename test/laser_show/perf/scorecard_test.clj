@@ -507,6 +507,8 @@
    [:chain-4fx (chain four-effects)]
    [:reveal (chain [(effect 901 :reveal {:end 0.5})])]
    [:clip (chain [(effect 905 :clip {:x-min -0.5 :x-max 0.5})])]
+   [:chain-recount (chain [(effect 905 :clip {:x-min -0.5 :x-max 0.5})
+                           (effect 909 :intensity {:amount {:type :point-index :min 0.0 :max 1.0}})])]
    [:chain-spread (chain [(effect 902 :intensity {:amount {:type :sine :min 0.0 :max 1.0 :period 1.0 :spread 1.0}})
                           (effect 903 :translate {:x 0.0 :y {:type :sine :min -0.2 :max 0.2 :period 2.0 :spread 1.0}})])]
    [:chain-knob (chain [(effect 904 :scale {:x-scale {:type :sine :min 0.5 :period 1.0 :max (drive 1.0 1.5)} :y-scale 1.0})])]
@@ -632,7 +634,7 @@
             (is (every? (comp effects/get-effect :effect-id) four-effects) "every effect is registered")
             (is (every? (comp effects/get-effect :effect-id) projector-handlers/DEFAULT_PROJECTOR_EFFECTS) "and the calibration chain's")
             (is (every? :changed? (map by-metric [:chain-1fx :chain-4fx])) "each chain changes the frame")
-            (is (every? :frame? (map by-metric [:chain-1fx :chain-4fx :reveal :clip :chain-spread :chain-knob :calibration :chain-3fx-identity]))
+            (is (every? :frame? (map by-metric [:chain-1fx :chain-4fx :reveal :clip :chain-recount :chain-spread :chain-knob :calibration :chain-3fx-identity]))
                 "each chain takes a packed Frame and gives one, as a preset's frame is")
             (is (zero? (get-in by-metric [:encode :floor :bytes])) "encode writes the session's buffer in place")
             (is (true? (get-in by-metric [:encode :kept?])) "encode's frame starts dark, as every preset's does, so the sanitizer hands it back")
