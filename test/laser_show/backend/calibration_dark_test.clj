@@ -318,6 +318,9 @@
       (is (nil? (me/projector-frame :p (dark-snapshot))))
       (is (nil? (error-message :safety :p))))))
 
+(def ^:private seven-points
+  (frame/from-vectors (points/lit-circle 7)))
+
 (def ^:private failing-effects
   [{:id :test-fails-to-build :name "Test: fails to build" :category :calibration :parameters [] :touches :xy
     :point-kernel (fn [_ _] (throw (ex-info "test: can't be made" {})))}
@@ -325,12 +328,18 @@
     :point-kernel (fn [_ _] 5)}
    {:id :test-fails-at-a-point :name "Test: fails at a point" :category :calibration :parameters [] :touches :xy
     :point-kernel (fn [_ _] (reify PointKernel
-                              (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}])
+                              (run [_ _a _base _idx] (throw (ex-info "test: a point" {})))))}
+   {:id :test-gives-seven-points :name "Test: gives seven points" :category :calibration :parameters []
+    :frame-op (fn [_ _] (fn [_] seven-points))}
+   {:id :test-fails-at-seven :name "Test: fails at seven" :category :calibration :parameters [] :touches :xy
+    :point-kernel (fn [_ {:keys [point-count]}]
+                    (when (= 7 point-count) (throw (ex-info "test: seven points" {}))))}])
 
 (def ^:private failing-reasons
   {:test-fails-to-build "test: can't be made"
    :test-makes-no-stage "Test: makes no stage: its factory made neither nil nor a stage"
-   :test-fails-at-a-point "test: a point"})
+   :test-fails-at-a-point "test: a point"
+   :test-fails-at-seven "test: seven points"})
 
 (defn- with-failing-effects
   [f]
@@ -394,6 +403,8 @@
                ["an add-on's that can't be made" [(fx-item 2 :test-fails-to-build {})] "Test: fails to build"]
                ["an add-on's that makes no stage" [(fx-item 2 :test-makes-no-stage {})] "Test: makes no stage"]
                ["an add-on's that throws at a point" [(fx-item 2 :test-fails-at-a-point {})] "Test: fails at a point"]
+               ["one that can't be made for the count before it"
+                [(fx-item 2 :test-gives-seven-points {}) (fx-item 4 :test-fails-at-seven {}) mirror-item] "Test: fails at seven"]
                ["two" [(fx-item 2 :test-fails-at-a-point {}) mirror-item pin-of-text] "Test: fails at a point, Corner Pin"]
                ["two of one kind" [pin-of-text (assoc pin-of-text :id (java.util.UUID. 23 9))] "Corner Pin"]
                ["one of two pins the user named" [(assoc (fx-item 2 :corner-pin {}) :name "Left mirror") (assoc pin-of-text :name "Balcony pin")] "Balcony pin"]

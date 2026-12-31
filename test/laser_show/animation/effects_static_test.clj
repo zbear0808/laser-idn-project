@@ -9,7 +9,8 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.frame :as frame]
             [laser-show.animation.kernel-run :as kr]
-            [laser-show.backend.output-errors :as output-errors])
+            [laser-show.backend.output-errors :as output-errors]
+            [laser-show.test-support.points :as points])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (use-fixtures :each (fn [f] (output-errors/clear!) (f) (output-errors/clear!)))
@@ -61,6 +62,65 @@
         (is (not (effects/static-chain? [scale] ctx)) "an effect that doesn't say reads time")
         (finally
           (effects/register-effect! def))))))
+
+(defn- run-with-stubs
+  [stubs chain]
+  (doseq [[id stub] stubs]
+    (effects/register-effect! (merge {:id id :name (name id) :category :shape :parameters []} stub)))
+  (try
+    (deref (future (effects/chain-run frame {:effects chain} ctx)) 10000 :hung)
+    (finally (swap! effects/!effect-registry #(apply dissoc % (keys stubs))))))
+
+(def ^:private seven-points (frame/from-vectors (points/lit-circle 7)))
+
+(def ^:private gives-seven {:frame-op (fn [_ _] (fn [_] seven-points))})
+
+(def ^:private dim-by-index (fx 12 :intensity {:amount {:type :point-index :active? true :min 0.0 :max 1.0}}))
+
+(def ^:private seven-dimmed
+  (points/frame-bits (effects/apply-effect-chain seven-points {:effects [dim-by-index]} ctx)))
+
+(deftest a-chain-makes-its-effects-for-the-count-they-meet-test
+  (let [seven (fx 13 :test-static-seven {})
+        later (fx 14 :test-static-later {})
+        dims (reify PointKernel (run [_ a base _idx] (aset a (+ base 2) 0.5)))
+        run (fn [later-stub] (run-with-stubs {:test-static-seven gives-seven :test-static-later later-stub}
+                                             [seven later dim-by-index]))]
+    (testing "one that can't be made for the new count: skipped, the next at its real count, the cause kept"
+      (let [{:keys [out clean? failed error]}
+            (run {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}]
+                                                (when (= 7 point-count) (throw (ex-info "not seven" {}))))})]
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false [later] nil] [clean? failed error]))
+        (is (= "not seven" (get-in (output-errors/snapshot) [(effects/effect-error-key later) :message])))))
+    (testing "one that can't once, then can: drawn, not clean, and the throw says which"
+      (output-errors/clear!)
+      (let [left (atom 1)
+            {:keys [out clean? failed error]}
+            (run {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}]
+                                                (when (and (= 7 point-count) (= 1 (first (swap-vals! left dec))))
+                                                  (throw (ex-info "once" {}))))})]
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false []] [clean? failed]))
+        (is (= "test-static-later couldn't be made for 7 points" (ex-message error)))
+        (is (= {} (output-errors/snapshot)))))
+    (testing "one no longer registered by the time it's made again: skipped, and no hang"
+      (let [{:keys [out clean? failed] :as run}
+            (run-with-stubs {:test-static-seven {:frame-op (fn [_ _] (fn [_]
+                                                                       (swap! effects/!effect-registry dissoc :test-static-later)
+                                                                       seven-points))}
+                             :test-static-later {:touches :rgb :point-kernel (fn [_ _] dims)}}
+                            [seven later dim-by-index])]
+        (is (not= :hung run))
+        (is (= seven-dimmed (points/frame-bits out)))
+        (is (= [false [later]] [clean? failed]))))
+    (testing "one with nothing to do for the first count, last in the chain, runs at the new one"
+      (let [{:keys [out clean?]}
+            (run-with-stubs {:test-static-seven gives-seven
+                             :test-static-later {:touches :rgb :point-kernel (fn [_ {:keys [point-count]}] (when (= 7 point-count) dims))}}
+                            [seven later])]
+        (is (true? clean?))
+        (is (= #{0.5} (into #{} (map #(% 2)) (frame/->vectors out))))))))
 
 (deftest chain-run-says-how-it-ran-test
   (let [chain {:effects [scale colour]}

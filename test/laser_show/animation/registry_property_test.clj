@@ -1,9 +1,9 @@
 (ns laser-show.animation.registry-property-test
-  "Every registered effect, preset and modulator on random in-range params,
-   frames and times: outputs finite and in range, point counts kept, blanked
-   points dark, modulated params inside their declared ranges, per-point
-   modulators the same compiled as interpreted. Exemptions are in the tables.
-   EFFECT_FUZZ_SEED=<seed> for one seed, EFFECT_FUZZ_SEEDS=<n> for 1 to n."
+  "Every registered effect, preset and modulator on random in-range input:
+   outputs finite and in range, counts kept, blanked points dark, modulators
+   alike compiled and interpreted, a chain the bits of one chain an effect.
+   Exemptions are in the tables. EFFECT_FUZZ_SEED=<seed> for one seed,
+   EFFECT_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
@@ -198,6 +198,9 @@
 (def ^:private cuts-lit-lines
   {:clip "adds a point where a lit line crosses its rectangle's edge, and darkens what it hides"})
 
+(def ^:private changes-the-count
+  (merge point-count-exemptions adds-lit-points cuts-lit-lines))
+
 (defn- kept-in-place?
   [in out]
   (loop [in (seq in) out (seq out)]
@@ -248,14 +251,23 @@
       {:problem (str effect-id ": " p)})
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
+(defn- one-chain-each
+  [frame chain ctx]
+  (reduce #(effects/apply-effect-chain %1 {:effects [%2]} ctx) (frame/from-vectors frame) chain))
+
 (defn- chain-problem [{:keys [chain frame ctx]}]
   (output-errors/clear!)
   (try
     (let [out (points/run-chain frame {:effects chain} ctx)
-          p (frame-problem frame out (if (some (comp (merge point-count-exemptions adds-lit-points cuts-lit-lines) :effect-id) chain) :thinned-chain :kept))]
+          p (frame-problem frame out (if (some (comp changes-the-count :effect-id) chain) :thinned-chain :kept))
+          bounded (mapv #(dissoc % :clamp-after?) chain)
+          together (points/run-chain frame {:effects bounded} ctx)
+          apart (one-chain-each frame bounded ctx)]
       (cond
         (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
-        p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}))
+        p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}
+        (not= (points/frame-bits together) (points/frame-bits apart))
+        {:problem (str "the chain " (mapv :effect-id chain) " doesn't draw what its effects draw in one chain each")}))
     (catch Throwable e {:problem (str "the chain threw " (.getName (class e)) ": " (.getMessage e))})
     (finally (output-errors/clear!))))
 
@@ -399,14 +411,32 @@
                      {:effect-id id :params params :frame (random-frame rng) :ctx (timing-ctx rng (configs-in params))}))
                  param-range-problem))))
 
+(defn- random-item
+  [^SplittableRandom rng ids]
+  (let [id (one-of rng ids)
+        effect (effects/get-effect id)]
+    (cond-> {:effect-id id :enabled? true :params (effect-params rng effect)}
+      (and (:transforms-xy? effect) (.nextBoolean rng)) (assoc :clamp-after? false))))
+
+(defn- count-reader
+  [^SplittableRandom rng]
+  (if (.nextBoolean rng)
+    (random-item rng [:trace-fade])
+    {:effect-id :intensity :enabled? true
+     :params {:amount {:type :point-index :active? true :min (uniform rng 0.0 1.0) :max (uniform rng 0.0 1.0)}}}))
+
+(defn- random-chain
+  [^SplittableRandom rng ids]
+  (let [chain (vec (repeatedly (inc (.nextInt rng 3)) #(random-item rng ids)))]
+    (if (zero? (.nextInt rng 3))
+      (-> [(random-item rng (vec (sort (keys changes-the-count))))] (into chain) (conj (count-reader rng)))
+      chain)))
+
 (deftest every-chain-keeps-its-output-in-range-test
   (let [ids (vec (sort (map :id (effects/list-effects))))]
     (check-all "chain"
                (fn [^SplittableRandom rng]
-                 (let [chain (vec (for [_ (range (inc (.nextInt rng 3)))
-                                        :let [id (one-of rng ids)]]
-                                    (cond-> {:effect-id id :enabled? true :params (effect-params rng (effects/get-effect id))}
-                                      (and (:transforms-xy? (effects/get-effect id)) (.nextBoolean rng)) (assoc :clamp-after? false))))]
+                 (let [chain (random-chain rng ids)]
                    {:chain chain
                     :frame (random-frame rng)
                     :ctx (timing-ctx rng (mapcat (comp configs-in :params) chain))}))
