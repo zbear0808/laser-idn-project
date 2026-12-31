@@ -83,12 +83,10 @@
 (def ^:private ^:const subdivide-room
   8)
 
-(defmacro ^:private add-moved!
-  [b io move! idx clamp?]
-  `(let [^Builder b# ~b ^"[D" io# ~io clamp?# ~clamp?]
-     (.invokePrim ~(with-meta move! {:tag 'clojure.lang.IFn$OLO}) io# (long ~idx))
-     (.add b# (t/bound-xy (aget io# 0) clamp?#) (t/bound-xy (aget io# 1) clamp?#)
-           (aget io# 2) (aget io# 3) (aget io# 4))))
+(defn- add-bounded!
+  [^Builder b ^doubles io clamp?]
+  (.add b (t/bound-xy (aget io 0) clamp?) (t/bound-xy (aget io 1) clamp?)
+        (aget io 2) (aget io 3) (aget io 4)))
 
 (defn- steps-to
   ^long [^doubles a ^long qa ^double step]
@@ -103,7 +101,7 @@
   "Frame f with points, in its colour, every step or less before each lit point
    far from the one before (none before the first or beside a non-finite x or
    y), each moved by (move! io idx) as point-kernel moves it: one pass."
-  [^Frame f step move! clamp?]
+  [^Frame f step ^clojure.lang.IFn$OLO move! clamp?]
   (let [^doubles a (.-a f)
         n (.-n f)
         step (double step)
@@ -122,9 +120,11 @@
               (aset io 0 (+ ax (* t dx)))
               (aset io 1 (+ ay (* t dy)))
               (System/arraycopy a (+ qa 2) io 2 3)
-              (add-moved! b io move! (+ idx j) clamp?)))
+              (.invokePrim move! io (+ idx j))
+              (add-bounded! b io clamp?)))
           (System/arraycopy a qa io 0 5)
-          (add-moved! b io move! (+ idx (Math/max 0 (dec k))) clamp?)
+          (.invokePrim move! io (+ idx (Math/max 0 (dec k))))
+          (add-bounded! b io clamp?)
           (recur (inc i) (+ idx (Math/max 1 k))))
         (.build b)))))
 

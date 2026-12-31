@@ -9,7 +9,7 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn- intensity-kernel [params ctx]
-  (effects/with-params [params ctx] [amount]
+  (let [amount (effects/make-param-resolver :amount params ctx)]
     (if (effects/constant-one? amount)
       kr/clamp-rgb-kernel
       (effects/kernel [a base idx] {:at [amount]}
@@ -42,7 +42,7 @@
   :point-kernel blackout-kernel})
 
 (defn- threshold-kernel [params ctx]
-  (effects/with-params [params ctx] [threshold]
+  (let [threshold (effects/make-param-resolver :threshold params ctx)]
     (effects/kernel [a base idx] {:rgb [r g b] :at [threshold]}
       (when (< (Math/max (Math/max r g) b) threshold)
         (k/zero-rgb! a base)))))
@@ -75,19 +75,21 @@
                      (if (= time-unit :seconds)
                        (time/get-seconds-from-context timing-ctx)
                        (time/get-beats-from-context timing-ctx))
-                     0.0)]
-    (effects/with-params [params ctx] [period tail-length min-brightness]
-      (effects/kernel [a base idx] {:at [period tail-length min-brightness]}
-        (let [cycle-length (+ 1.0 tail-length)
-              head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
-              pos (/ (double idx) (max 1.0 (dec (double point-count))))
-              effective-pos (double (if (= direction :reverse) (- 1.0 pos) pos))
-              distance (- head-pos effective-pos)
-              intensity (if (and (>= distance 0.0) (<= distance tail-length))
-                          (let [t (if (pos? tail-length) (/ distance tail-length) 0.0)]
-                            (+ min-brightness (* (- 1.0 min-brightness) (calculate-fade wave-shape t))))
-                          min-brightness)]
-          (k/scale-rgb! a base intensity))))))
+                     0.0)
+        period (effects/make-param-resolver :period params ctx)
+        tail-length (effects/make-param-resolver :tail-length params ctx)
+        min-brightness (effects/make-param-resolver :min-brightness params ctx)]
+    (effects/kernel [a base idx] {:at [period tail-length min-brightness]}
+      (let [cycle-length (+ 1.0 tail-length)
+            head-pos (u/mod-double (/ (* time-value cycle-length) (max 0.001 period)) cycle-length)
+            pos (/ (double idx) (max 1.0 (dec (double point-count))))
+            effective-pos (double (if (= direction :reverse) (- 1.0 pos) pos))
+            distance (- head-pos effective-pos)
+            intensity (if (and (>= distance 0.0) (<= distance tail-length))
+                        (let [t (if (pos? tail-length) (/ distance tail-length) 0.0)]
+                          (+ min-brightness (* (- 1.0 min-brightness) (calculate-fade wave-shape t))))
+                        min-brightness)]
+        (k/scale-rgb! a base intensity)))))
 
 (effects/register-effect!
  {:id :trace-fade

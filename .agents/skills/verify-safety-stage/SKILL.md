@@ -93,7 +93,7 @@ Every finding is fixed, so it must print:
 | FS8 | 0 lit points of a show and of the test pattern under "Its calibration failed at Corner Pin, so it stays dark"; 2 once the pin is off |
 | FS9 | 0 lit points for each of four misshapen calibrations, an error while nothing plays too; 2 once it is `{:items []}` |
 
-Sync: `1ac6ea8bf` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
+Sync: `281ab7bc2` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
 Covers: `src/laser_show/backend/multi_engine.clj`, `src/laser_show/animation/safety.clj` (normalize and apply-safety), `src/laser_show/idn/frame_rules.clj`,
   `src/laser_show/animation/effects.clj` (make-effect-stage and chain-run), `src/laser_show/animation/kernel.clj` and `src/laser_show/animation/kernel_run.clj` (what a run reads and sets), `src/laser_show/animation/frame.clj` (finite-at?, the zone's and the sanitizer's finite check), `src/laser_show/animation/test_pattern.clj`,

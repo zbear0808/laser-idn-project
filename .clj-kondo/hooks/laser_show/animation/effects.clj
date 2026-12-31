@@ -1,15 +1,6 @@
 (ns hooks.laser-show.animation.effects
   (:require [clj-kondo.hooks-api :as api]))
 
-(defn with-params [{:keys [node]}]
-  (let [[_ args syms & body] (:children node)]
-    {:node (api/list-node
-            (list* (api/token-node 'let)
-                   (api/vector-node
-                    (mapcat (fn [sym] [sym (api/list-node (list* (api/token-node 'do) (:children args)))])
-                            (:children syms)))
-                   body))}))
-
 (defn- option [opts k]
   (some (fn [[kn v]] (when (= k (api/sexpr kn)) v))
         (partition 2 (:children opts))))
