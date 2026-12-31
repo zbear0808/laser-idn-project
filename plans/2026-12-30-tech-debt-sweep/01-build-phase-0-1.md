@@ -85,6 +85,7 @@ Phases 2 and 3. Don't build the "full" version where a check named a smaller one
 - **Answered by the owner (2026-12-30), built:** the editor stays open on the empty cell when Undo takes back the first item, name or trigger mode of a slot opened empty (`events/cell_editors.clj`). One opened on a cell that already held something still closes when Undo takes the cell.
 
 - A key whose release was lost, then pressed again and really held, keeps its first press's hold limit, so it can go off early. It fails dark, and While-held keys do the same (`review-holds-2.md`).
+- `hello-test/scan-finds-units-over-loopback-test` went red once in a full run (2026-12-30, another JVM busy): it found neither fake DAC in its real 500 ms. Green 5 of 5 alone, in the next full run and in CI. Likely timing, not proved; if it comes back, give the scan a longer window.
 - A second window says its settings aren't saved only on the Projectors tab, not in Settings (`files`; D10's wording is met).
 - `events/core.clj` is at 1,001 lines; its file effects are the part to move out (tech-debt 04).
 
