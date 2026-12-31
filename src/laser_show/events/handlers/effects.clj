@@ -137,6 +137,7 @@
     {:state (update-in state [:ui :dialogs :effect-chain-editor] merge
                        {:open? true
                         :cell (grid/key-id k)
+                        :opened-empty? (grid/empty-chain? (grid/chain state k))
                         :col col
                         :row row
                         :active-bank-tab (get-in domains/ui-initial [:dialogs :effect-chain-editor :active-bank-tab])

@@ -1,0 +1,42 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:projectors {},
+ :virtual-projectors {},
+ :zone-groups
+ {:beyond-zone-1
+  {:id :beyond-zone-1,
+   :name "Zone 1",
+   :color "#4A90D9",
+   :description
+   "Part 1 of cues split across zones. Rename it as you like."},
+  :beyond-zone-3
+  {:id :beyond-zone-3,
+   :name "Zone 3",
+   :color "#4A90D9",
+   :description
+   "Part 3 of cues split across zones. Rename it as you like."},
+  :beyond-zone-2
+  {:id :beyond-zone-2,
+   :name "Zone 2",
+   :color "#4A90D9",
+   :description
+   "Part 2 of cues split across zones. Rename it as you like."},
+  :crowd
+  {:id :crowd,
+   :name "Crowd Scanning",
+   :description "Lasers set to Scans the audience",
+   :color "#E67E22"},
+  :graphics
+  {:id :graphics,
+   :name "Graphics",
+   :description "Graphics-specific projectors",
+   :color "#9B59B6"},
+  :beyond-zone-4
+  {:id :beyond-zone-4,
+   :name "Zone 4",
+   :color "#4A90D9",
+   :description
+   "Part 4 of cues split across zones. Rename it as you like."}},
+ :rig {:order [], :middle :split, :split-width 0.75}}

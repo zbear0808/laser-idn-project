@@ -62,6 +62,69 @@ Beams (BEYOND's Shape in beam mode), Parametric Images and stored frames play as
 
 The 82 cues with a Parametric Image are stand-ins drawn from its settings: one that follows a live channel stays at its saved value, random dots have places of their own, and on a few an effect is left out. `Fake Blackout` is a black beam, so it draws nothing. The 98 cues that didn't convert use what the converter can't map: key values that follow live channels, 3-D turns and twists, scrolling text, a clock. The converter's `cues.csv` names each one's reasons.
 
+## Split across zones
+
+`split/` holds 47 more examples, under File > Open Example > Split Across Zones and in the file browser (`laser-show.state.examples/split-examples`). Each has the cues of one BEYOND page whose repeated parts (one part shifted, mirrored, turned, recoloured, delayed or moving differently from another) go to zones of their own: 491 cues. Two parts draw on Left and Right. More draw on the groups Zone 1 to Zone 8, which hold no laser until you add one. Each zone's parts are in a group whose only effect, a Translate, centres them; turned off, they are where BEYOND drew them. Parts with no copy follow the cue's target.
+
+`proj-beyond-fb` at `ba1e519` made them from both workspaces above:
+
+```bash
+./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn _temp/extracted-workspace-2193 "OUT/Stock workspace (split)" --base-shapes --split copies --target <this checkout>
+./.venv/bin/python -m beyond58.formats.cli convert-workspace-idn _temp/extracted-keyboard "OUT/Keyboard workspace (split)" --base-shapes --split copies --target <this checkout>
+```
+
+`(laser-show.example-import/add-split! OUT)` then exported each page's split cues, at their cells, leaving out the cues that weren't split. The last five pages are the owner's own; the stock pages come from the stock workspace, which splits the same cues as the keyboard workspace's copies of them. A cue has its unsplit example's name where that example has a cue at the cell, else BEYOND's (`Cue 48`), with a number after a name used twice.
+
+| Folder | BEYOND page | Cues |
+|---|---|---:|
+| `split/sheets-1` | Sheets 1 | 27 |
+| `split/sheets-2` | Sheets 2 | 7 |
+| `split/waves-1` | Waves 1 | 14 |
+| `split/waves-2` | Waves 2 | 2 |
+| `split/cones-1` | Cones 1 | 18 |
+| `split/cones-2` | Cones 2 | 7 |
+| `split/boxes-1` | Boxes 1 | 20 |
+| `split/boxes-2` | Boxes 2 | 7 |
+| `split/fans-of-beams-1` | Fans of Beams 1 | 20 |
+| `split/fans-of-beams-2` | Fans of Beams 2 | 6 |
+| `split/hot-beams-1` | Hot Beams 1 | 20 |
+| `split/hot-beams-2` | Hot Beams 2 | 11 |
+| `split/keys-2` | Keys 2 | 8 |
+| `split/keys-3` | Keys 3 | 8 |
+| `split/mixed-1` | Mixed 1 | 32 |
+| `split/mixed-2` | Mixed 2 | 26 |
+| `split/classic-statics` | Classic Statics | 19 |
+| `split/simples` | Simples | 10 |
+| `split/simples-texture` | Simples Texture | 10 |
+| `split/simples-lined-points` | Simples Lined Points | 10 |
+| `split/simples-point` | Simples Point | 10 |
+| `split/waves-bcp-1` | Waves BCP 1 | 1 |
+| `split/sheets-bcp-1` | Sheets BCP 1 | 12 |
+| `split/sheets-bcp-2` | Sheets BCP 2 | 8 |
+| `split/sheets-bcp-3` | Sheets BCP 3 | 4 |
+| `split/waves-bcp-2` | Waves BCP 2 | 2 |
+| `split/spokes-bcp-1` | Spokes BCP 1 | 9 |
+| `split/spokes-bcp-2` | Spokes BCP 2 | 6 |
+| `split/points-bcp-1` | Points BCP 1 | 4 |
+| `split/points-bcp-2` | Points BCP 2 | 6 |
+| `split/points-bcp-3` | Points BCP 3 | 2 |
+| `split/mixed-3-bcp` | Mixed 3 (BCP) | 17 |
+| `split/brush-beams` | Brush Beams | 6 |
+| `split/brush-beams-2` | Brush Beams 2 | 9 |
+| `split/brush-gobos` | Brush Gobos | 13 |
+| `split/bckgrnds-3` | Bckgrnds 3 | 2 |
+| `split/abstracts-2` | Abstracts 2 | 2 |
+| `split/abstracts-3` | Abstracts 3 | 17 |
+| `split/brush-abstracts-1` | Brush Abstracts 1 | 8 |
+| `split/brush-abstracts-2` | Brush Abstracts 2 | 4 |
+| `split/brush-abstracts-3` | Brush Abstracts 3 | 4 |
+| `split/brush-abstracts-bonus` | Brush Abstracts Bonus | 1 |
+| `split/nice-lasers` | Nice Lasers | 5 |
+| `split/vox` | Vox | 20 |
+| `split/keyboard` | Keyboard | 9 |
+| `split/live-control` | Live Control | 17 |
+| `split/auto-cues` | Auto Cues | 11 |
+
 ## Cue names
 
 BEYOND's own names for these cues are placeholders: its cue number (`Cue 01`, `Cue 09`, …), or `28` and `36` on Abstracts 2. The names they have here were given from what each cue draws in this app, from a contact sheet of the converted cue over its first eight beats (`laser-show.test-support.contact-sheet`), and are kept in `laser-show.example-import/names`; each example's names are unique. The first conversion dropped the waves and palettes of a cue's layers and Shapes, so many cues drew the same still line or ring and had names made up to tell them apart; with their motion and colour back, those were named again from what they now do (below). The default show keeps its names, except three whose cue no longer draws what the name says. Classic Statics keeps BEYOND's names, which are real ones, except seven: the second Diagonal, Rectangle and Squiggle get a word that tells them apart, `4  Boxes` loses its doubled space, and the three cues this conversion added draw a plain square, the same square, and a diagonal (the waves that made BEYOND's Flower 2, Soft Star and Lazy Curve are still omitted), so they are named for that. Cells are the example's `[col row]`, on the app's 8 columns.
