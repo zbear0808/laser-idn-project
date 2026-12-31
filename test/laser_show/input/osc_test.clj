@@ -6,7 +6,10 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
-            [laser-show.input.store :as store]))
+            [laser-show.input.store :as store]
+            [overtone.osc.peer :as peer])
+  (:import [java.net BindException DatagramSocket]
+           [java.nio.channels DatagramChannel]))
 
 (use-fixtures :each
   (fn [t]
@@ -211,3 +214,35 @@
   (is (= [:trigger] (mapv :type (osc/osc-msg->events (input-fixtures/osc-msg "/x" (float 1.0) "label") {}))) "after a number, text is ignored")
   (is (= [20] (mapv :control (osc/osc-msg->events (input-fixtures/osc-msg "/xy/1" (float 0.5) "label") osc/default-mappings)))
       "an XY pad's y that is text moves only x"))
+
+(defn- threads-now [] (set (keys (Thread/getAllStackTraces))))
+
+(defn- listening?
+  [^Thread thread]
+  (some #(re-find #"listen_loop" (.getClassName ^StackTraceElement %)) (.getStackTrace thread)))
+
+(deftest a-try-at-a-busy-port-leaves-nothing-behind-test
+  (with-open [holder (DatagramSocket. 0)]
+    (let [port (.getLocalPort holder)
+          before (threads-now)
+          started #(remove before (threads-now))
+          fails? #(is (thrown? BindException (osc/open-server! port identity)))]
+      (testing "a port another program holds: no thread is started"
+        (dotimes [_ 30] (fails?))
+        (is (empty? (started))))
+      (testing "taken between the check and the bind: the listening thread is over when the try is, and the socket closed"
+        (let [peers (atom [])
+              make peer/peer]
+          (with-redefs-fn {#'osc/check-free! (fn [_])
+                           #'peer/peer (fn [& args] (let [p (apply make args)] (swap! peers conj p) p))}
+            #(dotimes [_ 5] (fails?)))
+          (is (= 5 (count @peers)))
+          (is (not-any? #(.isOpen ^DatagramChannel (:chan %)) @peers))
+          (is (not-any? #(.isAlive ^Thread (:listen-thread %)) @peers))
+          (is (not-any? listening? (started)))
+          (is (not-any? #(deref (:running? %)) @peers) "the sending thread ends at its next poll, within 10 s")))
+      (testing "the port free again: it opens"
+        (.close holder)
+        (let [server (osc/open-server! port identity)]
+          (is (= port (.getLocalPort (.socket ^DatagramChannel (:chan server)))))
+          (osc/close-server! server))))))

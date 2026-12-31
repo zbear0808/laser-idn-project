@@ -127,6 +127,16 @@
     (is (= {:state :running :bpm 128.0 :command :start}
            (:clock (fx/sub-ctx ctx input-subs/midi-clock-settings))))))
 
+(deftest links-switch-shows-the-tempo-source-chosen-test
+  (doseq [[source on?] [[:link true] [:midi-clock false] [:manual false]]]
+    (is (= {:sync-enabled? on? :beat-sync? false :link-bpm 128.0}
+           (-> (assoc-in base-state [:config :tempo-source] source)
+               (assoc-in [:config :link] {:beat-sync? false :sync-enabled? (not on?)})
+               (assoc-in [:backend :link] {:link-bpm 128.0})
+               context
+               (fx/sub-ctx input-subs/link-status)))
+        (str source ", whatever a settings file says of :sync-enabled?"))))
+
 (deftest djlink-decks-say-what-each-deck-gives-test
   (let [opener #uuid "00000000-0000-4000-8000-000000000001"
         unnamed {:precise? false :metadata? false :beats? false}

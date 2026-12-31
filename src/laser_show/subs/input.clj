@@ -150,9 +150,9 @@
   "Link's settings ([:config :link]), :sync-enabled?, whether Link is the
    tempo source chosen, and its connection's state ([:backend :link])."
   [context]
-  (merge {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}
-         (fx/sub-val context get-in [:config :link])
-         (fx/sub-val context ex/link-data)))
+  (merge (fx/sub-val context get-in [:config :link])
+         (fx/sub-val context ex/link-data)
+         {:sync-enabled? (= :link (fx/sub-val context get-in [:config :tempo-source]))}))
 
 (defn djlink-status
   "The CDJ network for Settings: [:config :djlink]'s :enabled? and

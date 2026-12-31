@@ -1,11 +1,9 @@
 (ns laser-show.events.handlers.input
   "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
-   learn attempt at a time in [:ui :input-learn]. A device action is a request
-   to input.devices with an id; only the latest's result counts. Settings writes
-   [:config :midi|:osc|:gamepad|:keyboard] (settings.edn's). The worker opens
-   what they name whenever it can, and says what changed in
-   :input/devices-checked, which writes no setting; :input/sync, at start, asks
-   for the first check."
+   learn attempt at a time in [:ui :input-learn]. A device action is a request to input.devices with an
+   id; only the latest's result counts. Settings writes [:config :midi|:osc|:gamepad|:keyboard]. The
+   worker opens what they name whenever it can, and says what changed in :input/devices-checked, which
+   writes no setting; :input/sync, at start, asks for the first check."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.input.store :as store]

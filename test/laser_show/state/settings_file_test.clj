@@ -122,6 +122,9 @@
                           [{:enabled? nil :devices ["Pad" 7] :channel-filter "1"} {:enabled? "true" :port 70000 :address-mappings "x"}]
                           [{:channel-filter [##Inf]} {:port "9000"}]]]
         (is (= (select-keys (sf-live {}) [:midi :osc]) (select-keys (sf-live {:midi midi :osc osc}) [:midi :osc])) (pr-str midi osc))))
+    (testing "a key the app doesn't know is dropped"
+      (doseq [device [:midi :osc :gamepad :keyboard :link :djlink :timecode]]
+        (is (= (sf-live {}) (sf-live {device {:sync-enabled? false}})) (str device))))
     (testing "MIDI's and OSC's: a channel list is a set, and a mapping that isn't one is dropped, the others kept"
       (is (= #{1 2} (get-in (sf-live {:midi {:channel-filter [1 2]}}) [:midi :channel-filter])))
       (is (= {:enabled? true :port 9100 :address-mappings {"/fader1" {:type :control-change :control 1}}}

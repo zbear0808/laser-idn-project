@@ -140,16 +140,20 @@
   [[:midi :enabled?] [:osc :enabled?] [:gamepad :enabled?] [:keyboard :enabled?]
    [:link :auto-connect?] [:link :beat-sync?]])
 
+(def ^:private setting-maps [:midi :osc :gamepad :keyboard :link :djlink :timecode])
+
 (def ^:private tempo-sources #{:manual :link :midi-clock})
 
 (defn clean-settings
   "config ([:config]) with each input setting Settings couldn't have made at its value in
-   defaults, an OSC mapping that isn't one dropped, and Link's latency in its range."
+   defaults, a key defaults doesn't have and an OSC mapping that isn't one dropped, and Link's
+   latency in its range."
   [config defaults]
   (let [checked (fn [config path valid?]
                   (cond-> config
                     (not (valid? (get-in config path))) (assoc-in path (get-in defaults path))))]
-    (-> (reduce #(checked %1 %2 boolean?) config switches)
+    (-> (reduce #(update %1 %2 select-keys (keys (get defaults %2))) config setting-maps)
+        (as-> known (reduce #(checked %1 %2 boolean?) known switches))
         (checked [:tempo-source] tempo-sources)
         (update-in [:midi :devices] saved-midi-inputs)
         (checked [:midi :channel-filter] channel-filter?)

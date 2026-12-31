@@ -268,8 +268,8 @@
 
 (defn read-loop!
   "Read line in 256-frame chunks, calling (on-chunk samples frames end-ns) with each (end-ns: now less
-   the audio still queued in the line, at most its buffer), until running? is false or the read ends.
-   Blocks on the read: close-line! ends it."
+   the audio still queued in the line, at most its buffer), until running? is false or the read ends;
+   throws when it fails. Blocks on the read: close-line! ends it."
   [{:keys [^TargetDataLine line channels sample-rate]} on-chunk running?]
   (let [frame-bytes (* 2 (long channels))
         buffer-bytes (.getBufferSize line)
@@ -291,7 +291,7 @@
               (recur)))))
       (catch Exception e
         (when @running?
-          (log/warn "LTC audio input stopped:" (ex-message e)))))))
+          (throw e))))))
 
 (defonce ^:private !state (atom initial-decoder))
 
@@ -318,6 +318,13 @@
    laser-show.input.timecode-hub."
   []
   @!state)
+
+(defn reopened!
+  "The same input opens again: decode afresh, but keep the position heard
+   before, which freewheels until the input gives another."
+  []
+  (swap! !state #(merge initial-decoder
+                        (select-keys % [:level :synced? :heard-ns :anchor-ns :anchor-seconds :fps :tc :direction]))))
 
 (defn reset-decoder!
   "Forget everything received: a newly opened line, and tests."
