@@ -736,7 +736,7 @@
           (ui/wait-for! #(= was (angles)))))
       (testing "set differently, it keeps its switch and ✕ only"
         (events/write-state! assoc-in (show-path :items 1 :effects 0 :params :angle) 45.0)
-        (ui/wait-for! #(ui/visible? "#timeline-device-differs-0"))
+        (ui/wait-for! #(= "Angle (degrees) is set differently. Select one clip to edit it." (ui/node-text "#timeline-device-differs-0")))
         (ui/click! robot "#timeline-device-enabled-0")
         (ui/wait-for! #(= [false false] (mapv :enabled? (fxs))))
         (ui/click! robot "#timeline-device-remove-0")

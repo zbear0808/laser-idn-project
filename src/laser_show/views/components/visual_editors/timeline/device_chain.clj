@@ -21,7 +21,6 @@
             [laser-show.timeline.region :as region]
             [laser-show.timeline.shared-effects :as shared-effects]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.waves :as waves]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -188,15 +187,12 @@
   [effect]
   (cond-> ["tl-device"] (not (:enabled? effect true)) (conj "tl-device-off")))
 
-(def ^:private differs-text
-  "Set differently, or automated. Select one clip to edit it.")
-
 (defn- mover-marks
-  [{:keys [effect shared-with editable?]}]
+  [{:keys [effect why]}]
   (let [{:keys [curves overridden keyframes? modulators]} (waves/movers effect)
         counted (fn [n one many] (if (= 1 n) one (str n " " many)))]
-    (if (and shared-with (not editable?))
-      [["≠" differs-text]]
+    (if why
+      [["≠" why]]
       (cond-> []
         (pos? curves) (conj [(str "● " curves) (counted curves "1 parameter plays a curve" "parameters play curves")])
         (pos? overridden) (conj ["○" (counted overridden "1 curve is overridden by hand" "curves are overridden by hand")])
@@ -230,7 +226,7 @@
                             :tooltip {:fx/type :tooltip :text text}}]}))}))
 
 (defn- effect-card
-  [{:keys [fx/context show-id target idx n effect owner-id item-path effect-path within shared-with editable?] :as card}]
+  [{:keys [fx/context show-id target idx n effect owner-id item-path effect-path within shared-with why] :as card}]
   (let [group? (chains/group? effect)
         effect-def (effect-def-of context effect)
         track? (= :track (:kind target))
@@ -276,12 +272,12 @@
                       (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
                                     :on-action (copies-op card {:op :remove-effect})}))])}
       (cond
-        (not (or alone? editable?))
+        why
         {:fx/type :label
          :id (str "timeline-device-differs-" idx)
          :style-class "field-label"
          :wrap-text true
-         :text differs-text}
+         :text why}
 
         effect-def
         {:fx/type param-editor/effect-parameter-editor
@@ -415,7 +411,7 @@
                            :text (if title (str "EFFECTS · " title) "EFFECTS")}]
                    (next cards) (conj (fold-all-button show-id (mapv :effect cards) folded-cards)))}
       (cond
-        (or (nil? title) (and (= :clips kind) (empty? (region/clips-to-edit cue nil (:ids target) nil takes/takes-effects?))))
+        (or (nil? title) (and (= :clips kind) (empty? (region/effect-takers cue (:ids target)))))
         (hint "Select a clip, a track or a folder to see its effects.")
 
         (and (= :clips kind) (empty? cards))
