@@ -29,7 +29,8 @@
 
 (defn- select-midi
   [state]
-  (select-keys (input-status/midi-state state) [:enabled? :pulled-devices]))
+  {:enabled? (input-status/midi-enabled? (input-status/midi-state state))
+   :missing-devices (input-status/missing-midi-inputs state)})
 
 (defn- select-djlink
   [state]
@@ -37,7 +38,7 @@
 
 (defn live-problems
   "The rows of what is wrong now (status.problems), gone when it is put right: the
-   lasers', a pulled MIDI input's, the CDJ network's, the rig file's and Check rig's."
+   lasers', a missing MIDI input's, the CDJ network's, the rig file's and Check rig's."
   [context]
   (into [] cat
         [(problems/output-rows (merge (select-keys (fx/sub-ctx context lasers) [:order :cards])

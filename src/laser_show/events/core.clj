@@ -833,6 +833,7 @@
     :link/connect effect-link-connect
     :show-clock/read effect-show-clock-read
     :input/sync-learn effect-sync-learn
+    :input/check-devices (device-request :check)
     :input/midi-list (device-request :midi/list)
     :input/midi-connect (device-request :midi/connect)
     :input/midi-disconnect (device-request :midi/disconnect)

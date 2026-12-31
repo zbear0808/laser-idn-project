@@ -92,7 +92,7 @@
 (deftest a-saved-input-that-is-absent-is-forgotten-by-a-click-test
   (let [midi-status #(get-in (state/get-raw-state) [:backend :input :midi])
         saved #(get-in (state/get-raw-state) [:config :midi :devices])
-        note "Not found or in use: tried again at each start"]
+        note "Unplugged: connects when it is back"]
     (with-redefs [midi/list-devices (constantly [(input-fixtures/midi-source "Keys")])]
       (events/write-state! assoc-in [:config :midi :devices] #{"Keys" "Pad"})
       (events/dispatch! {:event/type :input/sync})

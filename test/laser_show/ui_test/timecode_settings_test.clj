@@ -72,7 +72,7 @@
   (list-ltc! [{:name "USB Audio" :channels 2} {:name "Built-in Microphone" :channels 1}])
   (ui/select! (ui/robot) "#timecode-ltc-device" "USB Audio")
   (ui/wait-for! #(= "USB Audio" (get-in (timecode) [:ltc :device])))
-  (ui/assert-text! "#timecode-ltc-error" "Could not open the audio input USB Audio")
+  (ui/assert-text! "#timecode-ltc-error" "The audio input USB Audio isn't there")
   (ui/select! (ui/robot) "#timecode-ltc-channel" "Channel 2")
   (ui/wait-for! #(= 1 (get-in (timecode) [:ltc :channel])))
   (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:backend :input :ltc :requests :line])))

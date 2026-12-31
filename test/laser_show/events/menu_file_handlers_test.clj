@@ -194,9 +194,9 @@
     (is (= test-file (get-in opened [:project :current-file])) "the show opened")
     (doseq [k [:osc :djlink :midi :timecode :window]]
       (is (= (get-in current [:config k]) (get-in opened [:config k])) (str k " as before the Open")))
-    (is (empty? (filter #{:input/sync :djlink/sync :timecode/sync}
+    (is (empty? (filter #{:input/sync :djlink/sync}
                         (map :event/type (cons (:dispatch effects) (:dispatch-n effects))))))
-    (is (not-any? #(contains? effects %) [:input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
+    (is (not-any? #(contains? effects %) [:input/check-devices :input/osc-start :input/midi-connect :djlink/start :input/ltc-open])
         "no listener, network or audio input is opened")))
 
 (deftest open-pipeline-test

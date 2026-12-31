@@ -1,8 +1,8 @@
 (ns laser-show.input.devices
   "Owns the MIDI inputs, the OSC server and the LTC audio line; app state holds only their status, which
    comes back as events through the asking effect's dispatch fn. One worker thread (input-devices) runs
-   submit!'s requests one at a time, and lists the inputs every plug-check-ms while a MIDI one is connected.
-   The registry holds what is open, and whoever takes an entry out closes it. release! closes all and
+   submit!'s requests one at a time, and every plug-check-ms opens what [:config] names and isn't open
+   (input.status/wanted-devices); only a request, or an input that went, closes one. The registry holds what is open, and whoever takes an entry out closes it. release! closes all and
    drops requests until open!."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -15,15 +15,17 @@
             [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.status.words :as words])
-  (:import [java.util.concurrent RejectedExecutionException ScheduledFuture ScheduledThreadPoolExecutor
-            ThreadFactory TimeUnit]))
+  (:import [java.util.concurrent RejectedExecutionException ScheduledThreadPoolExecutor ThreadFactory TimeUnit]))
 
 (def plug-check-ms
-  "How often the worker lists the MIDI inputs, while one is connected, to
-   find one pulled out or plugged in again."
+  "How often the worker checks that what the settings name is open, and that
+   the open MIDI inputs are still there."
   3000)
 
-(def ^:private nothing-open {:midi {} :osc nil :ltc nil :pulled #{} :refused #{} :plug-check nil})
+(def ^:private nothing-open
+  {:midi {} :osc nil :ltc nil
+   :failed {:midi #{} :osc #{} :ltc #{} :check #{}}
+   :midi-told? false :checking? false})
 
 (defonce ^{:private true}
   !registry
@@ -54,6 +56,19 @@
       (swap! !registry f)
       true)))
 
+(defn- failed
+  [kind]
+  (get-in @!registry [:failed kind]))
+
+(defn- settle!
+  [generation kind still failures]
+  (let [before (failed kind)
+        now (into (set still) (keys failures))]
+    (doseq [[k {:keys [why]}] failures :when (not (contains? before k))]
+      (log/warn why))
+    (keep! generation #(assoc-in % [:failed kind] now))
+    (not= before now)))
+
 (defn- take-inputs!
   [names]
   (let [[old _] (swap-vals! !registry update :midi #(if names (apply dissoc % names) {}))]
@@ -81,114 +96,98 @@
 
 (defn- midi-inputs
   []
-  (let [{:keys [midi pulled]} @!registry]
-    {:connected-devices (set (keys midi)) :pulled-devices pulled}))
+  {:connected-devices (set (keys (:midi @!registry)))})
+
+(defn- open-input!
+  [{input-name :name :as source} generation]
+  (when-not (u/seek #(identical? (:device source) (:device %)) (vals (:midi @!registry)))
+    (let [token (Object.)
+          [on-short on-sysex] (input-handlers input-name token)]
+      (run! midi/close-input! (take-inputs! [input-name]))
+      (try
+        (let [midi-in (midi/open-input! source on-short on-sysex)]
+          (if (keep! generation #(assoc-in % [:midi input-name] (assoc midi-in :token token)))
+            (log/info "Connected to MIDI input" input-name)
+            (midi/close-input! midi-in))
+          nil)
+        (catch Exception e
+          (let [text (str "Could not connect to MIDI input " input-name ": ")]
+            {:error (str text (u/error-text e)) :why (str text (ex-message e))}))))))
 
 (defn- connect-source!
-  [source generation]
-  (let [input-name (:name source)]
-    (if (u/seek #(identical? (:device source) (:device %)) (vals (:midi @!registry)))
-      nil
-      (let [token (Object.)
-            [on-short on-sysex] (input-handlers input-name token)]
-        (run! midi/close-input! (take-inputs! [input-name]))
-        (try
-          (let [midi-in (midi/open-input! source on-short on-sysex)]
-            (if (keep! generation #(-> %
-                                       (assoc-in [:midi input-name] (assoc midi-in :token token))
-                                       (update :pulled disj input-name)))
-              (log/info "Connected to MIDI input" input-name)
-              (midi/close-input! midi-in))
-            nil)
-          (catch Exception e
-            (when-not (contains? (:refused @!registry) input-name)
-              (log/warn "Could not connect to MIDI input" input-name ":" (ex-message e)))
-            (str "Could not connect to MIDI input " input-name ": " (u/error-text e))))))))
-
-(defn- connect-named!
-  [sources device-name generation]
-  (if-let [source (midi/find-device sources device-name)]
-    (connect-source! source generation)
-    (str "MIDI input " device-name " not found")))
-
-(defn- not-found
-  [device-names]
-  (let [one? (= 1 (count device-names))]
-    (str (if one? "Saved MIDI input " "Saved MIDI inputs ") (str/join ", " device-names) " not found. To forget "
-         (if one? "it, click Disconnect on its row" "them, click Disconnect on their rows")
-         " in Settings → MIDI Configuration")))
-
-(defn- connect-saved!
-  [sources device-names generation]
-  (let [{found true absent false} (group-by #(some? (midi/find-device sources %)) device-names)
-        errors (cond-> (into [] (keep #(connect-named! sources % generation)) found)
-                 (seq absent) (conj (not-found absent)))]
-    (when (seq errors)
-      (str/join ". " errors))))
+  [{input-name :name :as source} generation]
+  (let [failure (open-input! source generation)]
+    (settle! generation :midi (disj (failed :midi) input-name) (when failure {input-name failure}))
+    (:error failure)))
 
 (defn- connect!
-  [{:keys [device-name device-names auto?]} generation]
-  (cond
-    device-names (connect-saved! (midi/list-devices) device-names generation)
-    auto? (if-let [source (first (midi/list-devices))]
-            (connect-source! source generation)
-            "No MIDI input to connect to")
-    :else (connect-named! (midi/list-devices) device-name generation)))
+  [{:keys [device-name auto?]} generation]
+  (let [sources (midi/list-devices)
+        source (if auto? (first sources) (midi/find-device sources device-name))]
+    (cond
+      source (connect-source! source generation)
+      auto? "No MIDI input to connect to"
+      :else (str "MIDI input " device-name " not found"))))
 
 (defn- disconnect!
-  [{:keys [device-name all?]}]
-  (let [without #(if all? #{} (disj % device-name))]
-    (swap! !registry #(-> % (update :pulled without) (update :refused without))))
+  [{:keys [device-name all?]} generation]
+  (settle! generation :midi (if all? #{} (disj (failed :midi) device-name)) nil)
   (doseq [midi-in (take-inputs! (when-not all? [device-name]))]
     (midi/close-input! midi-in)
     (log/info "Disconnected from MIDI input" (:name midi-in))))
 
-(defn- check-plugs!
-  [dispatch generation]
-  (when-let [sources (and (worker/current? !runtime generation) (midi/list-devices))]
-    (let [{:keys [midi pulled] :as before} @!registry
-          by-name (into {} (map (juxt :name identity)) (reverse sources))
-          gone (vec (sort (remove by-name (keys midi))))]
-      (when (and (seq gone) (keep! generation #(update % :pulled into gone)))
-        (log/warn "MIDI input gone:" (str/join ", " gone))
-        (run! midi/close-input! (take-inputs! gone)))
-      (let [refused (into #{} (filter #(connect-source! (by-name %) generation)) (filter by-name (sort pulled)))]
-        (when (and (keep! generation #(assoc % :refused refused))
-                   (or (seq gone) (not= refused (:refused before)) (not= pulled (:pulled @!registry))))
-          (dispatch (merge {:event/type :input/midi-plugged :gone gone :available-devices (mapv :name sources)}
-                           (midi-inputs))))))))
-
-(defn- watch-plugs!
-  [^ScheduledThreadPoolExecutor executor dispatch generation]
-  (let [{:keys [midi pulled ^ScheduledFuture plug-check]} @!registry
-        check ^Runnable (bound-fn* #(try
-                                      (check-plugs! dispatch generation)
-                                      (catch Throwable t
-                                        (log/error t "Checking the MIDI inputs failed"))))]
-    (some-> plug-check (.cancel false))
-    (when (or (seq midi) (seq pulled))
-      (try
-        (let [scheduled (.scheduleWithFixedDelay executor check (long plug-check-ms) (long plug-check-ms) TimeUnit/MILLISECONDS)]
-          (keep! generation #(assoc % :plug-check scheduled)))
-        (catch RejectedExecutionException _ nil)))))
+(defn- check-midi!
+  [names generation]
+  (let [{before :midi told? :midi-told?} @!registry]
+    (when-let [sources (when (or (seq before) (seq names)) (midi/list-devices))]
+      (let [by-name (into {} (map (juxt :name identity)) (reverse sources))
+            gone (vec (sort (remove by-name (keys before))))]
+        (when (seq gone)
+          (log/warn "MIDI input gone:" (str/join ", " gone))
+          (run! midi/close-input! (take-inputs! gone)))
+        (let [failures (into {}
+                             (keep (fn [input-name]
+                                     (when-let [failure (open-input! (by-name input-name) generation)]
+                                       [input-name failure])))
+                             (filter by-name (sort (remove before names))))
+              failing-changed? (settle! generation :midi #{} failures)
+              {:keys [connected-devices] :as inputs} (midi-inputs)]
+          (keep! generation #(assoc % :midi-told? true))
+          (when (or (not told?) failing-changed? (not= connected-devices (set (keys before))))
+            (assoc inputs :gone gone :available-devices (mapv :name sources))))))))
 
 (defn- osc-state
   []
   (status/osc-state (state/get-raw-state)))
 
+(defn- open-server!
+  [port generation]
+  (try
+    (let [server (osc/open-server! port (osc/create-osc-handler #(router/dispatch! %) osc-state))]
+      (when-not (keep! generation #(assoc % :osc {:server server :port port}))
+        (osc/close-server! server))
+      nil)
+    (catch Exception e
+      {:error (words/listen-failure port e)
+       :why (str "Could not start the OSC server on port " port ": " (ex-message e))})))
+
 (defn- start-server!
   [{:keys [port]} generation]
-  (let [listening (:osc @!registry)]
-    (when-not (and listening (= port (:port listening)))
-      (some-> (take-server!) :server osc/close-server!)
-      (try
-        (let [server (osc/open-server! port (osc/create-osc-handler #(router/dispatch! %) osc-state))]
-          (when-not (keep! generation #(assoc % :osc {:server server :port port}))
-            (osc/close-server! server))
-          nil)
-        (catch Exception e
-          (log/error "Could not start the OSC server on port" port ":" (ex-message e))
-          (words/listen-failure port e))))))
+  (when-not (= port (:port (:osc @!registry)))
+    (some-> (take-server!) :server osc/close-server!)
+    (let [failure (open-server! port generation)]
+      (settle! generation :osc #{} (when failure {port failure}))
+      (:error failure))))
+
+(defn- check-server!
+  [port generation]
+  (when-not (:osc @!registry)
+    (let [failure (when port (open-server! port generation))
+          news? (settle! generation :osc #{} (when failure {port failure}))]
+      (cond
+        (nil? port) nil
+        (nil? failure) {:server-running? true :port port}
+        news? {:server-running? false :port port :error (:error failure)}))))
 
 (defn- take-ltc!
   []
@@ -204,8 +203,7 @@
     (ltc/close-line! (:line entry))
     (worker/join-fully thread join-ms)
     (when (.isAlive thread)
-      (log/warn "LTC reader thread for" device "did not end within" join-ms "ms"))
-    (ltc/silent!)))
+      (log/warn "LTC reader thread for" device "did not end within" join-ms "ms"))))
 
 (defn- ltc-reader
   [line device channel running?]
@@ -223,10 +221,11 @@
                               (finally
                                 (if @running? (ltc/lost!) (ltc/silent!))))))))
 
-(defn- reading?
-  [device channel]
-  (let [open (:ltc @!registry)]
-    (and open (.isAlive ^Thread (:thread open)) (= device (:device open)) (= channel (:channel open)))))
+(defn- live-ltc
+  []
+  (let [{:keys [^Thread thread] :as open} (:ltc @!registry)]
+    (when (and open (.isAlive thread))
+      (select-keys open [:device :channel]))))
 
 (defn- start-reader!
   [line device channel generation]
@@ -239,24 +238,94 @@
       (ltc/close-line! line))
     nil))
 
+(defn- not-there
+  [{:keys [device channel]}]
+  (let [{:keys [channels] :as listed} (u/seek #(= device (:name %)) (ltc/list-inputs))]
+    (cond
+      (nil? listed) (str "The audio input " device " isn't there")
+      (<= (long channels) (long channel)) (str "The audio input " device " has no channel " (inc (long channel))))))
+
+(defn- open-line!
+  [{:keys [device channel] :as ltc-line} generation]
+  (try
+    (if-let [text (not-there ltc-line)]
+      {[ltc-line :absent] {:error text :why text}}
+      (start-reader! (ltc/open-line! device) device channel generation))
+    (catch Exception e
+      (let [text (str "Could not open the audio input " device)]
+        {[ltc-line :refused] {:error text :why (str text ": " (ex-message e))}}))))
+
+(defn- close-ltc!
+  [join-ms]
+  (stop-ltc! (take-ltc!) join-ms)
+  (ltc/silent!))
+
 (defn- open-ltc!
-  [{:keys [device channel]} generation]
-  (let [channel (long (status/ltc-channel channel))]
-    (when-not (reading? device channel)
-      (stop-ltc! (take-ltc!) ltc-join-ms)
+  [request generation]
+  (let [ltc-line (update (select-keys request [:device :channel]) :channel status/ltc-channel)]
+    (when-not (= ltc-line (live-ltc))
+      (close-ltc! ltc-join-ms)
+      (let [failures (open-line! ltc-line generation)]
+        (settle! generation :ltc #{} failures)
+        (:error (first (vals failures)))))))
+
+(defn- check-ltc!
+  [{:keys [channel] :as ltc-line} generation]
+  (when-not (live-ltc)
+    (let [dead (take-ltc!)
+          _ (stop-ltc! dead ltc-join-ms)
+          failures (when ltc-line (open-line! ltc-line generation))
+          news? (settle! generation :ltc #{} failures)]
+      (cond
+        (nil? ltc-line) (when dead {:device nil :channel (:channel dead)})
+        (nil? failures) ltc-line
+        (or dead news?) {:device nil :channel channel :error (:error (first (vals failures)))}))))
+
+(defn- checked
+  [generation kind check]
+  (let [others (disj (failed :check) kind)]
+    (try
+      (let [report (check)]
+        (settle! generation :check others nil)
+        report)
+      (catch Throwable t
+        (settle! generation :check others {kind {:why (str "Checking the " (name kind) " input failed: " t)}})
+        nil))))
+
+(defn- check-devices!
+  [dispatch generation]
+  (let [{:keys [midi osc ltc]} (status/wanted-devices (:config (state/get-raw-state)))
+        report (u/filter-vals {:midi (checked generation :midi #(check-midi! midi generation))
+                               :osc (checked generation :osc #(check-server! osc generation))
+                               :ltc (checked generation :ltc #(check-ltc! ltc generation))}
+                              some?)]
+    (when (and (seq report) (worker/current? !runtime generation))
+      (dispatch (assoc report :event/type :input/devices-checked)))))
+
+(defn- keep-checking!
+  [^ScheduledThreadPoolExecutor executor dispatch generation]
+  (when-not (:checking? @!registry)
+    (let [check ^Runnable (bound-fn* #(try
+                                        (when (worker/current? !runtime generation)
+                                          (check-devices! dispatch generation))
+                                        (catch Throwable t
+                                          (log/error t "Checking the input devices failed"))))]
       (try
-        (let [line (ltc/open-line! device)]
-          (if (< channel (long (:channels line)))
-            (start-reader! line device channel generation)
-            (do (ltc/close-line! line)
-                (str "The audio input " device " has no channel " (inc channel)))))
-        (catch Exception e
-          (log/warn "Could not open the audio input" device ":" (ex-message e))
-          (str "Could not open the audio input " device))))))
+        (.scheduleWithFixedDelay executor check (long plug-check-ms) (long plug-check-ms) TimeUnit/MILLISECONDS)
+        (keep! generation #(assoc % :checking? true))
+        (catch RejectedExecutionException _ nil)))))
+
+(defn- list-ltc
+  []
+  (try
+    (ltc/list-inputs)
+    (catch Exception e
+      (log/warn "Could not list the audio inputs:" (ex-message e))
+      [])))
 
 (defn- result
   [type request status error]
-  (cond-> (merge {:event/type type :request-id (:request-id request)} (select-keys request [:save? :document-id]) status)
+  (cond-> (merge {:event/type type :request-id (:request-id request)} status)
     error (assoc :error error)))
 
 (defn- perform
@@ -265,7 +334,7 @@
     :midi/list (result :input/midi-listed request {:available-devices (midi/list-device-names)} nil)
     :midi/connect (let [error (connect! request generation)]
                     (result :input/midi-connected request (midi-inputs) error))
-    :midi/disconnect (do (disconnect! request)
+    :midi/disconnect (do (disconnect! request generation)
                          (result :input/midi-disconnected request (midi-inputs) nil))
     :osc/start (let [error (start-server! request generation)
                      port (:osc (open-ports))]
@@ -273,29 +342,33 @@
                          {:server-running? (some? port) :port (or port (:port request))}
                          error))
     :osc/stop (do (some-> (take-server!) :server osc/close-server!)
+                  (settle! generation :osc #{} nil)
                   (result :input/osc-stopped request {:server-running? false} nil))
-    :ltc/list (result :timecode/ltc-listed request {:devices (ltc/list-inputs)} nil)
+    :ltc/list (result :timecode/ltc-listed request {:devices (list-ltc)} nil)
     :ltc/open (let [error (open-ltc! request generation)]
                 (result :timecode/ltc-opened request
                         (merge {:device nil :channel (:channel request)} (open-ltc))
                         error))
-    :ltc/close (do (stop-ltc! (take-ltc!) ltc-join-ms)
+    :ltc/close (do (close-ltc! ltc-join-ms)
+                   (settle! generation :ltc #{} nil)
                    (result :timecode/ltc-closed request {} nil))))
 
 (defn- run-request!
   [{:keys [op] :as request} dispatch generation executor]
   (when (worker/current? !runtime generation)
     (try
-      (dispatch (perform request generation))
-      (when (#{:midi/connect :midi/disconnect} op)
-        (watch-plugs! executor dispatch generation))
+      (if (= :check op)
+        (check-devices! dispatch generation)
+        (dispatch (perform request generation)))
+      (keep-checking! executor dispatch generation)
       (catch Throwable t
         (log/error t "Input device request failed:" (:op request))))))
 
 (defn submit!
   "Queue request {:op :request-id …} for the worker: :midi/list
    :midi/connect :midi/disconnect :osc/start :osc/stop :ltc/list :ltc/open
-   :ltc/close; dispatch gets its result. False (logged) after release!, until open!."
+   :ltc/close; dispatch gets its result. :check opens what the settings name now, and dispatch
+   gets what changed (:input/devices-checked), as from each check after it. False (logged) after release!, until open!."
   [request dispatch]
   (locking lock
     (if (worker/closed? !runtime)
@@ -326,6 +399,7 @@
       (run! midi/close-input! (vals midi))
       (some-> osc :server osc/close-server!)
       (stop-ltc! ltc timeout-ms)
+      (ltc/silent!)
       (when (or (seq midi) osc ltc)
         (log/info "Input devices released:" (count midi) "MIDI input(s),"
                   (if osc (str "the OSC server on port " (:port osc)) "no OSC server")

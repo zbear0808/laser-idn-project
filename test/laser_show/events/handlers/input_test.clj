@@ -55,10 +55,10 @@
         set-port (:state (handle (initial-state) {:event/type :input/osc-set-port :port 9100}))
         start (handle set-port {:event/type :input/osc-start-server :port 9001})]
     (testing "Start asks the worker for the port set when it is handled, not one the button was drawn with"
-      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100 :save? true}
+      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100}
              (:input/osc-start start)))
       (is (uuid? (get-in start [:input/osc-start :request-id])))
-      (is (= {:server-running? false :enabled? false} (select-keys (osc-of (:state start)) [:server-running? :enabled?]))
+      (is (= {:server-running? false :enabled? true} (select-keys (osc-of (:state start)) [:server-running? :enabled?]))
           "nothing listens before the worker says so"))
     (let [started (handle (:state start) (answer start :input/osc-start :input/osc-started :server-running? true :port 9100))
           stop (handle (:state started) {:event/type :input/osc-stop-server})
@@ -76,12 +76,12 @@
         (is (= {:server-running? true :enabled? false} (select-keys (osc-of (:state stop)) [:server-running? :enabled?])))
         (is (= {:server-running? false :listening-port nil :enabled? false}
                (select-keys (osc-of (:state stopped)) [:server-running? :listening-port :enabled?])))))
-    (testing "a port that won't open: still off, and a notice says so"
+    (testing "a port that won't open: OSC stays on, waiting for it, and a notice says so"
       (let [result (handle (:state start) (answer start :input/osc-start :input/osc-started
                                                   :server-running? false :port 9100
                                                   :error "Could not listen for OSC on port 9100"))
             {:keys [id] :as notice} (get-in result [:state :ui :notice])]
-        (is (= {:server-running? false :listening-port nil :enabled? false}
+        (is (= {:server-running? false :listening-port nil :enabled? true}
                (select-keys (osc-of (:state result)) [:server-running? :listening-port :enabled?])))
         (is (= {:text "Could not listen for OSC on port 9100" :level :error} (dissoc notice :id)))
         (is (= {:event {:event/type :ui/clear-notice :id id} :delay-ms 6000}
@@ -91,6 +91,10 @@
   (let [handle #(input-handlers/handle {:event/type :input/osc-set-port :port % :state (initial-state)})]
     (doseq [port [1 9100 65535]]
       (is (= port (get-in (handle port) [:state :config :osc :port]))))
+    (is (not (contains? (handle 9100) :input/check-devices)))
+    (is (= {} (:input/check-devices (input-handlers/handle {:event/type :input/osc-set-port :port 9100
+                                                            :state (assoc-in (initial-state) [:config :osc :enabled?] true)})))
+        "OSC on, waiting for its port: the new one is tried at once")
     (doseq [bad [0 65536 70000 -1 nil "9100" 9100.5]]
       (is (= {} (handle bad)) (str (pr-str bad) ": no port, so nothing changes (no commit)")))))
 
@@ -137,8 +141,8 @@
             d (pipe (:state c) {:event/type :input/midi-disconnect-device :device-name "Pad"})
             connected (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})
             disconnected (answer d :input/midi-disconnect :input/midi-disconnected :connected-devices #{})]
-        (is (= {:request-id (:request-id connected) :device-name "Pad" :save? true} (:input/midi-connect c)))
-        (is (= {:request-id (:request-id disconnected) :device-name "Pad" :save? true} (:input/midi-disconnect d)))
+        (is (= {:request-id (:request-id connected) :device-name "Pad"} (:input/midi-connect c)))
+        (is (= {:request-id (:request-id disconnected) :device-name "Pad"} (:input/midi-disconnect d)))
         (testing "in order"
           (is (= {} (pipe (:state d) connected)) "superseded: no commit, no notice")
           (is (= #{} (get-in (:state (pipe (:state d) disconnected)) [:backend :input :midi :connected-devices]))))
@@ -158,7 +162,7 @@
   (let [handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         auto (handle (initial-state) {:event/type :input/midi-auto-connect})
         connected (handle (:state auto) (answer auto :input/midi-connect :input/midi-connected :connected-devices #{"Pad"}))]
-    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true :save? true} (:input/midi-connect auto)))
+    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true} (:input/midi-connect auto)))
     (is (= #{"Pad"} (get-in connected [:state :backend :input :midi :connected-devices])))
     (is (nil? (get-in connected [:state :ui :notice])))
     (testing "the input couldn't be connected: the worker's sentence as a notice"

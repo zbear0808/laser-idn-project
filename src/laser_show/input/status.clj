@@ -35,7 +35,7 @@
 
 (defn saved-midi-inputs
   "The names in saved, [:config :midi :devices], as a set: the inputs to
-   connect at start. Empty when it isn't a list of names."
+   keep connected. Empty when it isn't a list of names."
   [saved]
   (if (and (coll? saved) (every? string? saved)) (set saved) #{}))
 
@@ -55,6 +55,23 @@
   (let [{:keys [device channel]} (:ltc timecode-config)]
     (when (string? device)
       {:device device :channel (ltc-channel channel)})))
+
+(defn missing-midi-inputs
+  "The saved MIDI inputs that aren't connected, a set: empty until the
+   inputs have been listed once."
+  [state]
+  (let [{:keys [available-devices connected-devices]} (get-in state (midi-path))]
+    (if (nil? available-devices)
+      #{}
+      (into #{} (remove (set connected-devices)) (saved-midi-inputs (get-in state [:config :midi :devices]))))))
+
+(defn with-ltc-line
+  "state with what the device worker says of the LTC line: :open, the
+   {:device :channel} it reads or nil, and :error."
+  [state {:keys [device channel error]}]
+  (update-in state [:backend :input :ltc] assoc
+             :open (when device {:device device :channel channel})
+             :error error))
 
 (def timecode-offset-range
   "[:config :timecode :offset-ms]: its range and default, in ms (+ runs a
@@ -86,6 +103,14 @@
   "Is port one OSC can listen on?"
   [port]
   (and (int? port) (<= 1 port 65535)))
+
+(defn wanted-devices
+  "What config ([:config]) says should be open: {:midi #{input name} :osc
+   port or nil :ltc {:device :channel} or nil}."
+  [{:keys [midi osc timecode]}]
+  {:midi (saved-midi-inputs (:devices midi))
+   :osc (when (and (true? (:enabled? osc)) (port? (:port osc))) (:port osc))
+   :ltc (when (= :ltc (:source timecode)) (saved-ltc-line timecode))})
 
 (defn- channel?
   [c]

@@ -63,21 +63,6 @@
       (is (= {} (handle (base) {:event/type :timecode/set-offset :value bad})) (pr-str bad))
       (is (= {} (handle (base) {:event/type :timecode/set-freewheel :value bad})) (pr-str bad)))))
 
-(deftest sync-after-open-reopens-the-saved-line-test
-  (testing "the show's LTC source and input open its line (start-up, New, Open)"
-    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/sync})]
-      (is (= {:device "USB Audio" :channel 1} (dissoc (:input/ltc-open fx) :request-id)))))
-  (testing "any other source, or no input saved, closes the line open"
-    (doseq [tc [{:source :mtc :ltc {:device "USB Audio" :channel 1}} {:source :ltc :ltc {:device nil :channel 0}}]]
-      (let [fx (handle (assoc-in (base tc) [:backend :input :ltc :open] {:device "USB Audio" :channel 1}) {:event/type :timecode/sync})]
-        (is (nil? (:input/ltc-open fx)))
-        (is (some? (:input/ltc-close fx))))))
-  (testing "with none open or asked for, it asks the worker for nothing"
-    (is (= {} (handle (base) {:event/type :timecode/sync}))))
-  (testing "a saved channel that isn't a whole number from 0 opens channel 0"
-    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel ##NaN}}) {:event/type :timecode/sync})]
-      (is (= 0 (:channel (:input/ltc-open fx)))))))
-
 (deftest stale-ltc-results-are-ignored-test
   (let [fx1 (handle (base {:ltc {:device "A" :channel 0}}) {:event/type :timecode/set-source :source :ltc})
         first-id (:request-id (:input/ltc-open fx1))

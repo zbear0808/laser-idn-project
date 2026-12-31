@@ -45,11 +45,11 @@
 
 (deftest input-and-sync-rows-test
   (let [said (partial mapv (juxt :id :group :level :text))]
-    (is (= [[[:midi-pulled "APC40"] :input :warning "MIDI input APC40 is unplugged: it connects when it is back"]
-            [[:midi-pulled "Launchpad"] :input :warning "MIDI input Launchpad is unplugged: it connects when it is back"]]
-           (said (problems/midi-rows {:enabled? true :pulled-devices #{"Launchpad" "APC40"}}))))
-    (is (= [] (problems/midi-rows {:enabled? false :pulled-devices #{"APC40"}})) "MIDI is off")
-    (is (= [] (problems/midi-rows {:enabled? true :pulled-devices #{}})))
+    (is (= [[[:midi-missing "APC40"] :input :warning "MIDI input APC40 isn't connected: it connects when it is back"]
+            [[:midi-missing "Launchpad"] :input :warning "MIDI input Launchpad isn't connected: it connects when it is back"]]
+           (said (problems/midi-rows {:enabled? true :missing-devices #{"Launchpad" "APC40"}}))))
+    (is (= [] (problems/midi-rows {:enabled? false :missing-devices #{"APC40"}})) "MIDI is off")
+    (is (= [] (problems/midi-rows {:enabled? true :missing-devices #{}})))
     (is (= [[[:djlink] :sync :warning "CDJ network: No players found"]]
            (said (problems/djlink-rows {:state :error :error "No players found"}))))
     (is (= [] (mapcat problems/djlink-rows [{:state :offline :error nil} {:state :starting :error nil} {:state :online :error nil}])))))

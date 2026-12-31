@@ -11,7 +11,7 @@
             [clojure.string :as str]))
 
 (defn- midi-device-row
-  [{:keys [device-name connected? waiting]}]
+  [{:keys [device-name connected? saved? waiting]}]
   {:fx/type :h-box
    :spacing 10
    :alignment :center-left
@@ -27,29 +27,29 @@
                               :style-class ["label" "text-muted"]})
                true (conj {:fx/type :button
                            :id (str "midi-input-button-" device-name)
-                           :text (if (or connected? waiting) "Disconnect" "Connect")
-                           :style-class ["button" (if (or connected? waiting) "warning" "primary")]
-                           :on-action {:event/type (if (or connected? waiting)
+                           :text (if (or connected? saved?) "Disconnect" "Connect")
+                           :style-class ["button" (if (or connected? saved?) "warning" "primary")]
+                           :on-action {:event/type (if (or connected? saved?)
                                                      :input/midi-disconnect-device
                                                      :input/midi-connect-device)
                                        :device-name device-name}}))})
 
 (defn- device-rows
-  [{:keys [available-devices connected-devices pulled-devices]} saved]
-  (let [listed (set available-devices)
-        pulled? (set pulled-devices)]
+  [{:keys [available-devices connected-devices]} saved]
+  (let [listed (set available-devices)]
     (mapv (fn [device-name]
             {:fx/type midi-device-row
              :fx/key device-name
              :device-name device-name
              :connected? (contains? connected-devices device-name)
+             :saved? (contains? saved device-name)
              :waiting (cond
-                        (contains? connected-devices device-name) nil
-                        (and (pulled? device-name) (listed device-name)) "Couldn't open it: trying again"
-                        (pulled? device-name) "Unplugged: connects when it is back"
-                        (listed device-name) nil
-                        :else "Not found or in use: tried again at each start")})
-          (into (vec available-devices) (remove listed) (sort (into saved (concat connected-devices pulled-devices)))))))
+                        (or (nil? available-devices)
+                            (not (contains? saved device-name))
+                            (contains? connected-devices device-name)) nil
+                        (listed device-name) "Couldn't open it: trying again"
+                        :else "Unplugged: connects when it is back")})
+          (into (vec available-devices) (remove listed) (sort (into saved connected-devices))))))
 
 (defn- channel-filter-event
   [typed]
@@ -140,5 +140,5 @@
                    :id "midi-disconnect-all-button"
                    :text "Disconnect All"
                    :style-class ["button"]
-                   :disable (every? empty? [(:connected-devices midi-config) (:pulled-devices midi-config) saved])
+                   :disable (every? empty? [(:connected-devices midi-config) saved])
                    :on-action {:event/type :input/midi-disconnect-all}}]}])))

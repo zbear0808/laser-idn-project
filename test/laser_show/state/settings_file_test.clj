@@ -8,7 +8,6 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.events.handlers.input :as input-handlers]
-            [laser-show.events.handlers.timecode :as timecode-handlers]
             [laser-show.events.handlers.timing :as timing-handlers]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
@@ -90,8 +89,7 @@
               (try (handle (assoc event :state st)) nil
                    (catch Throwable e (str what ": " (.getSimpleName (class e))))))
             [[":input/sync" input-handlers/handle {:event/type :input/sync}]
-             [":djlink/sync" djlink-handlers/handle {:event/type :djlink/sync}]
-             [":timecode/sync" timecode-handlers/handle {:event/type :timecode/sync}]])
+             [":djlink/sync" djlink-handlers/handle {:event/type :djlink/sync}]])
       (try (show-clock/tick! 100000000) nil
            (catch Throwable e (str "tick: " (.getSimpleName (class e)))))))
 

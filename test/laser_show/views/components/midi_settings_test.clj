@@ -48,27 +48,18 @@
        (some #(when (= :button (:fx/type %)) [(:text %) (get-in % [:on-action :event/type])]) row)
        (mapv :text (filter #(= :label (:fx/type %)) row))])))
 
-(deftest a-pulled-input-has-a-row-that-can-stop-the-wait-test
-  (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Unplugged: connects when it is back"]]
-          ["Keys" ["Connect" :input/midi-connect-device] ["Keys"]]
-          ["Pad" ["Disconnect" :input/midi-disconnect-device] ["Pad"]]]
-         (sort (rows {:available-devices ["Keys" "Pad"] :connected-devices #{"Pad"} :pulled-devices #{"APC40"}}))))
-  (testing "back, but it won't open"
-    (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Couldn't open it: trying again"]]]
-           (rows {:available-devices ["APC40"] :connected-devices #{} :pulled-devices #{"APC40"}}))))
-  (testing "Disconnect All stops the wait too"
-    (doseq [[pulled off?] [[#{"APC40"} false] [#{} true]]]
-      (is (= off? (:disable (desc/by-id (card {:pulled-devices pulled}) "midi-disconnect-all-button")))))))
-
-(deftest a-saved-input-that-is-absent-has-a-row-that-forgets-it-test
-  (is (= [["APC40" ["Disconnect" :input/midi-disconnect-device] ["APC40" "Not found or in use: tried again at each start"]]
-          ["Keys" ["Disconnect" :input/midi-disconnect-device] ["Keys"]]
-          ["Pad" ["Disconnect" :input/midi-disconnect-device] ["Pad" "Unplugged: connects when it is back"]]]
-         (sort (rows {:available-devices [] :connected-devices #{"Keys"} :pulled-devices #{"Pad"}} #{"APC40" "Keys" "Pad"})))
-      "each once, a connected one that no Refresh has listed too")
-  (is (= [["APC40" ["Connect" :input/midi-connect-device] ["APC40"]]]
-         (rows {:available-devices ["APC40"]} #{"APC40"}))
-      "plugged in since")
+(deftest a-saved-input-that-isnt-connected-has-a-row-that-forgets-it-test
+  (let [disconnect (fn [device-name & waiting] [device-name ["Disconnect" :input/midi-disconnect-device] (into [device-name] waiting)])]
+    (is (= [(disconnect "APC40" "Unplugged: connects when it is back")
+            ["Keys" ["Connect" :input/midi-connect-device] ["Keys"]]
+            (disconnect "Pad")]
+           (sort (rows {:available-devices ["Keys" "Pad"] :connected-devices #{"Pad"}} #{"APC40" "Pad"}))))
+    (is (= [(disconnect "Pad")] (rows {:available-devices [] :connected-devices #{"Pad"}} #{"Pad"}))
+        "once, a connected one that no Refresh has listed too")
+    (is (= [(disconnect "APC40" "Couldn't open it: trying again")]
+           (rows {:available-devices ["APC40"] :connected-devices #{}} #{"APC40"}))
+        "there, but it won't open")
+    (is (= [(disconnect "APC40")] (rows {:available-devices nil} #{"APC40"})) "not listed yet"))
   (testing "Disconnect All is there for it"
     (doseq [[saved off?] [[#{"APC40"} false] [#{} true] [5 true]]]
       (is (= off? (:disable (desc/by-id (card {} saved) "midi-disconnect-all-button"))) (pr-str saved)))))

@@ -261,7 +261,7 @@
 
 (deftest listen-failure-test
   (let [taken (java.net.BindException. "Address already in use")
-        said "Could not listen for OSC on port 9000: another program is using it. Pick another port in Settings"]
+        said "Could not listen for OSC on port 9000: another program is using it. Close it or pick another port in Settings: the app keeps trying"]
     (is (= said (words/listen-failure 9000 taken)))
     (is (= said (words/listen-failure 9000 (RuntimeException. "wrapped" taken))))
     (is (= "Could not listen for OSC on port 9000" (words/listen-failure 9000 (RuntimeException. "odd"))))))
