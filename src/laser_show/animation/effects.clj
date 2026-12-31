@@ -6,6 +6,7 @@
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.frame :as frame]
+   [laser-show.animation.kernel :as k]
    [laser-show.animation.kernel-run :as kr]
    [laser-show.animation.modulation :as mod]
    [laser-show.common.util :as u]
@@ -704,6 +705,16 @@
            ~(if lit-only?
               `(when-not (frame/dark-at? ~a ~base) ~at-body)
               at-body))))))
+
+(defmacro xy-kernel
+  "A PointKernel moving each point x y to the [x y] body ends in, bounded as
+   t/bound-xy with :clamp?; :at as kernel has it. body is that vector, or a
+   let ending in it: it becomes the write, so no vector is made."
+  [[x y] {at-syms :at clamp? :clamp? :as opts} body]
+  (assert (every? #{:at :clamp?} (keys opts)) (str "effects/xy-kernel: unknown option in " opts))
+  (let [[a base idx] (repeatedly gensym)]
+    `(kernel [~a ~base ~idx] {:xy [~x ~y] :at ~(vec at-syms)}
+       ~(k/ending-in-point body (fn [to-x to-y] `(k/set-xy! ~a ~base ~to-x ~to-y ~clamp?))))))
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames

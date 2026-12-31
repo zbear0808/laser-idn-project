@@ -1,4 +1,4 @@
-;; {group [cases hash]} of effect, chain and calibration cases run on a Frame (laser-show.animation.effects-bits-test).
+;; {group [cases hash]} of effect, chain and calibration cases run on a Frame, and of presets (laser-show.animation.effects-bits-test).
 {:arch "aarch64",
  :effects
  {[:chain :calibration-style] [18 1444662898],
@@ -173,4 +173,15 @@
   [:calibration :swap-axes] [4 -1616375995],
   [:calibration :unknown] [4 -1170444794],
   [:calibration :warps-at-rest] [4 -1850454152],
-  [:calibration :warps] [4 261532114]}}
+  [:calibration :warps] [4 261532114]},
+ :presets
+ {[:preset :abstract] [100 2049726155],
+  [:preset :abstraction] [430 450159675],
+  [:preset :beam-fan] [40 1823197077],
+  [:preset :circle] [40 -2112154862],
+  [:preset :horizontal-line] [40 -1155556503],
+  [:preset :spiral] [52 -1082623306],
+  [:preset :square] [40 -831489155],
+  [:preset :star] [52 78374876],
+  [:preset :triangle] [40 1104816511],
+  [:preset :wave] [46 1087099716]}}
