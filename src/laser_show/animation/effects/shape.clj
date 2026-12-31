@@ -84,8 +84,8 @@
         y (effects/make-param-resolver :y params ctx)]
     (if (and (effects/constant-zero? x) (effects/constant-zero? y))
       (effects/xy-at-rest clamp?)
-      (effects/kernel [a base idx] {:xy [px py] :at [x y]}
-        (k/set-xy! a base (+ px x) (+ py y) clamp?)))))
+      (effects/xy-kernel [px py] {:at [x y] :clamp? clamp?}
+        [(+ px x) (+ py y)]))))
 
 (effects/register-effect!
  {:id :translate
@@ -99,11 +99,6 @@
   :touches :xy
   :point-kernel translate-kernel})
 
-(defmacro ^:private rotate!
-  [a base x y cos-a sin-a clamp?]
-  `(let [x# (double ~x) y# (double ~y) cos-a# (double ~cos-a) sin-a# (double ~sin-a)]
-     (k/set-xy! ~a ~base (- (* x# cos-a#) (* y# sin-a#)) (+ (* x# sin-a#) (* y# cos-a#)) ~clamp?)))
-
 (defn- rotation-kernel [params ctx]
   (let [clamp? (effects/clamp-after? ctx)
         angle (effects/make-param-resolver :angle params ctx)]
@@ -113,12 +108,14 @@
       (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
             cos-a (Math/cos radians)
             sin-a (Math/sin radians)]
-        (effects/kernel [a base _] {:xy [x y]}
-          (rotate! a base x y cos-a sin-a clamp?)))
+        (effects/xy-kernel [x y] {:clamp? clamp?}
+          [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))]))
       :else
-      (effects/kernel [a base idx] {:xy [x y] :at [angle]}
-        (let [radians (Math/toRadians angle)]
-          (rotate! a base x y (Math/cos radians) (Math/sin radians) clamp?))))))
+      (effects/xy-kernel [x y] {:at [angle] :clamp? clamp?}
+        (let [radians (Math/toRadians angle)
+              cos-a (Math/cos radians)
+              sin-a (Math/sin radians)]
+          [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))])))))
 
 (effects/register-effect!
  {:id :rotation
