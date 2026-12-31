@@ -347,9 +347,7 @@
   (let [[driver-id config] (driver/projector-config projector)
         host (:host config)]
     (when (or (not= :idn driver-id) (rig/idn-host? host))
-      (let [output-driver (or (driver/lookup driver-id)
-                              (throw (ex-info (str "Output driver " driver-id " is not installed")
-                                              {:kind :not-installed :driver driver-id})))
+      (let [output-driver (driver/lookup! driver-id)
             frame-provider (create-projector-frame-provider projector-id)]
         (log/info (format "Creating engine for %s -> %s %s"
                           projector-id driver-id (pr-str (dissoc config :output-config))))
