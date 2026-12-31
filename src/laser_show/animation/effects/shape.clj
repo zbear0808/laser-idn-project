@@ -43,8 +43,8 @@
   [x-scale y-scale [cx cy] clamp?]
   (let [cx (double cx)
         cy (double cy)]
-    (effects/kernel [a base idx] {:xy [px py] :at [x-scale y-scale]}
-      (k/set-xy! a base (+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale)) clamp?))))
+    (effects/xy-kernel [px py] {:at [x-scale y-scale] :clamp? clamp?}
+      [(+ cx (* (- px cx) x-scale)) (+ cy (* (- py cy) y-scale))])))
 
 (defn- scale-around-content
   [x-scale y-scale clamp?]
@@ -61,8 +61,8 @@
       (true? (:smart? params)) (scale-around-content x-scale y-scale clamp?)
       (and (effects/constant-one? x-scale) (effects/constant-one? y-scale)) (effects/xy-at-rest clamp?)
       :else
-      (effects/kernel [a base idx] {:xy [px py] :at [x-scale y-scale]}
-        (k/set-xy! a base (* px x-scale) (* py y-scale) clamp?)))))
+      (effects/xy-kernel [px py] {:at [x-scale y-scale] :clamp? clamp?}
+        [(* px x-scale) (* py y-scale)]))))
 
 (effects/register-effect!
  {:id :scale

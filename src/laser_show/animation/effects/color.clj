@@ -70,8 +70,8 @@
         b-mult (effects/make-param-resolver :b-mult params ctx)]
     (if (and (effects/constant-one? r-mult) (effects/constant-one? g-mult) (effects/constant-one? b-mult))
       kr/clamp-rgb-kernel
-      (effects/kernel [a base idx] {:rgb [r g b] :at [r-mult g-mult b-mult]}
-        (k/set-rgb! a base (* r r-mult) (* g g-mult) (* b b-mult))))))
+      (effects/rgb-kernel [r g b] {:at [r-mult g-mult b-mult]}
+        [(* r r-mult) (* g g-mult) (* b b-mult)]))))
 
 (effects/register-effect!
  {:id :color-filter
@@ -105,8 +105,8 @@
   (let [red (effects/make-param-resolver :red params ctx)
         green (effects/make-param-resolver :green params ctx)
         blue (effects/make-param-resolver :blue params ctx)]
-    (effects/kernel [a base idx] {:at [red green blue] :lit-only? true}
-      (k/set-rgb! a base red green blue))))
+    (effects/rgb-kernel [_ _ _] {:at [red green blue] :lit-only? true}
+      [red green blue])))
 
 (effects/register-effect!
  {:id :set-color
