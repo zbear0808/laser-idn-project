@@ -248,4 +248,5 @@ Reply "★", or name the letter you'd rather have.
   - That alone would have broken shared edits: with a switched-off modulator on some clips only, Modulate brought back one clip's old modulator and made a new one on the others, and the first clip's slider moved only the first. `shared-effects/aligned` gives each clip's setting the first's stored form first, when both play the same value.
   - `region/effect-takers` names the repeated call; `shared-effects` uses it too.
   - Red first: 11 failures (3 in `shared-effect-edit-test`), and 3 more rows of `shared-effects-test` with the comparison as it was.
+  - Master at `aea89d117` came in: its `tc/select-clips` also drops the automation selected, and revealing a card or dropping an effect on a clip now does too. 18 unit namespaces and 4 TestFX tests pass on that tree.
 - **Left:** walks P1 and E5 again.
