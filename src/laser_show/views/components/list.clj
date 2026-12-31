@@ -15,6 +15,7 @@
    [laser-show.state.clipboard :as clipboard]
    [laser-show.state.core :as state]
    [laser-show.subs :as subs]
+   [laser-show.views.components.applied-value :as applied-value]
    [laser-show.views.components.list-dnd :as list-dnd]
    [laser-show.views.components.shortcuts :as shortcuts]
    [laser-show.views.components.text :as text]
@@ -135,12 +136,14 @@
                           :list/create-empty-group :list/group-selected]]
           [event-type (fn [e] (some-> (event-address e) (send! event-type)))])))
 
-(defn- enable-action
-  [item-id]
-  (fn [^javafx.event.ActionEvent e]
-    (when-let [address (event-address e)]
-      (send! address :list/set-enabled
-             {:item-id item-id :enabled? (.isSelected ^javafx.scene.control.CheckBox (.getSource e))}))))
+(defn- enabled-box
+  [address {:keys [id] :as item}]
+  {:fx/type applied-value/applied-control
+   :property :selected
+   :address [address id :enabled?]
+   :value (:enabled? item true)
+   :on-change (fn [on?] {:event/type :list/set-enabled :list address :item-id id :enabled? on?})
+   :desc {:fx/type :check-box}})
 
 (defn- cancel-rename-in!
   [node]
@@ -251,7 +254,7 @@
     node))
 
 (defn- group-header
-  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus]}]
+  [{:keys [group label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus] address :list}]
   (let [group-id (:id group)
         enabled? (:enabled? group true)
         effectively-disabled? (or (not enabled?) parent-disabled?)
@@ -267,9 +270,9 @@
                       (u/->map depth selected? effectively-disabled?))
         header-node {:fx/type fx/ext-on-instance-lifecycle
                      :on-created (fn [node]
-                                   (let [address #(list-address node)]
-                                     (list-dnd/setup-drag-source! node group-id address)
-                                     (list-dnd/setup-drag-target! node group-id true address)
+                                   (let [shown-list #(list-address node)]
+                                     (list-dnd/setup-drag-source! node group-id shown-list)
+                                     (list-dnd/setup-drag-target! node group-id true shown-list)
                                      (setup-click-handler! node group-id)))
                      :desc {:fx/type :h-box
                             :style-class header-classes
@@ -283,9 +286,7 @@
                                         :tooltip {:fx/type :tooltip :text (if collapsed? "Expand" "Collapse")}
                                         :on-action (fn [e] (some-> (event-address e) (send! :list/toggle-collapse {:item-id group-id})))}
 
-                                       {:fx/type :check-box
-                                        :selected enabled?
-                                        :on-action (enable-action group-id)}
+                                       (enabled-box address group)
 
                                        (if renaming?
                                          {:fx/type rename-text-field
@@ -311,7 +312,7 @@
     (with-menu context-menu header-node)))
 
 (defn- list-item-card
-  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus]}]
+  [{:keys [item label rename-from depth selected? dragging? drop-position renaming? parent-disabled? menus] address :list}]
   (let [item-id (:id item)
         enabled? (:enabled? item true)
         effectively-disabled? (or (not enabled?) parent-disabled?)
@@ -328,15 +329,13 @@
                        :effectively-disabled? effectively-disabled?})
         card-node {:fx/type fx/ext-on-instance-lifecycle
                    :on-created (fn [node]
-                                 (let [address #(list-address node)]
-                                   (list-dnd/setup-drag-source! node item-id address)
-                                   (list-dnd/setup-drag-target! node item-id false address)
+                                 (let [shown-list #(list-address node)]
+                                   (list-dnd/setup-drag-source! node item-id shown-list)
+                                   (list-dnd/setup-drag-target! node item-id false shown-list)
                                    (setup-click-handler! node item-id)))
                    :desc {:fx/type :h-box
                           :style-class item-classes
-                          :children [{:fx/type :check-box
-                                      :selected enabled?
-                                      :on-action (enable-action item-id)}
+                          :children [(enabled-box address item)
 
                                      (if renaming?
                                        {:fx/type rename-text-field
@@ -352,10 +351,11 @@
 (declare render-list-item)
 
 (defn- row
-  [{:keys [labels ui menus depth parent-disabled?]} item]
+  [{:keys [labels ui menus depth parent-disabled?] address :list} item]
   (let [label (row-text labels item)]
     (cond-> {:fx/type render-list-item
              :fx/key (:id item)
+             :list address
              :item item
              :depth depth
              :parent-disabled? parent-disabled?
@@ -366,10 +366,11 @@
       (chains/group? item) (assoc :labels labels))))
 
 (defn- render-list-item
-  [{:keys [item depth parent-disabled? label rename-from ui menus labels]}]
+  [{:keys [item depth parent-disabled? label rename-from ui menus labels] address :list}]
   (let [item-id (:id item)
         {:keys [selected dragging drop renaming]} ui
-        own {:depth depth
+        own {:list address
+             :depth depth
              :label label
              :rename-from rename-from
              :selected? (contains? selected item-id)
@@ -379,7 +380,7 @@
              :parent-disabled? parent-disabled?
              :menus menus}]
     (if (chains/group? item)
-      (let [rows-props {:labels labels :ui ui :menus menus
+      (let [rows-props {:list address :labels labels :ui ui :menus menus
                         :depth (inc depth)
                         :parent-disabled? (or (not (:enabled? item true)) parent-disabled?)}]
         {:fx/type :v-box
@@ -427,7 +428,8 @@
         can-create-group? (< chain-depth chains/max-nesting-depth)
         list-type (clipboard/list-type address)
         can-paste? (and (some? list-type) (fx/sub-ctx context subs/can-paste? list-type))
-        rows-props {:labels labels
+        rows-props {:list address
+                    :labels labels
                     :ui (list-ui ui-state)
                     :menus menus
                     :depth 0
