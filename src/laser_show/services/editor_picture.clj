@@ -3,8 +3,10 @@
    other cues that play, or the moment the cursor is at while it's stopped. Drawn on screen
    only: no engine reads it."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.services.offline-render :as offline-render]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]))
@@ -27,7 +29,7 @@
    selected clip when it is outside them all; the show's end at the latest."
   [state show-id]
   (let [show (shows/show-at state show-id)
-        {:keys [cursor-beat selection]} (get-in state [:ui :timeline-editor show-id])
+        {:keys [cursor-beat selection]} (editor-defaults/view (get-in state [:ui :timeline-editor show-id]))
         cursor (cue-timing/finite-or cursor-beat 0.0)
         spans (selected-spans show selection)
         [start end] (first spans)]
@@ -50,7 +52,7 @@
 (defn picture
   "Show show-id alone, {:cues :preview}: as snapshot, a tick of the show clock, plays it, with
    :live?; else its moment in state, with the :beat, and a :message (and :error) in place of a
-   picture. A still one is was, the last picture, until state or a fader changes."
+   picture. A still one has a drag's live edits, and is was until state, those or a fader changes."
   [state {:keys [cues routing]} show-id was]
   (let [k (shows/play-key show-id)
         own (filterv #(= k (:cell %)) cues)]
@@ -60,8 +62,9 @@
        :cues own
        :preview (frame-service/preview-data own (frame-service/laser-frames own routing))}
       (let [inputs (offline-render/input-values state)
-            {was-state :state was-inputs :inputs was-id :show-id} (:made-of was)]
-        (if (and (identical? state was-state) (= inputs was-inputs) (= show-id was-id))
+            edits (live-edits/entries)
+            {was-state :state was-inputs :inputs was-edits :edits was-id :show-id} (:made-of was)]
+        (if (and (identical? state was-state) (identical? edits was-edits) (= inputs was-inputs) (= show-id was-id))
           was
-          (assoc (still-picture state show-id inputs)
-                 :made-of {:state state :inputs inputs :show-id show-id}))))))
+          (assoc (still-picture (:state (live-edits/render-state state edits (System/currentTimeMillis))) show-id inputs)
+                 :made-of {:state state :edits edits :inputs inputs :show-id show-id}))))))

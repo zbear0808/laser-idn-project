@@ -3,11 +3,13 @@
    moment a stopped one stands at."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frame :as frame]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
             [laser-show.services.editor-picture :as editor-picture]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
             [laser-show.test-support.grid :as tg]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.preview :as preview]))
@@ -95,6 +97,37 @@
         (reset! values {[:midi 0 7] 0.5})
         (editor-picture/picture s snapshot-of-others show-id first-one)
         (is (= 3 @drawn) "a fader moved")))))
+
+(defn- width [{:keys [preview]}]
+  (let [xs (map first (frame/->vectors (:points preview)))]
+    (- (apply max xs) (apply min xs))))
+
+(deftest a-still-follows-a-drag-test
+  (let [press #uuid "5e000000-0000-0000-0000-0000000000e3"
+        fx #uuid "5e000000-0000-0000-0000-0000000000f1"
+        s (assoc-in (stopped 0.0 nil) (conj (shows/show-path show-id) :items 0 :effects)
+                    [{:id fx :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}}])
+        dragging (update s :history history/begin-transaction s {:label "Canvas Edit" :gesture-id press :source-id [:canvas :c1]
+                                                                 :now (System/currentTimeMillis)})
+        edits (atom {})
+        drag! (fn [x-scale]
+                (reset! edits {[:canvas :c1] {:seq 1 :document-id (get-in s [:project :document-id])
+                                              :events [{:event/type :chain/update-param :domain :timeline-items :entity-key [:show show-id]
+                                                        :effect-path [0 :effects 0] :owner-id :a :effect-instance-id fx
+                                                        :param-key :x-scale :value x-scale :history/gesture-id press
+                                                        :interaction/type :drag}]}}))
+        draw (fn [state was] (editor-picture/picture state snapshot-of-others show-id was))]
+    (with-redefs [live-edits/entries (fn [] @edits)]
+      (let [before (draw dragging nil)
+            _ (drag! 0.25)
+            quarter (draw dragging before)
+            _ (drag! 0.5)
+            half (draw dragging quarter)]
+        (is (pos? (width before)))
+        (is (= [0.25 0.5] (map #(/ (Math/round (* 1000.0 (/ (width %) (width before)))) 1000.0) [quarter half]))
+            "each move, before the drag is in app state")
+        (is (identical? half (draw dragging half)) "held still: not drawn again")
+        (is (= (width before) (width (draw s half))) "a press that is over changes nothing")))))
 
 (deftest a-still-that-throws-says-so-test
   (with-redefs [offline-render/still (fn [& _] (throw (ex-info "bad number" {})))]
