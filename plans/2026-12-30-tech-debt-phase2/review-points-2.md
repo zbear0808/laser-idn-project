@@ -1,6 +1,6 @@
 # Review: point counts, the fix round
 
-**Read:** `ab06b0d3f` and the "Fix round" note of `9331ce287`, in `tech-debt-phase2/integration` at `22b33edd4`. `animation/`, `backend/`, `idn/` and `services/show_clock.clj` are the same at both commits.
+**Read:** `ab06b0d3f` and the "Fix round" note of `9331ce287`, in `tech-debt-phase2/integration` at `22b33edd4`, where `animation/`, `backend/` and `idn/` are as in `ab06b0d3f`. The branch moved to `32c2649fd` while I worked: `animation/` and `idn/` are still the same, and `backend/multi_engine.clj` differs only in how `create-engine-for-projector` looks its driver up, which no probe here reaches.
 **Ran:** five headless probes, each ending in `System/exit` under a timeout, all exit 0. Mine are in `/tmp/points-fail-review/` (`probe2.clj`, `fuzz.clj`, `forms.clj`); the other two are the earlier reviews' own, rerun unedited. I ran no test namespace, TLC, sweep or timing.
 
 **No findings.** Both of mine from `review-points-fail.md` are fixed.
@@ -25,12 +25,12 @@
 
 | Check | This version | The version before the fix |
 |---|---|---|
-| Drawing, `:clean?`, `:failed`, reported keys, over 4 ticks | 0 wrong | 980 wrong on `:clean?` |
-| An error that flips, or more log lines than failures | 0 | 303 |
-| Calibration or pattern dark when nothing failed for a count it met | 0 | 1,310 |
-| Calibration or pattern lit when something failed | 0 of 6,634 | 0 |
-| Card message not naming exactly what failed | 0 | not wrong there; an extra error on 688 good ones |
-| Reports off gives another result | 0 | 245 |
+| Drawing, `:clean?`, `:failed`, reported keys, over 4 ticks | 0 wrong | `:clean?` wrong in 980 of 24,000 ticks |
+| An error that flips, or more log lines than failures | 0 chains | 303 chains |
+| Calibration or pattern dark when nothing failed for a count it met | 0 of 17,366 frames | 1,310 |
+| Calibration or pattern lit when something failed | 0 of 6,634 frames | 0 |
+| Card message not naming exactly what failed | 0 | right there, but 688 frames with nothing wrong had an error too |
+| Reports off gives another result | 0 chains | 245 chains |
 | An op given a frame of another count than it was made for | 0 | 0 |
 
 "Failed" includes § 5's third row: an effect that can't be made for the first count.
@@ -71,6 +71,6 @@
 | Point Index stays inside its range; a failed remake is dark | yes | Hold |
 | Equal to each effect alone, then the bounds | yes | 771 of 777 equal; it was 769. The other 6 are dark: its "odd count" stub failing at the first count of 201 |
 | With no zone, its unclamped stub lights points past ±1 | no | 138 frames, was 136, all with that stub |
-| Its nit: the `Sync:` line is behind the merged tree | the line moved | Fixed: `Sync:` is `ab06b0d3f`, which sits on the merge, and no covered file has changed since |
+| Its nit: the `Sync:` line is behind the merged tree | the line moved | `ab06b0d3f` covers the changes it listed. Later merges touch `multi_engine.clj` (the driver lookup) and `show_clock.clj` (`edited-cells`) again; *read*, neither changes a step of the model. The integrator still moves the line once, after the last merge |
 
 VERDICT: land
