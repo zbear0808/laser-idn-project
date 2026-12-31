@@ -62,7 +62,7 @@
 (defn- handle-transport-stop
   [{:keys [state reason]}]
   {:state (-> state
-              (assoc-in [:playback :playing?] false)
+              (update :playback assoc :playing? false :stopped? true)
               (request :restart (if (and (= :blackout reason)
                                          (some? (get-in state [:recording :session]))
                                          (nil? (get-in state [:recording :session :stop])))
@@ -73,7 +73,7 @@
 (defn wrap-dark
   "handler whose :state never plays while E-STOP is on: an opener that didn't ask (timecode taking a
    show over, or one added later) leaves the transport stopped and its intent held. Else a :state that
-   plays ends BLACKOUT ([:vibe-runtime :blackout?]). Innermost in the pipeline."
+   plays ends BLACKOUT ([:vibe-runtime :blackout?]) and Stop ([:playback :stopped?]). Innermost in the pipeline."
   [handler]
   (fn [event]
     (let [result (handler event)
@@ -81,8 +81,9 @@
       (cond
         (not (true? (get-in s [:playback :playing?]))) result
         (ex/estop? s) (assoc-in result [:state :playback :playing?] false)
-        (ex/blackout? s) (assoc-in result [:state :vibe-runtime :blackout?] false)
-        :else result))))
+        :else (cond-> result
+                (ex/blackout? s) (assoc-in [:state :vibe-runtime :blackout?] false)
+                (true? (get-in s [:playback :stopped?])) (assoc-in [:state :playback :stopped?] false))))))
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]

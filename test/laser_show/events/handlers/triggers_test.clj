@@ -583,6 +583,41 @@
         (testing what
           (is (= (map #(not (some #{dark} %)) (rest (reductions conj [] events)))
                  (map lit? (walked :gate events))))))))
+  (testing "a solo FLASH let go of after Stop lights nothing, and Play brings back what it would have without it"
+    (let [h {:source :midi :channel 0 :note 36}
+          f {:source :midi :channel 0 :note 38}
+          s0 (fn [cue mode]
+               (-> (world {note-60 a1 h {:type :vibe :role :hit} f {:type :vibe :role :flash}})
+                   (update-in [:config :vibes :library :vibe-1] merge
+                              {:bed (tg/ck 2 0) :flash {:cue cue :fx [(tg/fk 1 3)] :solo? true}})
+                   (assoc-in [:config :vibes :library :vibe-1 :hit :mode] mode)))
+          [a+ h+ f+] (map #(midi-note % 100) [60 36 38])
+          [a- h- f-] (map #(midi-note % 0) [60 36 38])
+          stop {:event/type :transport/stop}
+          play {:event/type :transport/play}
+          f-limit (fn [s] {:event/type :vibe/release :role :flash :reason :watchdog :pulse (get-in s [:playback :pulses :flash :id])})
+          midi-gone {:event/type :trigger/retire :source :midi}
+          lit #(if (get-in % [:playback :playing?]) (set (keys (get-in % [:playback :active-cues]))) #{})
+          walked (fn [state events] (rest (reductions (fn [s e] (played s (if (fn? e) (e s) e))) state events)))
+          flash? #{f+ f- f-limit}]
+      (doseq [cue [(tg/ck 1 0) nil]
+              mode [:gate :sustain]
+              events [[h+ h- f+ stop f- play]
+                      [h+ h- f+ stop f-limit play]
+                      [h+ h- a+ f+ stop f- play a-]
+                      [h+ h- a+ f+ stop a- f- play]
+                      [h+ f+ stop f- play h-]
+                      [h+ f+ stop h- f- play]
+                      [h+ h- f+ stop play f-]]
+              :let [states (walked (s0 cue mode) events)
+                    dark (map second (take-while #(not= play (first %)) (drop-while #(not= stop (first %)) (map vector events states))))
+                    plain (last (walked (s0 cue mode) (remove flash? events)))
+                    what (str "FLASH's cue " cue ", HIT " mode ", " (count events) " events, " (.indexOf ^java.util.List events f-))]]
+        (is (every? #(= #{} %) (map lit dark)) what)
+        (is (contains? (lit plain) (tg/ck 2 0)) what)
+        (is (= (lit plain) (lit (last states))) what))
+      (is (every? #(= #{} (lit %)) (drop 4 (walked (s0 (tg/ck 1 0) :gate) [h+ h- a+ f+ stop midi-gone])))
+          "nor does its MIDI input going")))
   (testing "a show, as a cue: what plays, the show played by hand, and how many starts counted"
     (let [[a b] [#uuid "00000000-0000-0000-0000-0000000000a1" #uuid "00000000-0000-0000-0000-0000000000a2"]
           show {:name "Show" :editor-type :timeline :tracks [{:id :t :type :track}]
@@ -630,8 +665,14 @@
                 [[#{a} nil 1] [#{a} nil 1] [#{a} a 2] [#{a} a 2] [#{} a 2]]]
                ["a key past its limit, the show played by hand since: it plays on" [k1+ (table a) k1-limit]
                 [[#{a} nil 1] [#{a} a 2] [#{a} a 2]]]
-               ["a key, Stop, then the editor's Play: a hand start's run is no key's" [k1+ stop space (table b)]
-                [[#{a} nil 1] [#{} nil 1] [#{a} a 2] [#{b} b 3]]]
+               ["a key, Stop, the editor's Play, then another by hand: the key is down on it still" [k1+ stop space (table b) k1-]
+                [[#{a} nil 1] [#{} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, then another by hand" [k1+ (table a) (table b) k1-]
+                [[#{a} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, then another by hand, the key past its limit" [k1+ (table a) (table b) k1-limit]
+                [[#{a} nil 1] [#{a} a 2] [#{a b} b 3] [#{b} b 3]]]
+               ["a key, the show by hand, Stop, then another by hand: alone" [k1+ (table a) stop (table b) k1-]
+                [[#{a} nil 1] [#{a} a 2] [#{} a 2] [#{b} b 3] [#{b} b 3]]]
                ["BLACKOUT under two keys" [k1+ k2+ blackout k1- k2- play]
                 [[#{a} nil 1] [#{a} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1] [#{} nil 1]]]
                ["BLACKOUT, and the key's limit in it" [k1+ blackout k1-limit play]

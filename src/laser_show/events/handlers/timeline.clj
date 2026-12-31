@@ -491,10 +491,7 @@
 
 (defn- handle-release
   [{:keys [show-id state]}]
-  (let [k (shows/play-key show-id)]
-    {:state (if (holds/held? state k)
-              (holds/hand-over state k)
-              (playback/stop-show state show-id))}))
+  {:state (playback/let-go-of-show state show-id)})
 
 (defn- handle-play-from-cursor
   [{:keys [show-id state] :as event}]

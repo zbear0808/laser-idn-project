@@ -93,9 +93,38 @@ All three findings of `review-playing.md` are real: each one's row was red first
 **A click has no reason in the code to end differently.** Three things around it are as before:
 
 - One key down, then a click or a hand Play, then that key's limit: it plays on. The key's release would still end it.
-- For another show's hand Play, a key holds only the run it names (`holds/key-holds-run?`): K1 on A, table A, table B still stops A with K1 down. The brief was about releases.
+- For another show's hand Play, a key held only the run it named. **Changed in round 2** (N1).
 - HIT, ACCENT and FLASH hold only their own run. HIT and a key on one cue, a click, then the key up: it ends with HIT still down.
 
 **Tests:** 19 focused unit namespaces, 495 tests, with one failure: `comments-test/short-docstrings`, which names six docstrings, none of them this lane's: `events/handlers/input.clj:2`, `events/handlers/timecode.clj:2`, `input/devices.clj:2` and `:369`, `state/core.clj:143`, `state/domains.clj:545`. UI, fresh JVM: shows tab, timeline editor, perform and now playing, 86 tests, green. kondo on `src test`: clean.
 
 **Sweep:** the same three walks. The trigger walk now has a cue that a click restarts, and I-8 counts a key as holding whatever run plays, so its seeds draw new steps again. Sweep `VIBE_FUZZ_SEEDS=200` (`laser-show.vibes.engine-fuzz-test`) too, since `stop-voice` in `vibes/engine.clj` changed.
+
+### Round 2 (on `77d2101da`)
+
+Both findings of `review-playing-2.md` are real, red first and built.
+
+- `9e4f2e080` Another show's Play leaves on a show a key is down on, whatever run plays
+- `7ee2ecbfb` After Stop, only a press lights anything
+- the BLACKOUT row for `7ee2ecbfb`, in a commit of its own
+
+**N1.** `playback/let-go-of-show` (**NEW**) is the one rule for a key's release and for `take-hand`: a show a key is down on stays, and the key is given the run. `key-holds-run?` is gone. § 7 has the row.
+
+**N2.** `[:playback :stopped?]` (**NEW**, session only) says Stop, BLACKOUT or E-STOP was pressed and nothing has played since. `:playing?` can't say it: a solo FLASH of effects only stops the bed, the last cue, and that clears `:playing?` too, though its release should light the bed. While the flag is on, `vibes/engine.clj` starts what nobody pressed for dark (`unasked`), so it joins the held cues.
+
+| Checked after Stop | Before | Now |
+|---|---|---|
+| FLASH let go of: by its key, the limit, or its MIDI input going | the bed, HIT or ACCENT lit, held cues dropped | dark, held |
+| Auto-advance, an edit of the bed, the playing vibe removed | the new bed lit | dark, held |
+| A HIT pressed again (its old cue steps aside), HIT's or ACCENT's limit | restores nothing | same |
+| A VIBE tap, a pick of a vibe | the new bed lights alone | same: a press asks for it, as after BLACKOUT |
+
+**One BLACKOUT case changed, for the owner to know:** a solo FLASH of effects only, pressed in BLACKOUT, lit the bed and ended BLACKOUT when let go. It stays dark now, by the same rule. Nothing else about BLACKOUT or E-STOP changed.
+
+**Left, there before (Ran):** a solo FLASH held, Stop, then a click on another cue, then FLASH up: the bed lights beside the clicked cue. Without the FLASH, that start would have dropped the bed. The silenced list would have to be emptied when a start other than Play ends Stop.
+
+**The walks:** the trigger walk plays shows by hand (I-9). The vibe walk presses Stop, and checks that nothing lights until something is pressed and that a release drops nothing held. Each fails on its old rule, in 3 steps, on every default seed.
+
+**Tests:** 22 focused unit namespaces, 553 tests, with the same one failure as above, `short-docstrings` on the same six `inputs` docstrings (`state/domains.clj`'s is at `:544` now). The same four UI namespaces: 86 tests, green. kondo: clean.
+
+**Sweep at 200 seeds:** `VIBE_FUZZ`, `TRIGGER_FUZZ`, `TRANSPORT_FUZZ`, `RECORD_FUZZ`. The first two draw new steps again.
