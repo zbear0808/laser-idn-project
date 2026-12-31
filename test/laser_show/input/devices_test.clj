@@ -17,7 +17,8 @@
             [laser-show.input.status :as status]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.walk :as walk])
+            [laser-show.test-support.walk :as walk]
+            [overtone.midi])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
            [javax.sound.midi MidiDevice ShortMessage]))
@@ -274,29 +275,34 @@
 
 (deftest a-midi-list-that-fails-is-logged-once-and-requests-are-answered-test
   (let [listed (atom nil)
-        fails #(warnings-of #"Checking the midi input failed")]
+        listings (atom 0)
+        results (atom [])
+        submit! (fn [request] (devices/submit! request #(swap! results conj %)))
+        checked-again? #(let [n @listings] (eventually? (fn [] (<= (+ n 3) @listings))))
+        failures #(count (filter (comp #{:warn :error} :level) (log-test/the-log)))]
     (log-test/with-log
-      (checking-every-10-ms
-       listed
-       (fn [{:keys [submit! results checked-again?]}]
-         (name-devices! {:midi {:devices #{"Pad"}}})
-         (submit! {:op :check})
-         (is (checked-again?))
-         (is (= 1 (fails)))
-         (testing "Refresh and Connect get their answer"
-           (submit! {:op :midi/list :request-id 1})
-           (submit! {:op :midi/connect :request-id 2 :device-name "Pad"})
-           (is (eventually? #(= 2 (count @results))))
-           (is (= [{:event/type :input/midi-listed :request-id 1 :available-devices []}
-                   {:event/type :input/midi-connected :request-id 2 :connected-devices #{} :error "MIDI input Pad not found"}]
-                  @results)))
-         (testing "once it works again, the next failure is news"
-           (reset! listed [(input-fixtures/midi-source "Pad")])
-           (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))
-           (is (checked-again?))
-           (reset! listed nil)
-           (is (checked-again?))
-           (is (= 2 (fails)))))))))
+      (with-redefs [devices/plug-check-ms 10
+                    overtone.midi/midi-sources #(do (swap! listings inc)
+                                                    (or @listed (throw (ex-info "no MIDI system (a test's fake)" {}))))]
+        (name-devices! {:midi {:devices #{"Pad"}}})
+        (submit! {:op :check})
+        (is (checked-again?))
+        (is (= 1 (failures)))
+        (testing "Refresh and Connect get their answer, and say why in the log"
+          (submit! {:op :midi/list :request-id 1})
+          (submit! {:op :midi/connect :request-id 2 :device-name "Pad"})
+          (is (eventually? #(= 2 (count @results))))
+          (is (= [{:event/type :input/midi-listed :request-id 1 :available-devices []}
+                  {:event/type :input/midi-connected :request-id 2 :connected-devices #{} :error "MIDI input Pad not found"}]
+                 @results))
+          (is (= 3 (failures))))
+        (testing "once it works again, the next failure is news"
+          (reset! listed [(input-fixtures/midi-source "Pad")])
+          (is (eventually? #(= #{"Pad"} (:midi (devices/open-ports)))))
+          (is (checked-again?))
+          (reset! listed nil)
+          (is (checked-again?))
+          (is (= 4 (failures))))))))
 
 (deftest an-input-that-wont-open-is-logged-once-test
   (let [pad (input-fixtures/midi-source "Pad")
