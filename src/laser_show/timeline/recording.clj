@@ -207,10 +207,10 @@
   (let [intent (get-in state [:playback :active-cues k])
         playing? (true? (get-in state [:playback :playing?]))
         dark? (and (true? (get-in state [:vibe-runtime :blackout?])) (not playing?))
-        held? (and intent (not playing?) (not (:paused? intent)) (not dark?))]
+        held? (and intent (not playing?) (not dark?))]
     (cond
       (playback/chases? show) :waiting
-      (and intent (:paused? intent)) :paused
+      (and intent (:paused? intent) (not held?)) :paused
       (and intent (some? (:run intent)) (not held?)) :playing
       :else :stopped)))
 
@@ -234,7 +234,7 @@
 (defn start-plan
   "{:state} with a recording session made for show-id at clock, its intent written, or {:refusal text}; opts
    {:input-time :t :session-id :run :quantize :master-cell}. A start or resume is Play by hand
-   (playback/take-hand). Record never lights the output."
+   (playback/take-hand); a start lets go of what Stop held, and under BLACKOUT or E-STOP lights nothing."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))
@@ -254,7 +254,6 @@
                      (when (and (:punch? settings) (not chased?)) (punch-refusal brace loop-on? position)))]
       {:refusal why}
       (let [bpm (ex/bpm state)
-            playing? (true? (get-in state [:playback :playing?]))
             punch (when (and (:punch? settings) (not chased?)) brace)
             cursor (if (and loop-on? (or (< raw-cursor (double (first brace))) (>= raw-cursor (double (second brace)))))
                      (first brace)
@@ -262,6 +261,13 @@
             g (press-beats clock input-time bpm)
             G (when (= :stopped mode) (count-in-beat g bpm (:running? clock) (:count-in settings)))
             run (or run (random-uuid))
+            state (if (#{:stopped :paused} mode) (playback/take-hand state show-id) state)
+            state (case mode
+                    :stopped (update state :playback cue-timing/activate-cue k run
+                                     {:timeline? true :start-beat (bar-floor cursor) :at-global-beat G
+                                      :dark? (or (ex/estop? state) (ex/blackout? state))})
+                    :paused (assoc-in state [:playback :active-cues k :paused?] false)
+                    state)
             session {:id (or session-id (random-uuid)) :show-id show-id :key k
                      :run (case mode :stopped run (:paused :playing) (:run intent) nil)
                      :chased? chased?
@@ -282,23 +288,8 @@
                      :look (if (contains? rts :fx) (look-entries state) {})
                      :next-pass 1
                      :seq0 (long (get-in state [:recording :next-seq] 1))}
-            session (assoc session :live (update-vals (:open session) :cell))
-            state (if (#{:stopped :paused} mode) (playback/take-hand state show-id) state)
-            state' (case mode
-                     :stopped (cond-> (update state :playback
-                                              (fn [pb]
-                                                (-> pb
-                                                    (update :active-cues dissoc k)
-                                                    (assoc-in [:active-cues k]
-                                                              (cond-> {:run run :timeline? true
-                                                                       :start-beat (bar-floor cursor)}
-                                                                G (assoc :at-global-beat G)))
-                                                    (assoc :playing? true :active-cell k))))
-                                (true? (get-in state [:vibe-runtime :blackout?]))
-                                (assoc-in [:playback :playing?] playing?))
-                     :paused (assoc-in state [:playback :active-cues k :paused?] false)
-                     state)]
-        {:state (-> state'
+            session (assoc session :live (update-vals (:open session) :cell))]
+        {:state (-> state
                     (assoc-in [:recording :session] session)
                     (assoc-in [:recording :log] [])
                     (assoc-in [:recording :capture-live] nil)
