@@ -270,7 +270,8 @@ jobs:
           esac
           smoke=(scripts/launcher-smoke "$tmp/launcher-smoke" "$launcher")
           # The deb's grant counts from the next login, so Linux logs in anew.
-          [ "$RUNNER_OS" != Linux ] || smoke=(sudo --preserve-env su --preserve-environment "$USER" -c "ulimit -Hr; ${smoke[*]}")
+          # sudo drops the environment there, --preserve-env or not.
+          [ "$RUNNER_OS" != Linux ] || smoke=(sudo su "$USER" -c "LAUNCHER_SMOKE_VERSION='$LAUNCHER_SMOKE_VERSION' LAUNCHER_SMOKE_EXPECT='$LAUNCHER_SMOKE_EXPECT' ${smoke[*]}")
           "${smoke[@]}"
 
       - name: Uninstall the MSI
