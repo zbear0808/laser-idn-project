@@ -1,6 +1,6 @@
 # Playing a show: one set of rules
 
-**Status:** Built, not merged (2026-12-30; `as-built-playing.md`)   **Last verified against:** `b24dbffcf`
+**Status:** Done (2026-12-30)   **Last verified against:** `b24dbffcf`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `2026-12-30-tech-debt-sweep` 03 #9, 12 #3; its `01-build-phase-0-1.md` § 11 (two keys on one show)
 
 ## Start here

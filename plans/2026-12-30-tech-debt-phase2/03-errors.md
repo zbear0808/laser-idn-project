@@ -1,6 +1,6 @@
 # Errors as data, one place for their words, one way to write a file
 
-**Status:** Ready (2026-12-30)   **Last verified against:** `b24dbffcf` (code as at `c2fa05547`)
+**Status:** Done (2026-12-30)   **Last verified against:** `b24dbffcf` (code as at `c2fa05547`)
 **Depends on:** none   **Supersedes:** none   **Related findings:** sweep 07 F3, 11 #1, #3, #4, 04 F7, 06 #7; `01-build-phase-0-1.md` § 11
 
 ## Start here

@@ -1,6 +1,6 @@
 # One address for each list, one event for each edit
 
-**Status:** Ready (2026-12-30)   **Last verified against:** `b24dbffcf`
+**Status:** Done (2026-12-30)   **Last verified against:** `b24dbffcf`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-30-tech-debt-sweep/` 03 #2, 03 #6 (part), 12 #1 step 3, 12 #2 (re-keying); `verify-b.md`, `verify-c.md`
 
 ## Start here

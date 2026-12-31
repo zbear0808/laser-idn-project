@@ -1,6 +1,6 @@
 # Input settings, reconnecting, and what New and Open reset
 
-**Status:** Ready (2026-12-30)   **Last verified against:** `b24dbffcf`
+**Status:** Done (2026-12-30)   **Last verified against:** `b24dbffcf`
 **Depends on:** none   **Supersedes:** none   **Related findings:** tech-debt-sweep 04 F4, F5, F6; 03 #4; 08 #4, #5, #8
 
 ## Start here

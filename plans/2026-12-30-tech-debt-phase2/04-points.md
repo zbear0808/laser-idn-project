@@ -1,6 +1,6 @@
 # Effects after Warp, Clip or Decimate get the frame's real point count
 
-**Status:** Ready (2026-12-30)   **Last verified against:** `b24dbffcf`
+**Status:** Done (2026-12-30)   **Last verified against:** `b24dbffcf`
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-30-tech-debt-sweep/05-animation-routing.md` #1, its `verify-d.md` § 05 #1, item 2.5, D8 (★ A: fix it, with the safety stage's full checks)
 
 ## Start here

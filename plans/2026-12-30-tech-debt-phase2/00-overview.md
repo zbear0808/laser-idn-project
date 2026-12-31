@@ -5,7 +5,7 @@
 
 ## Start here
 
-The owner answered every decision of the sweep ★ (D1 to D11, its § 5) and said on 2026-12-30 to go on with this phase, so it goes to master without another ask unless a new decision comes up. The five plans of batch 1 are written, with no open question. **Next is** their lanes (§ Lanes), then one integration.
+The owner answered every decision of the sweep ★ (D1 to D11, its § 5) and said on 2026-12-30 to go on with this phase, so it goes to master without another ask unless a new decision comes up. **Batch 1 is built, reviewed and landed** (`as-built-<lane>.md`, `review-*.md`). `timeline-panel` is on master, so **next is** batch 2's plans, starting from the notes and leftovers below.
 
 ## Batches
 
@@ -18,7 +18,7 @@ The owner answered every decision of the sweep ★ (D1 to D11, its § 5) and sai
 | 1 | [03-errors.md](03-errors.md) | 2.3 errors as data, one place for their words, one way to write a file · the file effects out of `events/core.clj` · the settings card's Service field · Settings says when a second window doesn't save | – |
 | 1 | [04-points.md](04-points.md) | 2.5 effects after a point-changing one get the real count (D8) | – |
 | 1 | [05-playing.md](05-playing.md) | 2.6 one set of rules for playing a show, "any cue start" included (D4) | – |
-| 2 | to write | 2.4 one `render-cues` (D5) · 2.7 clip ops' shared rules (D2, D3) · 2.8 take ranges become the time selection (D1) · 2.9 one reader of control values, one live text field | `timeline-panel` on master |
+| 2 | to write: nothing holds it up now | 2.4 one `render-cues` (D5) · 2.7 clip ops' shared rules (D2, D3) · 2.8 take ranges become the time selection (D1) · 2.9 one reader of control values, one live text field | `timeline-panel` on master |
 
 2.4 lands before `plans/2026-12-29-editor-preview` P2, or takes it into account if that has landed.
 
@@ -46,3 +46,12 @@ Each lane builds one plan, whose last section says what it owns, from `tech-debt
 **Tests:** `clj -M:warm` for the edit loop, `--stop` when you finish. UI namespaces in a fresh JVM, kondo and the reflection check go behind `lockf -k /tmp/tech-debt-phase2/slot.lock`, as 16 GB is shared with other sessions. A probe never uses the `:test` alias without `-n`. Kill only what you started, by pid.
 
 **As built:** `as-built-<lane>.md` in this folder.
+
+## Left over from batch 1
+
+- An effects-only solo FLASH that silences everything playing leaves the app counting as stopped: a MIDI Clock or MMC Stop is then ignored, and FLASH up lights the bed (`review-playing-4.md`).
+- After Stop or BLACKOUT, an effects-only solo FLASH as the very first vibe press since launch or Open lights the bed when let go (N1 there).
+- In a show, one effect that fails on one zone's frame and works on another's logs a failure and a recovery each tick (`review-points-2.md`).
+- Two keys on one effect cell: the first release still ends it.
+- Unverified on hardware: LTC and MIDI reconnecting (`plans/2026-11-25-manual-checks.md` H31), and OSC on a busy port on Windows and Linux.
+- What batch 1 changed for the user after the owner's answers: Stop lets go of FLASH and a held VIBE, as BLACKOUT does, so FLASH's own cue waits for its next press after Play.

@@ -43,7 +43,18 @@ A NaN parameter on an effect that is made again is reported twice that tick, and
 
 ## Timing probe
 
-**Unverified: no timing claim is made.** Save this as `debug-output/points-probe.clj` in a worktree of the old code (`9ab52d6cb`) and in one of the new, and with no lane running alternate at least five runs of each:
+**Run by the integrator (2026-12-30):** Apple M1, 8 cores, no other JVM, load 3 to 6, JDK 27, 20,000 calls after as many to warm up, old (`9ab52d6cb`) and new (`d41751404`) alternating, six runs each. Median of the runs' medians and p99s, µs, with their range:
+
+| Chain | Old median | New median | Old p99 | New p99 |
+|---|---|---|---|---|
+| default | 11.6 (11.2–11.8) | 11.4 (11.1–11.8) | 17.9 (14.8–21.9) | 18.2 (13.4–24.8) |
+| pin | 12.6 (12.3–12.8) | 12.8 (12.5–13.0) | 20.2 (14.5–24.0) | 22.0 (21.3–38.3) |
+| warp, pin | 71.2 (69.7–75.1) | 71.9 (71.0–72.3) | 97.9 (90.5–110.4) | 102.8 (96.0–113.8) |
+| warp, pin on Point Index | 113.9 (112.3–129.3) | 114.2 (112.7–127.6) | 159.2 (151.2–165.3) | 158.5 (138.7–176.0) |
+
+Medians are within the runs' own spread. `pin`'s new p99 range reaches higher (one run at 38.3); a frame at 60 Hz has 16,667 µs.
+
+To run it again: save this as `debug-output/points-probe.clj` in a worktree of the old code (`9ab52d6cb`) and in one of the new, and with no lane running alternate at least five runs of each:
 
 ```sh
 clj -M:mac-arm:dev -i debug-output/points-probe.clj
