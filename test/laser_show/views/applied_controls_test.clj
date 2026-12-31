@@ -146,12 +146,14 @@
   (check-view!
    {:view "the Projectors tab: the strip's On box, the inspector, the rig settings"
     :state (-> (desc/starter-state) lasers
+               (desc/run {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
                (assoc-in [:projectors :a :tags] #{:crowd-scanning})
                (assoc-in [:projector-ui :active-projector] :a))
     :tab :projectors
     :rows (into
-           [{:commit true :id "projector-host-field" :value "10.0.0.1" :edit "10.0.0.50" :event :projectors/update-settings}
-            {:commit true :id "projector-port-field" :value "7255" :edit "7300" :event :projectors/update-settings}
+           [{:commit true :id "projector-host-field" :value "10.0.0.1" :edit "10.0.0.50" :event :projectors/update-driver-config}
+            {:commit true :id "projector-port-field" :value "7255" :edit "7300" :event :projectors/update-driver-config}
+            {:commit true :id "projector-service-field" :value "1" :edit "2" :event :projectors/update-driver-config}
             {:commit true :id "projector-scan-rate-field" :value "25000" :edit "30000" :event :projectors/update-settings}]
            (row-maps
             [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]

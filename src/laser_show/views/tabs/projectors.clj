@@ -40,35 +40,14 @@
       (when (re-matches #"\d[\d ,]*" t)
         (parse-long (str/replace t #"[ ,]" ""))))))
 
-(defn- idn-cells
-  [row {:keys [id host port]}]
-  [(driver-fields/label-cell row "Host:")
-   {:fx/type commit-field/commit-field
-    :fx/key :idn-host
-    :grid-pane/row row
-    :grid-pane/column 1
-    :id "projector-host-field"
-    :text (or host "")
-    :pref-width 150
-    :on-commit (fn [typed]
-                 (let [new-host (str/trim typed)]
-                   (when-not (str/blank? new-host)
-                     {:event/type :projectors/update-settings
-                      :projector-id id
-                      :updates {:host new-host}})))}
-   (assoc (driver-fields/label-cell (+ 2 row) "Port:") :id "projector-port-label")
-   {:fx/type commit-field/commit-field
-    :fx/key :idn-port
-    :grid-pane/row (+ 2 row)
-    :grid-pane/column 1
-    :id "projector-port-field"
-    :text (str (or port stream/IDN_PORT))
-    :pref-width 60
-    :on-commit (fn [typed]
-                 (when-let [new-port (commit-field/parse-port typed)]
-                   {:event/type :projectors/update-settings
-                    :projector-id id
-                    :updates {:port new-port}}))}])
+(def ^:private idn-field-ids
+  {:host "projector-host-field"
+   :port "projector-port-field"
+   :service-id "projector-service-field"})
+
+(defn- idn-values
+  [projector defaults fields]
+  (merge defaults (u/remove-vals (select-keys projector (map :key fields)) nil?)))
 
 (defn- humanise-key
   [k]
@@ -114,16 +93,16 @@
 
 (defn- connection-cells
   [row projector {:keys [idn? installed? driver fields config]}]
-  (cond
-    idn? (idn-cells row projector)
-    installed? (driver-fields/grid-cells {:start-row row
-                                          :key driver
-                                          :fields fields
-                                          :values config
-                                          :mode :commit
-                                          :event {:event/type :projectors/update-driver-config
-                                                  :projector-id (:id projector)}})
-    :else (missing-driver-cells row driver config)))
+  (if installed?
+    (driver-fields/grid-cells {:start-row row
+                               :key driver
+                               :fields fields
+                               :ids (when idn? idn-field-ids)
+                               :values (if idn? (idn-values projector config fields) config)
+                               :mode :commit
+                               :event {:event/type :projectors/update-driver-config
+                                       :projector-id (:id projector)}})
+    (missing-driver-cells row driver config)))
 
 (defn- runs-at-note
   [descriptor runs-at]
@@ -192,12 +171,12 @@
 
 (defn- projector-basic-settings
   [{:keys [fx/context projector]}]
-  (let [{:keys [id name scan-rate lead-ms service-id service-name]} projector
+  (let [{:keys [id name scan-rate lead-ms service-name]} projector
         {:keys [idn? installed? driver fields] :as info} (fx/sub-ctx context projector-subs/projector-driver id)
         descriptor (fx/sub-ctx context projector-subs/driver-descriptor driver)
         stored-rate (or scan-rate stream/DEFAULT_SCAN_RATE)
         runs-at (scan-rate/of-projector descriptor scan-rate)
-        rate-row (+ 4 (if (and installed? (not idn?)) (* 2 (count fields)) 4))
+        rate-row (+ 4 (if installed? (* 2 (count fields)) 4))
         lead-row (+ 2 rate-row)
         output-row (+ 3 rate-row)]
     {:fx/type :grid-pane
@@ -260,14 +239,13 @@
                      (conj (assoc (driver-fields/label-cell lead-row "Lead:") :grid-pane/valignment :top)
                            (lead-cells lead-row id (fields/clamp-lead-ms lead-ms)
                                        (fx/sub-ctx context projector-subs/computer-lead-ms))))
-                   (cond-> (and idn? service-id (pos? service-id))
+                   (cond-> (and idn? (not (str/blank? (str service-name))))
                      (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
                             :fx/key :service
                             :grid-pane/row output-row
                             :grid-pane/column 1
-                            :text (str "Service #" service-id
-                                       (when service-name (str " - " service-name)))
+                            :text (str service-name)
                             :style-class ["label" "text-info"]})))}))
 
 (defn- identity-label

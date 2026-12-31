@@ -76,13 +76,14 @@
 (defn grid-cells
   "One grid row per field spec from :start-row: its label, its control and any :errors
    problem under it, so a form's own rows line up. Each change dispatches :event with
-   :key and :value. :ids {key id} names controls whose id isn't driver-field-<key>."
+   :key and :value. :ids {key id} names controls whose id isn't driver-field-<key>;
+   a label's is its control's with -label."
   [{:keys [fields ids values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]
              (let [r (+ start-row (* 2 row))
                    id (field-id ids k)]
-               (cond-> [(assoc (label-cell r (str label ":")) :fx/key [key k :label])
+               (cond-> [(assoc (label-cell r (str label ":")) :fx/key [key k :label] :id (str id "-label"))
                         {:fx/type control
                          :fx/key [key k :control]
                          :grid-pane/row r

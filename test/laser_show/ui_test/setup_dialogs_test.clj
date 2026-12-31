@@ -176,9 +176,9 @@
   (let [robot (ui/robot)]
     (with-projector!)
     (ui/click! robot "#projectors-tab")
-    (ui/assert-visible! "#projector-port-label")
-    (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-label"))))
-    (is (= "Port:" (ui/shown-text (ui/query "#projector-port-label"))) "not \"P…\"")))
+    (ui/assert-visible! "#projector-port-field-label")
+    (ui/wait-for! #(= "Port:" (ui/shown-text (ui/query "#projector-port-field-label"))))
+    (is (= "Port:" (ui/shown-text (ui/query "#projector-port-field-label"))) "not \"P…\"")))
 
 (deftest calibration-brightness-slider-test
   (let [robot (ui/robot)
