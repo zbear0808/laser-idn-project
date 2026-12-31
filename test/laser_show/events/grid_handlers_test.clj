@@ -307,6 +307,12 @@
     (is (not= (get-in cue [:items 0 :id]) (get-in loaded [:items 0 :id])) "fresh ids, as a paste")
     (is (true? (history/undoable-changed? (history/extract-document-state listed)
                                           (history/extract-document-state (:state (drop {}))))))
+    (testing "the zone groups it names come too, the show's own kept as they are"
+      (let [entry [:ui :browser :listings "examples/waves-1/" :entries 0 :zone-groups]
+            dropped (drop {:state (-> listed
+                                      (assoc-in entry {:beyond-zone-1 {:name "Zone 1"} :beyond-zone-2 {:name "Zone 2"}})
+                                      (assoc-in [:zone-groups :beyond-zone-1] {:name "Truss"}))})]
+        (is (= ["Truss" "Zone 2"] (map #(get-in dropped [:state :zone-groups % :name]) [:beyond-zone-1 :beyond-zone-2])))))
     (testing "a cue its example's listing doesn't hold: nothing changes"
       (is (= listed (:state (drop {:example-cell [0 0]}))))
       (is (= listed (:state (drop {:path "examples/cones-1/"})))))))

@@ -42,7 +42,7 @@
   (let [example (get-in (examples/read-example :boxes-1) ["content.edn" :chains :cue-chains])
         cues #(get-in (state/get-raw-state) [:chains :cue-chains])
         ^Menu menu (file-item "Open Example")]
-    (is (= (mapv :name examples/examples) (ui/menu-texts menu)) "every example, in order")
+    (is (= (conj (mapv :name examples/examples) "Split Across Zones") (ui/menu-texts menu)) "every example, in order")
     (events/write-state! assoc-in [:project :dirty?] true)
     (testing "a show with unsaved changes: New's question first"
       (let [item (ui/menu-item menu {:id "menu-open-example-boxes-1"})]

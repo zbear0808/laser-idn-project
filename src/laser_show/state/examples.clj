@@ -6,6 +6,8 @@
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [laser-show.common.util :as u]
+            [laser-show.routing.refs :as refs]
             [laser-show.state.cell-file :as cell-file]
             [laser-show.state.persistent :as persistent]))
 
@@ -32,24 +34,79 @@
    {:id :live-control :name "Live Control"}
    {:id :auto-cues :name "Auto Cues"}])
 
+(def split-examples
+  "The examples whose cues each send their repeated parts to zones of their
+   own: Left and Right, or the groups Zone 1 to Zone 8. As examples, with
+   :split? true; each is in the folder split/."
+  (mapv (fn [[folder label]] {:id (keyword (str "split-" folder)) :name (str label " (split)") :split? true})
+        [["sheets-1" "Sheets 1"]
+         ["sheets-2" "Sheets 2"]
+         ["waves-1" "Waves 1"]
+         ["waves-2" "Waves 2"]
+         ["cones-1" "Cones 1"]
+         ["cones-2" "Cones 2"]
+         ["boxes-1" "Boxes 1"]
+         ["boxes-2" "Boxes 2"]
+         ["fans-of-beams-1" "Fans of Beams 1"]
+         ["fans-of-beams-2" "Fans of Beams 2"]
+         ["hot-beams-1" "Hot Beams 1"]
+         ["hot-beams-2" "Hot Beams 2"]
+         ["keys-2" "Keys 2"]
+         ["keys-3" "Keys 3"]
+         ["mixed-1" "Mixed 1"]
+         ["mixed-2" "Mixed 2"]
+         ["classic-statics" "Classic Statics"]
+         ["simples" "Simples"]
+         ["simples-texture" "Simples Texture"]
+         ["simples-lined-points" "Simples Lined Points"]
+         ["simples-point" "Simples Point"]
+         ["waves-bcp-1" "Waves BCP 1"]
+         ["sheets-bcp-1" "Sheets BCP 1"]
+         ["sheets-bcp-2" "Sheets BCP 2"]
+         ["sheets-bcp-3" "Sheets BCP 3"]
+         ["waves-bcp-2" "Waves BCP 2"]
+         ["spokes-bcp-1" "Spokes BCP 1"]
+         ["spokes-bcp-2" "Spokes BCP 2"]
+         ["points-bcp-1" "Points BCP 1"]
+         ["points-bcp-2" "Points BCP 2"]
+         ["points-bcp-3" "Points BCP 3"]
+         ["mixed-3-bcp" "Mixed 3 (BCP)"]
+         ["brush-beams" "Brush Beams"]
+         ["brush-beams-2" "Brush Beams 2"]
+         ["brush-gobos" "Brush Gobos"]
+         ["bckgrnds-3" "Bckgrnds 3"]
+         ["abstracts-2" "Abstracts 2"]
+         ["abstracts-3" "Abstracts 3"]
+         ["brush-abstracts-1" "Brush Abstracts 1"]
+         ["brush-abstracts-2" "Brush Abstracts 2"]
+         ["brush-abstracts-3" "Brush Abstracts 3"]
+         ["brush-abstracts-bonus" "Brush Abstracts Bonus"]
+         ["nice-lasers" "Nice Lasers"]
+         ["vox" "Vox"]
+         ["keyboard" "Keyboard"]
+         ["live-control" "Live Control"]
+         ["auto-cues" "Auto Cues"]]))
+
 (def resource-folder
   "The classpath folder of the examples: resources/examples/ in a checkout,
    examples/ in the jar."
   "examples/")
 
 (defn example
-  "The entry of examples with id, nil when there is none."
+  "The entry of examples or split-examples with id, nil when there is none."
   [id]
-  (some #(when (= id (:id %)) %) examples))
+  (u/seek #(= id (:id %)) (concat examples split-examples)))
 
 (defn folder
   "The classpath folder of example id's members."
   [id]
-  (str resource-folder (name id) "/"))
+  (str resource-folder
+       (if (:split? (example id)) (str/replace-first (name id) "split-" "split/") (name id))
+       "/"))
 
 (defn read-example
   "Example id's contents as read-project gives a zip
-   (persistent/read-show-resource), nil when id isn't one of examples or it
+   (persistent/read-show-resource), nil when id isn't an example or it
    doesn't read."
   ([id] (read-example id io/resource))
   ([id resource-fn]
@@ -87,11 +144,12 @@
   (and (string? path) (str/starts-with? path resource-folder)))
 
 (defn- cue-entries
-  [path cues layout]
+  [path cues layout zone-groups]
   (vec (for [[cell id] (sort-by (fn [[[col row]]] [row col]) layout)
              :let [cue (get cues id)]
              :when (map? cue)]
          {:kind :example-cue :path path :cell cell :cue cue
+          :zone-groups (select-keys zone-groups (refs/cue-refs cue))
           :name (cell-file/cue-name cue)})))
 
 (defn- effect-entries
@@ -104,17 +162,19 @@
 
 (defn- list-show
   [path resource-fn]
-  (let [{:keys [id name]} (some #(when (= path (folder (:id %))) %) examples)
+  (let [{:keys [id name]} (u/seek #(= path (folder (:id %))) (concat examples split-examples))
         contents (some-> id (read-example resource-fn))
         cues (get-in contents ["content.edn" :chains :cue-chains])]
     (cond
       (nil? id) {:error (str path " isn't an example.")}
       (nil? cues) {:error (str "Couldn't read the example " name ".")}
-      :else {:entries (cue-entries path cues (get-in contents ["project-metadata.edn" :grid :cues]))})))
+      :else {:entries (cue-entries path cues
+                                   (get-in contents ["project-metadata.edn" :grid :cues])
+                                   (get-in contents ["hardware.edn" :zone-groups]))})))
 
 (defn list-folder
   "The file browser's listing of an example's folder: a show's cues, row by row, each
-   {:kind :example-cue :path :cell [col row] :cue :name}, or a bank's effects in its index's
+   {:kind :example-cue :path :cell [col row] :cue :name :zone-groups (those the cue names)}, or a bank's effects in its index's
    order, {:kind :example-effect :path :cell :effects :name}; {:error text} for neither."
   ([path] (list-folder path io/resource))
   ([path resource-fn] (list-folder path resource-fn (effect-banks)))

@@ -1,0 +1,377 @@
+;; An example show: what File > Open Example opens (state.examples).
+;; Written by (laser-show.default-show/export-example! id) from a show made in the app.
+;; laser-show.state.examples-test/examples-round-trip-test fails when
+;; it differs from what this build writes: export it again then.
+{:chains
+ {:cue-chains
+  {#uuid "63756500-0000-0000-0000-0000000003e8"
+   {:items
+    [{:id #uuid "02852636-0454-3944-99f4-ee8f548b9b6b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6fddc449-622f-32b6-922e-43ec7c91fe5c",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.201175, :y 0.0}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "c2915891-e6ef-3f7c-a733-5bc1a4db605a",
+        :enabled? true,
+        :effects
+        [{:id #uuid "afc253d6-fbab-3bf2-8720-12273b7882ca",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.8494000244140625,
+            :loop-mode :loop,
+            :across :points,
+            :spread -0.5,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.8494000244140625,
+            :period 1.2732395447351628}}}
+         {:id #uuid "8fe27952-2109-349a-8edb-b72f6c505aca",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.0, :green 0.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.5,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 1.999955756559757E-12,
+              :green 1.999955756559757E-12,
+              :blue 0.999999999998}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "5b892e26-6fe3-3e23-b106-d1de9b00e4a7",
+          :type :effect,
+          :effect-id :clip,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-min -1.0,
+           :x-max 0.0,
+           :y-min -1.0,
+           :y-max 1.0,
+           :mode :inside}}
+         {:id #uuid "105d0dec-1ff8-3bc9-a007-52ae62bff8f3",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.3, :y 0.0}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "eb40890396ef9143cf22df1a63c492a1f6516ce971bd10a45163a85f83e5323f",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}
+     {:id #uuid "770ee67e-e2f7-3fc6-86df-47db986982dd",
+      :enabled? true,
+      :effects
+      [{:id #uuid "6621b021-2a2d-3848-b548-4d1ec2fd1be1",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x -0.201175, :y 0.0}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "ec311b4b-9df5-3707-bc7e-e312007988ec",
+        :enabled? true,
+        :effects
+        [{:id #uuid "c77e1dbd-a7dc-3065-a8c4-a8aff708182d",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.8494000244140625,
+            :loop-mode :loop,
+            :across :points,
+            :spread -0.5,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :sine,
+            :max 0.8494000244140625,
+            :period 1.2732395447351628}}}
+         {:id #uuid "ed6b7656-9e49-320a-b183-595f392d18b9",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.0, :green 0.0, :blue 1.0},
+          :keyframe-modulator
+          {:repeats 1.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 0.5,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :linear,
+             :params {:red 0.0, :green 0.0, :blue 1.0}}
+            {:position 0.5,
+             :interpolation :linear,
+             :params {:red 1.0, :green 1.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :linear,
+             :params
+             {:red 1.999955756559757E-12,
+              :green 1.999955756559757E-12,
+              :blue 0.999999999998}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :point-index}}
+         {:id #uuid "e760e6ee-488f-3b18-85f7-53f76efc1f96",
+          :type :effect,
+          :effect-id :clip,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-min -1.0,
+           :x-max 0.0,
+           :y-min -1.0,
+           :y-max 1.0,
+           :mode :inside}}
+         {:id #uuid "9adb08da-976f-3fe2-87b9-399f5959eb63",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:x 0.3, :y 0.0}}
+         {:id #uuid "39028dad-c23a-34da-b0d1-17dc644ef7fb",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale -1.0,
+           :y-scale 1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :ilda,
+        :params
+        {:file
+         {:sha
+          "eb40890396ef9143cf22df1a63c492a1f6516ce971bd10a45163a85f83e5323f",
+          :name "Line.ild",
+          :frames 1},
+         :playback :loop,
+         :timing :fps,
+         :fps 30.0,
+         :beats 4.0}}]}],
+    :name "Rolling X"},
+   #uuid "63756500-0000-0000-0000-000000000002"
+   {:items
+    [{:id #uuid "07c94b8c-69bb-3613-9d6b-e4b257e337c5",
+      :enabled? true,
+      :effects
+      [{:id #uuid "d2355d90-a77c-35fb-bc9e-25b26ed9ed4d",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y -0.500029}}],
+      :name "Part 1 of 2",
+      :target :auto/left,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "7e7415de-a119-3f6a-b292-dafda64cc09b",
+        :enabled? true,
+        :effects
+        [{:id #uuid "c1ded5b0-857b-380b-a7c9-3bbc81109d41",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.4156999969482422,
+            :loop-mode :loop,
+            :across :points,
+            :spread -3.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :triangle,
+            :max 0.4156999969482422,
+            :period 0.6366197723675814}}}
+         {:id #uuid "701f774b-2c0a-37ac-95f2-6cc0ea0bd9c9",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.0, :green 1.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 2.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 1.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}
+            {:position 0.400390625,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.599609375,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "b5717f58-ebea-353a-a0e3-1feedb95298b",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.5, :x 0.0}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 0.0,
+         :green 1.0,
+         :blue 0.0,
+         :length 1.780000052453688,
+         :num-points 181}}]}
+     {:id #uuid "7856615b-1cb2-3924-ba46-9f71918aea9b",
+      :enabled? true,
+      :effects
+      [{:id #uuid "981e409f-97e7-3476-9f01-fbeeded0e029",
+        :type :effect,
+        :effect-id :translate,
+        :enabled? true,
+        :clamp-after? false,
+        :params {:x 0.0, :y 0.500029}}],
+      :name "Part 2 of 2 (mirrored)",
+      :target :auto/right,
+      :type :group,
+      :collapsed? false,
+      :items
+      [{:id #uuid "41273592-43f2-3034-8ab5-68e4d232354f",
+        :enabled? true,
+        :effects
+        [{:id #uuid "4ca252e9-5b39-39b9-ad86-eaaed15d03ec",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x 0.0,
+           :y
+           {:active? true,
+            :min -0.4156999969482422,
+            :loop-mode :loop,
+            :across :points,
+            :spread -3.0,
+            :time-unit :seconds,
+            :phase 0.0,
+            :type :triangle,
+            :max 0.4156999969482422,
+            :period 0.6366197723675814}}}
+         {:id #uuid "68800020-d736-3055-a222-a5f1c969874c",
+          :type :effect,
+          :effect-id :set-color,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:red 0.0, :green 1.0, :blue 0.0},
+          :keyframe-modulator
+          {:repeats 2.0,
+           :loop-mode :loop,
+           :time-unit :beats,
+           :enabled? true,
+           :normalize? true,
+           :scroll 1.0,
+           :keyframes
+           [{:position 0.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}
+            {:position 0.400390625,
+             :interpolation :step,
+             :params {:red 1.0, :green 1.0, :blue 1.0}}
+            {:position 0.599609375,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}
+            {:position 1.0,
+             :interpolation :step,
+             :params {:red 0.0, :green 1.0, :blue 0.0}}],
+           :edge-behavior :clamp,
+           :period 4.0,
+           :driver :pos-y}}
+         {:id #uuid "affada62-0615-3de6-9792-81db9e3fe204",
+          :type :effect,
+          :effect-id :translate,
+          :enabled? true,
+          :clamp-after? false,
+          :params {:y 0.5, :x 0.0}}
+         {:id #uuid "d560bca3-8405-3f74-8997-95ba185c8863",
+          :type :effect,
+          :effect-id :scale,
+          :enabled? true,
+          :clamp-after? false,
+          :params
+          {:x-scale 1.0,
+           :y-scale -1.0,
+           :uniform? false,
+           :smart? false}}],
+        :type :preset,
+        :preset-id :horizontal-line,
+        :params
+        {:red 0.0,
+         :green 1.0,
+         :blue 0.0,
+         :length 1.780000052453688,
+         :num-points 181}}]}],
+    :name "Double Tri Wave"}},
+  :shows {},
+  :effect-chains {},
+  :projector-effects {}}}
