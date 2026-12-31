@@ -1,0 +1,3 @@
+---- MODULE DarkLatchStart ----
+EXTENDS DarkLatch
+====
