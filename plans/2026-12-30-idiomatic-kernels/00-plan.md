@@ -1,10 +1,10 @@
 # Readable effects and preset generators
 
-**Status:** In progress (2026-12-30: P1 5516bafc9)   **Last verified against:** a80a38161
+**Status:** In progress (2026-12-30: P1, 5516bafc9 and 2a75c56aa)   **Last verified against:** f4582705e
 **Depends on:** none   **Supersedes:** none   **Related findings:** perf-research/20-idiomatic #2 (`do-points`, landed), #4, #8
 
 ## Start here
-The owner took every ★ (2026-12-30): up to 10 % slower each, no added garbage per point, all of A to F after the trial. P1 is built on `idiomatic-kernels/trial`. Next is: the owner reads its diff (`git show 5516bafc9`), then P2. Tier 1: no saved file, wire format or safety-stage function changes. The aim is code that says what a shape or effect *is*, with array slots and output arguments kept in a few helpers. Frames keep their bits.
+The owner took every ★ (2026-12-30): up to 10 % slower each, no added garbage per point, all of A to F after the trial. P1 is done. Next is P2, in the style P1 settled: a macro whose body ends in the point. Tier 1: no saved file, wire format or safety-stage function changes. The aim is code that says what a shape or effect *is*, with array slots and output arguments kept in a few helpers. Frames keep their bits.
 
 ## Current behaviour, and why it reads badly
 Paths are under `src/laser_show/animation/`. The packed array itself is right and stays: a frame is one `double[]`, changed in place by kernels. The trouble is that its mechanics leak into the maths:
@@ -44,7 +44,7 @@ So:
 - C to F have no probe yet. The Linux run gave up after one partial round, as other suites kept starting there.
 
 ## Changes
-- **A.** NEW private `trace` in `generators.clj`: `[n rgb x-at y-at]`, each a `^double` fn of s in 0..1; the dark lead, then n points. A circle becomes `(trace n rgb #(r·cos 2πs) #(r·sin 2πs))` in spirit. `corners-frame` and `beam-fan-frame` keep their loops.
+- **A.** Private macro `trace` in `generators.clj` (P1): `(trace [s params n] [x y])`, s from 0 to 1 along the shape; the dark lead, then n points. Left: line, wave, Abstract. `corners-frame` and `beam-fan-frame` keep their loops.
 - **B.** NEW macros beside `effects/kernel` (`effects.clj:720`): `xy-kernel` and `rgb-kernel`. The body ends in a literal `[x y]` or `[r g b]`, which the macro turns into the write, so no vector is made; any other ending fails to compile. Example: `(xy-kernel [px py] {:at [x y] :clamp? clamp?} [(+ px x) (+ py y)])`. Kernels ending in `set-hsv!`, or that leave some points alone (Threshold), stay on `kernel`.
 - **C.** NEW `deftype` with named `^double` fields per generator, in an object array of 12: `(.-amp gen)`.
 - **D.** NEW macro `with-doubles` in `kernel.clj`: `(with-doubles [[tl-x tl-y tr-x …] c] …)` names an array's slots once, as plain `aget`s.
@@ -66,21 +66,18 @@ So:
 - Garbage: the scorecard, with no baseline raised (it counts with escape analysis off, so a vector per point fails it).
 - Speed: on the Linux machine (100.97.182.94, i7-7700HQ), old and new alternating in fresh JVMs, one case per JVM and again after warming on all cases, only while no other JVM is busy. The numbers go in this plan.
 
-## P1 as built (4ef81b50c: pin, 5516bafc9: code)
-- `trace` draws Circle and Spiral; `effects/xy-kernel` makes Translate and Rotation, and the `rotate!` macro is gone. `rgb-kernel` waits for P2, its first user.
-- `xy-kernel`'s body is `[x y]` or a `let` ending in it; anything else fails to compile (`effects-kernel-test/xy-kernel-takes-only-a-body-that-ends-in-a-point-test`).
-- Bits: `effects-bits-test` holds every shape preset too now. Same on arm64, and on x64 against frames recorded there from the old code. So no contact sheet: the frames are the same.
-- The 610 animation tests pass on both machines; reflection and the scorecard pass with no baseline changed. Circle allocates 48 B more a frame and Spiral 80 B, whatever its size (two fns); the effects none.
-- Speed, i7-7700HQ, no other JVM busy, 1,000 points, µs a call, median of 3 JVMs' fastest batch (2 for Rotation spread, mixed). The run was stopped after 3 of 5 rounds:
+## P1 as built (pin 4ef81b50c, code 5516bafc9 and 2a75c56aa)
+- `trace` draws Circle and Spiral; `effects/xy-kernel` makes Translate and Rotation, and the `rotate!` macro is gone. Both share `kernel/ending-in-point`: the body is `[x y]` or a `let` ending in it, and becomes the write.
+- `trace` first took two `^double` fns. As a macro it is faster, allocates what the old code did, and lets x and y share an angle and a radius.
+- Bits: `effects-bits-test` now holds every shape preset too. Same on arm64; the first version was also the same on x64, against frames recorded there from the old code. So no contact sheet: the frames are the same.
+- Bytes a frame: Circle and Spiral 40,136, as before (the fns: 40,184 and 40,216). No scorecard baseline changed.
+- Speed, i7-7700HQ, no other JVM busy, 1,000 points, µs a call, median of 5 JVMs' fastest batch:
 
-| Case | alone old → new | warmed on all cases old → new |
-|---|---|---|
-| Circle | 39.6 → 38.3 (−3 %) | 39.0 → 41.2 (+6 %) |
-| Spiral | 39.8 → 42.1 (+6 %) | 39.3 → 41.6 (+6 %) |
-| Translate | 17.7 → 17.9 (+1 %) | 22.0 → 22.0 (0 %) |
-| Translate, spread wave | 55.1 → 56.3 (+2 %) | 57.2 → 56.5 (−1 %) |
-| Rotation | 13.8 → 14.0 (+1 %) | 19.2 → 19.1 (−1 %) |
-| Rotation, spread wave | 95.9 → 93.2 (−3 %) | 115.0 → 94.2 (−18 %, noise) |
+| Case | old | two fns | macro (kept) |
+|---|---|---|---|
+| Circle, warmed on all cases | 39.4 | 41.8 | 38.7 |
+| Spiral, warmed on all cases | 39.9 | 42.2 | 38.8 |
+| Circle, alone | 39.6 | 40.9 | 39.2 |
+| Spiral, alone | 39.2 | 44.3 | 39.5 |
 
-Medians of whole runs swing by 30 % between JVMs: Translate's read 26 % slower alone, though its `run` is the same bytecode before and after. P2 and P3 compare the fastest batch, over at least 3 JVMs a side.
-
+Translate's `run` was the same bytecode before and after 5516bafc9, and Rotation's timings were level. Whole-run medians swing by 30 % between JVMs, so P2 and P3 compare the fastest batch, over 5 JVMs a side.
