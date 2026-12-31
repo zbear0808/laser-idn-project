@@ -15,7 +15,7 @@ PLAYLISTS = re.compile(r"beyond.*(tutorial|settings|functions|features|timecode|
 TEACHES = re.compile(r"how to|how-to|tutorial|using |webinar|training|controlling|instructions|overview|feature|introducing|understanding|get started|set ?up|control\b|what .* can do|building|level \d|"
                      r"\b5\.\d|\b4\.0|demonstration|configuration|time-shift|q-shift|bridge|setting|keyboard|password|recolor|apc40|\buses\b|controls\b", re.I)
 # BEYOND lessons whose titles don't say so.
-ALSO = {"637lW5W3Q9k", "k3mWnC5XdE8", "nzzWUtfD2Nc", "QM3VEFFqUvs", "4I-hWbi7E5E"}
+ALSO = {"637lW5W3Q9k", "k3mWnC5XdE8", "nzzWUtfD2Nc", "QM3VEFFqUvs", "4I-hWbi7E5E", "u-sSiY-T8Hg", "l9TJ4UmweQ0"}
 OTHER_PROGRAM = re.compile(r"\bquick ?show\b|\bLD2000\b|\blivepro\b", re.I)
 OTHER_LANGUAGE = re.compile(r"deutsch|german|kapitel|\bkap\b|français|mit realizzer|¿", re.I)
 NOT_A_LESSON = re.compile(r"testimonial|powered by|recap|booth|giveaway|holiday|courses|user group|clubmax", re.I)
@@ -91,12 +91,14 @@ def seconds(text):
 
 
 def track(info):
-    """(kind, language) of the one caption track worth having: a person's English, else YouTube's own, never a translation."""
-    for kind, tracks in (("written", info.get("subtitles") or {}), ("automatic", info.get("automatic_captions") or {})):
-        names = [n for n in tracks if n != "live_chat"]
-        for name in ("en", "en-US", "en-GB", "en-orig"):
-            if name in names and (kind == "written" or name == "en-orig" or "en-orig" in names or (info.get("language") or "en").startswith("en")):
-                return kind, "en-orig" if kind == "automatic" and "en-orig" in names else name
+    """(kind, language) of the one caption track worth having: a person's English, else what YouTube heard, never a translation."""
+    written, heard = info.get("subtitles") or {}, info.get("automatic_captions") or {}
+    for name in ("en", "en-US", "en-GB"):
+        if name in written:
+            return "written", name
+    for name in ("en-orig", "en"):
+        if name in heard and not any("tlang=" in t.get("url", "") for t in heard[name]):
+            return "automatic", name
     return None
 
 
@@ -115,6 +117,23 @@ def lines(captions, every=15):
     return [(start, " ".join(texts)) for start, texts in out]
 
 
+def save_text(folder, meta, said):
+    """text.md, then meta.json: that one last, since it means this lesson is done."""
+    meta = {**meta, "words": sum(len(t.split()) for _, t in said)}
+    chapters = [(c["start_time"], c["title"]) for c in meta["chapters"] or [] if "Untitled" not in c["title"]]
+    text = [f"# {meta['title']}", "", f"https://youtu.be/{meta['id']} · {meta['upload_date'][:4]} · {clock(meta['duration'])} · captions: {meta['captions'] or 'none'}", "",
+            (meta["description"] or "").strip(), ""]
+    for start, line in said:
+        while chapters and chapters[0][0] <= start:
+            text += ["", f"## {clock(chapters[0][0])} {chapters[0][1]}", ""]
+            chapters.pop(0)
+        text.append(f"[{clock(start)}] {line}")
+    text += [f"## {clock(at)} {title}" for at, title in chapters]
+    (folder / "text.md").write_text("\n".join(text) + "\n")
+    (folder / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+    return meta
+
+
 def fetch_one(video):
     folder = HOME / "videos" / video["id"]
     folder.mkdir(parents=True, exist_ok=True)
@@ -128,20 +147,43 @@ def fetch_one(video):
               "--sub-langs", language, "--sub-format", "json3", "-o", str(folder / "captions"))
         said = lines(json.loads((folder / f"captions.{language}.json3").read_text()))
     info_file.unlink()                  # its links expire, and it is large
-    meta = {**{k: info.get(k) for k in ("id", "title", "upload_date", "duration", "view_count", "description", "chapters")},
-            "playlists": video["playlists"], "captions": chosen[0] if chosen else None, "words": sum(len(t.split()) for _, t in said)}
-    chapters = [(c["start_time"], c["title"]) for c in meta["chapters"] or [] if "Untitled" not in c["title"]]
-    text = [f"# {meta['title']}", "", f"https://youtu.be/{meta['id']} · {meta['upload_date'][:4]} · {clock(meta['duration'])} · captions: {meta['captions'] or 'none'}", "",
-            (meta["description"] or "").strip(), ""]
-    for start, line in said:
-        while chapters and chapters[0][0] <= start:
-            text += ["", f"## {clock(chapters[0][0])} {chapters[0][1]}", ""]
-            chapters.pop(0)
-        text.append(f"[{clock(start)}] {line}")
-    text += [f"## {clock(at)} {title}" for at, title in chapters]
-    (folder / "text.md").write_text("\n".join(text) + "\n")
-    (folder / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))      # last: it means this one is done
-    return meta
+    return save_text(folder, {**{k: info.get(k) for k in ("id", "title", "upload_date", "duration", "view_count", "description", "chapters")},
+                              "playlists": video["playlists"], "captions": chosen[0] if chosen else None}, said)
+
+
+WHISPER = """
+import json, subprocess, sys
+import numpy as np
+from faster_whisper import WhisperModel
+model = WhisperModel("small.en", device=sys.argv[1], compute_type="int8")
+for path in sys.argv[2:]:
+    sound = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "s16le", "-ac", "1", "-ar", "16000", "-"], capture_output=True, check=True).stdout
+    parts, _ = model.transcribe(np.frombuffer(sound, np.int16).astype(np.float32) / 32768, vad_filter=True, condition_on_previous_text=False)
+    print(json.dumps([path, [[p.start, p.text.strip()] for p in parts]]), flush=True)
+"""
+
+
+def hear(args):
+    """Lessons YouTube has no words for: listen to them here. A lesson with only music stays without."""
+    videos = [v for v in index() if not v["left_out"] and (m := meta_of(v)) and not m["words"] and m["captions"] is None]
+    paths = {}
+    for v in videos:
+        audio = HOME / "videos" / v["id"] / "audio.m4a"
+        try:
+            if not audio.exists():
+                ytdlp("-f", "ba[ext=m4a]/ba", "-o", str(audio), f"https://www.youtube.com/watch?v={v['id']}")
+            paths[str(audio)] = v
+        except RuntimeError as e:
+            print(f"{v['id']} FAILED {e}", flush=True)
+    if not paths:
+        return print("Nothing to listen to")
+    child = subprocess.Popen(["uv", "run", "--no-project", "--with", "faster-whisper", "python", "-c", WHISPER, args.device, *paths], stdout=subprocess.PIPE, text=True)
+    for line in child.stdout:
+        path, parts = json.loads(line)
+        said = lines({"events": [{"tStartMs": start * 1000, "segs": [{"utf8": text}]} for start, text in parts]})
+        meta = save_text(Path(path).parent, {**meta_of(paths[path]), "captions": "listened"}, said)
+        print(f"{meta['id']} {meta['words']:>6} words  {meta['title']}", flush=True)
+    sys.exit(child.wait())
 
 
 def meta_of(video):
@@ -210,6 +252,8 @@ def main():
     f = sub.add_parser("fetch", help="list the channel and save every lesson's text; run again to go on")
     f.add_argument("--refresh", action="store_true", help="list the channel again first, for new videos")
     f.add_argument("--again", action="store_true", help="fetch the ones already here too")
+    h = sub.add_parser("hear", help="transcribe on this computer the lessons YouTube has no words for")
+    h.add_argument("--device", default="cpu", help="cpu (default) or cuda")
     l = sub.add_parser("list", help="the lessons: id, year, length, words, captions, title")
     l.add_argument("--left-out", action="store_true", help="what was left out instead, and why")
     r = sub.add_parser("read", help="print lessons' text")
@@ -226,7 +270,7 @@ def main():
         for i in args.ids:
             print((HOME / "videos" / i / "text.md").read_text())
     else:
-        {"fetch": fetch, "list": show_list, "sheet": sheet}[args.command](args)
+        {"fetch": fetch, "hear": hear, "list": show_list, "sheet": sheet}[args.command](args)
 
 
 if __name__ == "__main__":
