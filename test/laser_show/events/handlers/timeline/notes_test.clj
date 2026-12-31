@@ -6,7 +6,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.presets :as presets]
-            [laser-show.events.core :as events]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.files :as test-files]
@@ -206,7 +206,7 @@
 
 (defn- read-result [^File file]
   (let [answered (promise)]
-    (@#'events/effect-midi-file-read {:path (.getPath file) :on-result {:event/type :timeline/midi-loaded :show-id show-id}}
+    (file-effects/effect-midi-file-read {:path (.getPath file) :on-result {:event/type :timeline/midi-loaded :show-id show-id}}
                                      #(deliver answered %))
     (deref answered 10000 ::timed-out)))
 

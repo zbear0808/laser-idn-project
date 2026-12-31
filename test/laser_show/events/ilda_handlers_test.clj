@@ -6,6 +6,7 @@
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.svg :as svg]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.files :as file-effects]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.ilda :as ilda-handlers]
             [laser-show.state.core :as state]
@@ -28,7 +29,7 @@
 
 (defn- ilda-read-result [path]
   (let [p (promise)]
-    (@#'events/effect-ilda-read {:path path :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
+    (file-effects/effect-ilda-read {:path path :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
     (deref p 10000 ::timed-out)))
 
 (deftest import-opens-a-chooser-for-ild-and-svg-files-test
@@ -167,7 +168,7 @@
            (:ilda/read (ilda-handle {:event/type :ilda/import-built-in :resource "ilda/TEST_12K.ILD" :then ilda-then}))))
     (is (not (contains? (ilda-handle {:event/type :ilda/import-built-in :resource "logback.xml" :then ilda-then}) :ilda/read)))
     (let [p (promise)]
-      (@#'events/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
+      (file-effects/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
       (let [result (deref p 10000 ::timed-out)
             s (:state (ilda-pipeline (domains/build-initial-state) result))]
         (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s (tg/cue-path s [1 2] :items)))))))))
@@ -220,7 +221,7 @@
 
 (defn- ilda-write-result [request]
   (let [p (promise)]
-    (@#'events/effect-ilda-write request #(deliver p %))
+    (file-effects/effect-ilda-write request #(deliver p %))
     (deref p 60000 ::timed-out)))
 
 (deftest export-chain-test
