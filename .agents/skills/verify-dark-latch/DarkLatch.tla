@@ -167,16 +167,18 @@ HandleStart ==
     /\ frame' = [frame EXCEPT !.owed = @ \ Lifted(frame.asked, g)]
     /\ UNCHANGED <<turn, jobs, direct>>
 
+Newest(a, b) == IF a >= b THEN a ELSE b
+
 HandleBlackout ==
     /\ Handle("blackout")
     /\ IF app.estop
-       THEN Write([app EXCEPT !.latchGen = Head(queue).g]) /\ turn' = None
+       THEN Write([app EXCEPT !.latchGen = Newest(@, Head(queue).g)]) /\ turn' = None
        ELSE Write([app EXCEPT !.show = FALSE]) /\ turn' = Head(queue)
     /\ UNCHANGED <<jobs, frame, owed, direct>>
 
 BlackoutFollowUp ==
     /\ FollowUp("blackout")
-    /\ Write([app EXCEPT !.pattern = FALSE, !.latchGen = turn.g])
+    /\ Write([app EXCEPT !.pattern = FALSE, !.latchGen = Newest(@, turn.g)])
     /\ UNCHANGED <<latchV, direct>>
 
 HandleEstop ==
@@ -340,5 +342,4 @@ Settled ==
     /\ clock.at = "idle" /\ current /\ ~slept /\ ~waiting
 
 LightComesBack == Settled /\ app.run /\ app.show => ~engaged
-LightComesBackInOrder == ~crossed => LightComesBack
 ====

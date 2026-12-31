@@ -203,12 +203,12 @@ Its promises, in plain words:
 - **P4, Stop streaming is dark until Stream.** Otherwise a projector lights after someone was told the lasers are off.
 - **P5, the light does come back.** With everything handled and the show playing, the latch is off. Otherwise the lasers stay dark under a playing show, and nothing says why.
 
-P1 holds whenever presses are queued in the order they engaged the latch, and so does P5. P1 to P5 each break on a known path that needs two controls, or two presses, within about a tick, or a thread held up; the skill's invariant table has each with its finding (FL1 to FL6), and its `latch_replay.clj` replays them on the real code.
+P5 holds, and P1 holds whenever presses are queued in the order they engaged the latch. P1 to P4 each break on a known path that needs two controls, or two presses, within about a tick, or a thread held up. The owner accepted those on 2026-12-30 as too small to fix; the skill's invariant table has each with its finding (FL1 to FL6, FL5 fixed), and its `latch_replay.clj` replays them on the real code.
 
 **Does my change touch it?** Each example is a change to this code, with what TLC says of the model changed to match:
 
 1. **Order.** `tick!` publishes, then releases. Release first and `DarkFromBlackoutByTicks` breaks in 8 steps: a frame gets in between, off the tick from before BLACKOUT.
-2. **One step in one go.** A press is two steps, the engage and the queue, and another thread's press can come between them (FL1, FL5). One lock around both makes them one action, and `DarkFromEstop` and `LightComesBack` then hold.
+2. **One step in one go.** A press is two steps, the engage and the queue, and another thread's press can come between them (FL1). One lock around both makes them one action, and `DarkFromEstop` then holds.
 3. **Shared state.** The latch is one generation for three holders: E-STOP, BLACKOUT and Stop streaming. A bit for each is a new variable, and each release then clears its own.
 4. **A guard.** A release compares its generation with the newest. Drop that and `DarkFromEstopInOrder` breaks in 12 steps: a BLACKOUT's release undoes the E-STOP after it.
 5. **A wait.** After a wake the clock makes no tick until E-STOP is on. Drop that wait and the engage, and `DarkFromEstopInOrder` breaks in 7 steps in `DarkLatchWake`. Changing `WAKE_GAP_MS` or `STALE_MS` changes nothing: time here is only fresh or stale.

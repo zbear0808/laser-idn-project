@@ -20,7 +20,7 @@ clj -M:tlc .agents/skills/verify-dark-latch
 Run it from the repo root. The runner compares each invariant's result with its Recorded cell below and exits:
 
 - **0**: every invariant holds, as recorded.
-- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 1: FL1 to FL6.
+- **1**: at least one breaks, and every result is as recorded: only the known findings. Today it is 1: FL1 to FL4 and FL6, which the owner accepted on 2026-12-30 as too small to fix. FL5 is fixed.
 - **3**: a result differs from its Recorded cell, or an invariant has no row. This is the one to read.
 - **2**: a tool error.
 
@@ -52,8 +52,8 @@ It doesn't when it changes what a cue draws, words, notices, which cues BLACKOUT
 | `ExternalStart` | the MIDI thread takes a MIDI Clock Start or an MMC Play (`laser-show.input.midi-clock/on-mmc!`); the next tick reads it | P3b |
 | `Render` | the toolbar's Stream button is drawn from the app state now | P4 |
 | `HandleStart` | the event thread handles a start: the transport plays, or with E-STOP on stays stopped (`laser-show.events.handlers.timing/wrap-dark`) | P1 to P5 |
-| `HandleBlackout` | `laser-show.vibes.engine/press` of BLACKOUT writes a stopped transport; its `:transport/stop` follows in the same turn. With E-STOP on it writes only the generation | P3 |
-| `BlackoutFollowUp` | that `:transport/stop` turns the test pattern off, and `laser-show.events.latching/wrap-latch-gen` writes the generation to `[:vibe-runtime :latch-gen]` | P3, P5 |
+| `HandleBlackout` | `laser-show.vibes.engine/press` of BLACKOUT writes a stopped transport; its `:transport/stop` follows in the same turn. With E-STOP on it writes only the generation, the same way | P3 |
+| `BlackoutFollowUp` | that `:transport/stop` turns the test pattern off, and `laser-show.events.latching/wrap-latch-gen` writes the generation to `[:vibe-runtime :latch-gen]`, unless a newer one is there | P3, P5 |
 | `HandleEstop` | `laser-show.vibes.engine/press` of E-STOP: on, every cue let go, the transport stopped; or, when it is on already, its hold begins | P1, P2 |
 | `HandleWake` | `laser-show.vibes.engine/estop-on`, for the clock's wake: on, or nothing when it is on already | P1 |
 | `EstopFollowUp` | E-STOP's `:transport/stop` turns the test pattern off | P1 |
@@ -93,10 +93,7 @@ A frame is judged by the presses made before it asked the latch: one already und
 | `DarkLatchWake.EstopHoldsShow` | P2b | holds | The same, after a wake | |
 | `DarkLatch.BlackoutHoldsShow` | P3b | holds | Once BLACKOUT is handled, nothing plays until something is started | |
 | `DarkLatchStart.BlackoutHoldsShow` | P3b | BREAKS in 10 steps, trace 4393fa7b | The same, with a start from outside | FL6: a MIDI Clock Start or MMC Play waits for the next tick, which reports it behind a BLACKOUT pressed after it. The transport then plays, and light stays on until the next press. Needs the two within a tick (17 ms), and MIDI transport on (off by default) |
-| `LightComesBack` | P5 | BREAKS in 14 steps, trace e4e92ecc | With everything handled, streaming on, E-STOP off and the show playing, the latch is off | FL5: two BLACKOUTs at once on two threads, queued the other way round, leave the older generation in app state; no tick can release the newer one, and the lasers stay dark under a playing show until another BLACKOUT, or E-STOP |
-| `DarkLatch.LightComesBackInOrder` | P5 | holds | The same, when presses are queued in the order they engaged | |
-| `DarkLatchStart.LightComesBackInOrder` | P5 | holds | The same, with a start from outside | |
-| `DarkLatchWake.LightComesBackInOrder` | P5 | holds | The same, after a wake | |
+| `LightComesBack` | P5 | holds | With everything handled, streaming on, E-STOP off and the show playing, the latch is off; with a start from outside and after a wake too | FL5, fixed by `2a70d30a`: two BLACKOUTs at once on two threads, handled the other way round, left the older generation in app state; no tick could release the newer one, and the lasers stayed dark under a playing show until another BLACKOUT, or E-STOP (14 steps, trace e4e92ecc) |
 
 `latch_replay.clj` replays each finding on the real code: presses through `latching`, handled by the real event pipeline in the trace's order, ticks by `tick!`, frames by the projector's own provider. No engine, socket or device (use your platform's alias; about 15 s):
 
@@ -104,16 +101,16 @@ A frame is judged by the presses made before it asked the latch: one already und
 clj -M:mac-arm -i .agents/skills/verify-dark-latch/latch_replay.clj -m latch-replay
 ```
 
-| Finding | It prints today | Once fixed |
+| Finding | It prints today | With no finding |
 |---|---|---|
 | FL1 | 256 lit points after the ticks, with E-STOP pressed | 0 from the press on |
 | FL2 | 256 lit points after the clear, 0 at the next tick | 0 |
 | FL3 | 256 lit points after Stream, 0 at the next tick | 0 |
 | FL4 | 256 lit points with the engines' stop not run yet | 0 |
-| FL5 | 0 lit points 100 ticks after Play, the latch on | 256 |
+| FL5, fixed | 256 lit points 100 ticks after Play, the latch off | 256 |
 | FL6 | 256 lit points after BLACKOUT, playing | 0 |
 
-**Fixes checked in the model, not made.** With all three, every invariant of `DarkLatch.tla` holds at four presses: (1) the clear and Stream write their stamp to `[:vibe-runtime :latch-gen]`, and only a tick releases (FL2, FL3); (2) one lock around the engage or stamp and the queue (FL1, FL5); (3) a tick releases nothing while streaming is off (FL4). FL6 needs its own: a start from outside that came before a BLACKOUT is dropped.
+**Fixes checked in the model, not made.** With all three, every invariant of `DarkLatch.tla` holds at four presses: (1) the clear and Stream write their stamp to `[:vibe-runtime :latch-gen]`, and only a tick releases (FL2, FL3); (2) one lock around the engage or stamp and the queue (FL1); (3) a tick releases nothing while streaming is off (FL4). FL6 needs its own: a start from outside that came before a BLACKOUT is dropped.
 
 Sync: `c2fa05547` (move it only after confirming the model describes the code at the new commit, in a commit of its own)
 
@@ -141,4 +138,4 @@ A trace is a list of steps in the table's words. Replay it in `latch_replay.clj`
 
 ## When to change this model
 
-When a covered change alters a step, its order, a guard or a promise: change the action from the code, update its row, rerun, and show the changed check can still fail. These breaks were each made in the model and caught: the latch engaged by the handler, not the press (P1a, 3 steps); a release that ignores the generation (P1a, 12 steps); the clear stamped when it is handled (P1a, 18 steps); a clock that ticks on after a wake (P1a, 7 steps); a tick that releases before it publishes (P3a, 8 steps); BLACKOUT's generation written before its `:transport/stop` (P3a, 8 steps); a start that plays during E-STOP and a clear that keeps it (P2b, 16 steps); BLACKOUT that leaves the show playing (P3b, 4 steps); BLACKOUT that leaves no generation (P5, 10 steps). One was not: with no E-STOP check on the tick's release every row still holds, since nothing plays while E-STOP is on; that check is a second layer. Update each Recorded cell the change moves, with the runner's trace id, in the same commit, and say why. Then move the `Sync:` commit, in a commit of its own. For drift over several commits, use the `maintain-formal-verification-skill` skill.
+When a covered change alters a step, its order, a guard or a promise: change the action from the code, update its row, rerun, and show the changed check can still fail. These breaks were each made in the model and caught: the latch engaged by the handler, not the press (P1a, 3 steps); a release that ignores the generation (P1a, 12 steps); the clear stamped when it is handled (P1a, 18 steps); a clock that ticks on after a wake (P1a, 7 steps); a tick that releases before it publishes (P3a, 8 steps); BLACKOUT's generation written before its `:transport/stop` (P3a, 8 steps); a start that plays during E-STOP and a clear that keeps it (P2b, 16 steps); BLACKOUT that leaves the show playing (P3b, 4 steps); BLACKOUT that leaves no generation (P5, 10 steps); an older generation written over a newer one (P5, 14 steps, trace e4e92ecc). One was not: with no E-STOP check on the tick's release every row still holds, since nothing plays while E-STOP is on; that check is a second layer. Update each Recorded cell the change moves, with the runner's trace id, in the same commit, and say why. Then move the `Sync:` commit, in a commit of its own. For drift over several commits, use the `maintain-formal-verification-skill` skill.
