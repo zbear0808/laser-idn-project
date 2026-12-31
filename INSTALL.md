@@ -30,6 +30,8 @@ Take the installer unless you have a reason not to. For IDN DACs and CDJs, use a
 3. Start **Laser Show** from the Start menu (in the Laser Show folder) or the desktop shortcut.
 4. The first time it uses the network, Windows Defender Firewall asks whether LaserShow may communicate. Tick **Private networks** and allow it, or the app won't see your DACs. If you missed it: Windows Security → Firewall & network protection → Allow an app through firewall → LaserShow.
 
+The app puts itself above normal programs each time it starts, so that they don't hold up the lasers ([details](README.md#lasers-before-other-programs)). There is nothing to set up.
+
 A newer `.msi` installs over the old one. To uninstall: Settings → Apps → Installed apps → LaserShow → Uninstall.
 
 If the app won't start on Windows 10, install the latest [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170).
@@ -41,11 +43,13 @@ If the app won't start on Windows 10, install the latest [Microsoft Visual C++ R
 3. When it asks to find devices on your local network, click **Allow**: IDN DACs, CDJs and OSC controllers need it. If you clicked Don't Allow: System Settings → Privacy & Security → Local Network → LaserShow on.
 4. It asks for the microphone only when you pick an audio input for LTC timecode. Allow it if you use LTC.
 
+The app puts its lasers before other programs each time it starts ([details](README.md#lasers-before-other-programs)). There is nothing to set up, and macOS asks you nothing about it.
+
 To upgrade, drag the newer LaserShow over the old one. To uninstall, drag LaserShow from Applications to the Trash.
 
 ## Linux
 
-1. Install the `.deb`: `sudo apt install ./laser-show-linux-deb-lasershow_<n>_amd64.deb` (the `./` matters).
+1. Install the `.deb`: `sudo apt install ./laser-show-linux-deb-lasershow_<n>_amd64.deb` (the `./` matters). Then restart the computer once, which lets the lasers go before other programs (below).
 2. Start **Laser Show** from the menu (Sound & Video, or AudioVideo), or run `/opt/lasershow/bin/LaserShow`. A system with no desktop menu (a server, WSL) gets no menu entry: run it from there.
 3. If a firewall runs, let in UDP from your laser network: port 7255 (IDN), 50000–50002 (Pro DJ Link, for CDJs) and the OSC port if you turn OSC on (9000 by default). With ufw: `sudo ufw allow 7255/udp`.
 
@@ -62,7 +66,7 @@ Without it the app asks RealtimeKit, which most desktops have, and which has roo
 
 ## The JAR
 
-Each JAR carries the JavaFX libraries for one system, so take the one for yours. Install JDK 25 or newer (see the [macOS Setup Guide](docs/MACOS_SETUP.md) or the [Linux Setup Guide](docs/LINUX_SETUP.md)), then run `java -jar <the file>.jar`. The Gatekeeper, SmartScreen and firewall steps above apply to Java instead of LaserShow.
+Each JAR carries the JavaFX libraries for one system, so take the one for yours. Install JDK 25 or newer (see the [macOS Setup Guide](docs/MACOS_SETUP.md) or the [Linux Setup Guide](docs/LINUX_SETUP.md)), then run `java -jar <the file>.jar`. The Gatekeeper, SmartScreen and firewall steps above apply to Java instead of LaserShow. On Linux the JAR sets up no real-time priority: the app asks RealtimeKit, or you can [allow it yourself](docs/LINUX_SETUP.md#lasers-before-other-programs).
 
 ## Where your files are
 

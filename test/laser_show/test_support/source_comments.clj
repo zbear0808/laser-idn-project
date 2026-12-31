@@ -82,7 +82,7 @@
 (def doc-line-caps
   "The most non-blank lines a public docstring may take, by the form that
    holds it."
-  {'ns 5 'defn 3 'defmacro 3 'defmulti 3 'def 3 'defonce 3 'defstate 3})
+  {'ns 5 'defn 3 'defmacro 3 'defmulti 3 'def 3 'defonce 3 'register-domain! 3})
 
 (def ^:private safety-stage-files
   #"(?:animation/safety|idn/frame_rules|events/safety_guard)[^/]*\.clj$")

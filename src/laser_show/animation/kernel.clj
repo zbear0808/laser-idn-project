@@ -1,7 +1,7 @@
 (ns laser-show.animation.kernel
   "The point kernel: a PointKernel changes the point x y r g b at a[base] …
    a[base+4] of a double array in place, idx its index in the frame. The
-   macros here set a point's channels with the one clamp each kind of
+   fns and macros here set a point's channels with the one clamp each kind of
    channel gets. No registry: effects and warp share it."
   (:require [laser-show.animation.colors :as colors]
             [laser-show.animation.types :as t]))
@@ -42,23 +42,21 @@
      (aset a# (unchecked-add base# 4) b#)
      nil))
 
-(defmacro zero-rgb!
+(defn zero-rgb!
   "Set r, g and b of the point at a[base] to 0.0; nil, as set-xy! is."
-  [a base]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base)]
-     (aset a# (unchecked-add base# 2) 0.0)
-     (aset a# (unchecked-add base# 3) 0.0)
-     (aset a# (unchecked-add base# 4) 0.0)
-     nil))
+  [^doubles a ^long base]
+  (aset a (+ base 2) 0.0)
+  (aset a (+ base 3) 0.0)
+  (aset a (+ base 4) 0.0)
+  nil)
 
-(defmacro scale-rgb!
+(defn scale-rgb!
   "Multiply r, g and b of the point at a[base] by m, clamped as set-rgb!."
-  [a base m]
-  `(let [a# ~(with-meta a {:tag 'doubles}) base# (long ~base) m# (double ~m)]
-     (set-rgb! a# base#
-               (* (aget a# (unchecked-add base# 2)) m#)
-               (* (aget a# (unchecked-add base# 3)) m#)
-               (* (aget a# (unchecked-add base# 4)) m#))))
+  [^doubles a ^long base ^double m]
+  (set-rgb! a base
+            (* (aget a (+ base 2)) m)
+            (* (aget a (+ base 3)) m)
+            (* (aget a (+ base 4)) m)))
 
 (defmacro set-hsv!
   "Set r, g and b of the point at a[base] to HSV h s v (colors/hsv-channel),

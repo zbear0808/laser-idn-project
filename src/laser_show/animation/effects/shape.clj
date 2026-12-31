@@ -79,12 +79,13 @@
   :frame-op scale-op})
 
 (defn- translate-kernel [params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [params ctx] [x y]
-      (if (and (effects/constant-zero? x) (effects/constant-zero? y))
-        (effects/xy-at-rest clamp?)
-        (effects/xy-kernel [px py] {:at [x y] :clamp? clamp?}
-          [(+ px x) (+ py y)])))))
+  (let [clamp? (effects/clamp-after? ctx)
+        x (effects/make-param-resolver :x params ctx)
+        y (effects/make-param-resolver :y params ctx)]
+    (if (and (effects/constant-zero? x) (effects/constant-zero? y))
+      (effects/xy-at-rest clamp?)
+      (effects/xy-kernel [px py] {:at [x y] :clamp? clamp?}
+        [(+ px x) (+ py y)]))))
 
 (effects/register-effect!
  {:id :translate
@@ -99,22 +100,22 @@
   :point-kernel translate-kernel})
 
 (defn- rotation-kernel [params ctx]
-  (let [clamp? (effects/clamp-after? ctx)]
-    (effects/with-params [params ctx] [angle]
-      (cond
-        (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
-        (instance? ConstantNumber angle)
-        (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
+  (let [clamp? (effects/clamp-after? ctx)
+        angle (effects/make-param-resolver :angle params ctx)]
+    (cond
+      (effects/constant-zero? angle) (effects/xy-at-rest clamp?)
+      (instance? ConstantNumber angle)
+      (let [radians (Math/toRadians (.-d ^ConstantNumber angle))
+            cos-a (Math/cos radians)
+            sin-a (Math/sin radians)]
+        (effects/xy-kernel [x y] {:clamp? clamp?}
+          [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))]))
+      :else
+      (effects/xy-kernel [x y] {:at [angle] :clamp? clamp?}
+        (let [radians (Math/toRadians angle)
               cos-a (Math/cos radians)
               sin-a (Math/sin radians)]
-          (effects/xy-kernel [x y] {:clamp? clamp?}
-            [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))]))
-        :else
-        (effects/xy-kernel [x y] {:at [angle] :clamp? clamp?}
-          (let [radians (Math/toRadians angle)
-                cos-a (Math/cos radians)
-                sin-a (Math/sin radians)]
-            [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))]))))))
+          [(- (* x cos-a) (* y sin-a)) (+ (* x sin-a) (* y cos-a))])))))
 
 (effects/register-effect!
  {:id :rotation
