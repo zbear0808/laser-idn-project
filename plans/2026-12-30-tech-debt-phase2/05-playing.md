@@ -131,8 +131,9 @@ Playing shows after each step. K1 and K2 are While-held keys on A.
 | K1 down, editor ■, K1 up | A · – · – | – | 1 · 1 · 1 |
 | K1 down, table A (a new run), K1 up | A · A · – | – · A · A | 1 · 2 · 2 |
 | K1 down, K2 down, table A (a new run), either up, the other up | A · A · A · A · – | – · – · A · A · A | 1 · 1 · 2 · 2 · 2 |
+| K1 down, table A, table B, K1 up (or past its limit) | A · A · A B · B | – · A · B · B | 1 · 2 · 3 · 3 |
 
-The last two rows are the rule cues have: a hand start in between changes nothing about the keys, and the last one's release ends the show. A key's hold limit ends only a run the key was given: by its press, by a later held press, or by another key's release that left it the last. So a show played by hand since plays on past the limit of a key that was down alone.
+The two rows before the last are the rule cues have: a hand start in between changes nothing about the keys, and the last one's release ends the show. A key's hold limit ends only a run the key was given: by its press, by a later held press, or by another key's release or another show's Play that left the show to it. So a show played by hand since plays on past the limit of a key that was down alone.
 
 **Invariants:** a hand Play leaves at most one show that is neither chased, a trigger's nor held by a key; `:start-beat` and `:seek :beat` are finite and inside the show; under E-STOP nothing plays and nothing counts.
 

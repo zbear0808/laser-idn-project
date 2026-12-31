@@ -3,7 +3,7 @@
    I-2 no activation outlives its source's retire, channel filter or OSC mapping change; I-3 a press drops only while its key's last press holds;
    I-4 an unbound input changes only :held-inputs; I-5 a grid press's cue in a one-at-a-time column is alone there; I-6 an OSC address presses
    on each rise from 0 and, until a value above 0 but 1 makes it a fader, on each 1; no fader is learned; I-7 no activation of a While-held cue or show, or of HIT,
-   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key is down on, whatever started it, or a held role still holds. TRIGGER_FUZZ_SEED(S)."
+   ACCENT or FLASH, outlives the hold limit on the show clock, and a role the keys hold has a key; I-8 a release ends no cue or show another key is down on, whatever started it, or a held role still holds; I-9 another show played by hand ends no show a key is down on. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -52,6 +52,8 @@
 (def ^:private c-show-id #uuid "00000000-0000-0000-0000-00000000c5e1")
 
 (def ^:private c-show [:show c-show-id])
+
+(def ^:private c-other-id #uuid "00000000-0000-0000-0000-00000000c5e2")
 
 (def ^:private c-controls
   {:m60 {:kind :button :key {:source :midi :device c-device :channel 0 :note 60}}
@@ -133,7 +135,8 @@
         (tg/with-cues (assoc (zipmap (conj c-held-cues [2 1]) (repeat c-shape)) c-restarting (assoc c-shape :trigger-mode :retrigger)))
         (tg/with-fx [1 3] (fx :scale #uuid "00000000-0000-0000-0000-0000000000f1"))
         (tg/with-fx [2 3] (fx :rotation #uuid "00000000-0000-0000-0000-0000000000f2"))
-        (assoc-in [:chains :shows c-show-id] (assoc (model/convert-to-timeline c-shape {}) :name "Walk"))
+        (assoc-in [:chains :shows] {c-show-id (assoc (model/convert-to-timeline c-shape {}) :name "Walk")
+                                    c-other-id (assoc (model/convert-to-timeline c-shape {}) :name "Other")})
         (assoc-in [:config :input :trigger-map] c-bindings)
         (assoc-in [:grid :one-at-a-time] c-one-at-a-time)
         (assoc-in [:backend :input :midi :connected-devices] #{c-device c-device-2})
@@ -454,6 +457,11 @@
     (cond-> world
       (and (on? (:state world) cell) (or (not was-on?) (not= was (run-of (:state world))))) (update :clicked conj [grid (if (= :fx grid) (tg/fxk cell) (tg/k cell))]))))
 
+(defn- c-hand
+  [world {:keys [show-id]}]
+  (-> (c-handle world {:event/type :shows/play :show-id show-id})
+      (update :clicked (if (= c-show-id show-id) conj disj) [:show c-show])))
+
 (defn- c-pad-holds?
   [state role]
   (if-let [held (get-in state [:vibe-runtime :held role])]
@@ -511,6 +519,7 @@
       :cc (c-cc world step)
       :tick (c-tick world (:ticks step))
       :click (c-click world step)
+      :hand (c-hand world step)
       :pad (c-pad world step)
       :device (c-device-op world step)
       :learn (c-handle world {:event/type :input/start-learn :target-action (:target step)
@@ -711,6 +720,15 @@
     (str "I-8: " (:event/type event) " of " (pr-str (or (:key event) (:show-id event) (:role event))) " ended " (pr-str cell)
          ", which another press still holds")))
 
+(defn- c-check-hand-plays
+  [trace]
+  (for [{:keys [event before effects]} trace
+        :when (and (= :shows/play (:event/type event)) (not= c-show-id (:show-id event))
+                   (true? (get-in before [:playback :playing?])) (c-playing? before c-show)
+                   (some #(= c-show (:cell %)) (c-holds before))
+                   (not (c-playing? (:state effects) c-show)))]
+    "I-9: another show's Play ended the show a key is down on"))
+
 (defn- c-pressed-key
   [before {:keys [event/type col row key]}]
   (case type
@@ -808,6 +826,16 @@
             :next {:kind :tick :ticks c-long-ticks
                    :next {:kind :control :id id :edge :press}}}}))
 
+(defn- c-hand-under-a-key
+  [rng]
+  (let [id (c-one-of rng [:m64 :k64])
+        lose? (c-one-of rng [true false])]
+    (c-in-turn (concat [{:kind :control :id id :edge :press}
+                        {:kind :hand :show-id c-show-id}
+                        {:kind :hand :show-id c-other-id}
+                        {:kind :control :id id :edge :release :lose? lose?}]
+                       (when lose? [{:kind :tick :ticks c-long-ticks}])))))
+
 (defn- c-next-step
   [^SplittableRandom rng {:keys [next controls state]}]
   (or next
@@ -829,7 +857,7 @@
                      :lose? (< (.nextInt rng 10) 2)}
           (< r 530) {:kind :cc :what (c-one-of rng [:midi :osc :axis]) :value (/ (.nextInt rng 101) 100.0)}
           (< r 640) {:kind :tick :ticks (inc (.nextInt rng 60))}
-          (< r 655) (if (< (.nextInt rng 3) 1) (c-tapped-over rng) (c-stuck rng))
+          (< r 655) ((c-one-of rng [c-tapped-over c-stuck c-hand-under-a-key]) rng)
           (< r 705) {:kind :click :grid :cue :cell (if (< (.nextInt rng 10) 8) (c-one-of rng c-held-cues) (c-one-of rng [[2 1] [0 0]]))}
           (< r 730) {:kind :click :grid :fx :cell (c-one-of rng [[1 3] [1 3] [2 3]])}
           (< r 765) {:kind :pad :role (c-one-of rng c-roles)}
@@ -845,6 +873,7 @@
           (< r 865) {:kind :restore}
           (< r 868) (cond-> {:kind :new} (.nextBoolean rng) (assoc :next {:kind :open}))
           (< r 878) {:kind :open}
+          (< r 885) {:kind :hand :show-id (c-one-of rng [c-show-id c-other-id])}
           (< r 893) {:kind :lock}
           (< r 903) {:kind :wall :ms (c-one-of rng [-3600000 120000])}
           :else {:kind :control :id (c-one-of rng c-control-ids)}))))
@@ -868,6 +897,7 @@
                press-problems
                (c-check-one-at-a-time (:trace world))
                (c-check-releases (:trace world))
+               (c-check-hand-plays (:trace world))
                (c-check-osc-presses before world)
                (c-check-activations presses after)
                (when (= :tick (:kind step)) (c-check-limit world))

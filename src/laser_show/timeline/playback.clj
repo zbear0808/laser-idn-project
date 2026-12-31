@@ -158,15 +158,23 @@
   [state id]
   (update state :playback cue-timing/deactivate-cue (shows/play-key id)))
 
+(defn let-go-of-show
+  "state with show id ended by a key's release or another show's Play, unless a While-held key is down on it: it
+   plays until that key is up or past its limit (holds/hand-over)."
+  [state id]
+  (let [k (shows/play-key id)]
+    (if (holds/key-holds? state k)
+      (holds/hand-over state k)
+      (stop-show state id))))
+
 (defn take-hand
-  "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one stops,
-   unless a chase source drives it or a While-held key holds its run."
+  "state with show id the one played by hand ([:ui :shows :manual]), before it plays: the last one is let go of
+   (let-go-of-show), unless a chase source drives it."
   [state id]
   (let [hand (shows/hand-show-id state)]
     (cond-> (assoc-in state [:ui :shows :manual] id)
-      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand)))
-           (not (holds/key-holds-run? state (shows/play-key hand))))
-      (stop-show hand))))
+      (and (some? hand) (not= hand id) (not (:chasing? (show-intent state hand))))
+      (let-go-of-show hand))))
 
 (defn source-version
   "The version of the cue at playback key k that follows a chase source

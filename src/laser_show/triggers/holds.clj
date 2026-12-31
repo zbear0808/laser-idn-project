@@ -1,8 +1,8 @@
 (ns laser-show.triggers.holds
   "Who holds a playing cue or show: every While-held key and grid pad on it that is down, whatever run plays, and
    HIT, ACCENT and FLASH while they are down and their voice plays it. So it plays until the last lets go. A key's
-   :run is the run its hold limit may end: a start by a key or a role, and a release that leaves the key down
-   (hand-over), give it the new one; a click's or a hand Play's start doesn't. A role takes the cue from another
+   :run is the run its hold limit may end: a start by a key or a role, and what else would have ended the cue or show
+   but for the key (hand-over), give it the new one; a click's or a hand Play's start doesn't. A role takes the cue from another
    role, whose release then ends nothing. Pure."
   (:require [laser-show.triggers.bindings :as bindings]))
 
@@ -34,12 +34,6 @@
   [state k]
   (boolean (and (run-of state k) (some #(key-on? k %) (key-actions state)))))
 
-(defn key-holds-run?
-  "Does a While-held key or pad hold the very run that plays at k: no click or hand Play started it since?"
-  [state k]
-  (let [run (run-of state k)]
-    (boolean (and run (some #(names-run? k run %) (key-actions state))))))
-
 (defn held?
   "Does a While-held key or pad, or a vibe role, hold the cue or show that plays at k?"
   [state k]
@@ -62,8 +56,8 @@
     was (give-run k #(names-run? k was %))))
 
 (defn hand-over
-  "state as the release of a hold on k leaves it while others are down: the keys and pads hold the run it plays, so
-   the limit of the last ends it if its release is lost."
+  "state as a release, or another show's Play, leaves k while keys or pads are down on it: they hold the run it plays,
+   so the limit of the last ends it if its release is lost."
   [state k]
   (give-run state k #(key-on? k %)))
 
