@@ -5,6 +5,7 @@
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.subs.routing :as routing-subs]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.chains :as chains]
             [laser-show.common.text :as phrases]
@@ -190,14 +191,14 @@
   [{:keys [fx/context]}]
   (let [dialog-data (editor-cue context)
         {:keys [col row active-preset-tab active-effect-tab cue-key]} dialog-data
-        cue-list {:domain :cue-chains :entity-key (grid/key-id cue-key)}
+        cue-list (chain-paths/cue-list cue-key)
         cue-chain (fx/sub-ctx context subs/cue-chain-of cue-key)
         {:keys [selected-ids]} (subs/list-ui context cue-list (:items cue-chain))
         [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
         first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
-        effects-list (when has-item? (assoc cue-list :owner-id first-selected-id))
+        effects-list (when has-item? (chain-paths/effects-of cue-list first-selected-id))
         selected-effect-ids (:selected-ids (subs/list-ui context effects-list item-effects))
 
         label-ctx {:names (fx/sub-ctx context routing-subs/names-ctx)

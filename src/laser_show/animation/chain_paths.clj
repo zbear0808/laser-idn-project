@@ -1,6 +1,7 @@
 (ns laser-show.animation.chain-paths
   "Where each chain domain keeps its items in app state, and its editor's UI
-   state. Pure."
+   state; the address of each hierarchical list (cue-list and the rest), which
+   its events carry and its selection is kept under. Pure."
   (:require [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]))
 
@@ -29,6 +30,43 @@
                 :cue-reroutes [:ui :dialogs :reroute-editor])
      :domain domain
      :entity-key entity-key}))
+
+(defn cue-list
+  "The address of the list of the items of the cue cue-key names."
+  [cue-key]
+  {:domain :cue-chains :entity-key (grid/key-id cue-key)})
+
+(defn effects-of
+  "The address of the list of the effects of item item-id in cue-items, a cue-list."
+  [cue-items item-id]
+  (assoc cue-items :owner-id item-id))
+
+(defn cell-list
+  "The address of the list of the effects cell cell-key names."
+  [cell-key]
+  {:domain :effect-chains :entity-key (grid/key-id cell-key)})
+
+(defn laser-list
+  "The address of the list of a laser's calibration effects."
+  [projector-id]
+  {:domain :projector-effects :entity-key projector-id})
+
+(defn tracks-list
+  "The address of the list of a show's tracks."
+  [show-id]
+  {:domain :timeline-tracks :entity-key (shows/play-key show-id)})
+
+(defn list-address?
+  "Is x an address one of cue-list, effects-of, cell-list, laser-list and
+   tracks-list makes, whether or not its list is still there?"
+  [{:keys [domain entity-key owner-id] :as x}]
+  (and (case domain
+         (:cue-chains :effect-chains) (uuid? entity-key)
+         :projector-effects (some? entity-key)
+         :timeline-tracks (shows/play-key? entity-key)
+         false)
+       (or (not (contains? x :owner-id))
+           (and (= :cue-chains domain) (some? owner-id)))))
 
 (defn ui-key
   "The key an effect's UI state (:ui-modes, :selected-keyframes, :marked-keyframes, :keyframe-params) is kept under at

@@ -6,6 +6,7 @@
    show. UI at [:ui :timeline-editor id], tracks at [:chains :shows id :tracks]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
@@ -243,7 +244,7 @@
 
 (defn- handle-group-selected-tracks
   [{:keys [show-id track-id state]}]
-  (let [ids (if track-id #{track-id} (get-in state [:list-ui (tc/tracks-list-id show-id) :selected-ids]))]
+  (let [ids (if track-id #{track-id} (get-in state [:list-ui (chain-paths/tracks-list show-id) :selected-ids]))]
     (if (seq ids)
       (let [fid (random-uuid)
             res (tc/op-effects state show-id {:op :group-tracks :track-ids ids :folder-id fid})]

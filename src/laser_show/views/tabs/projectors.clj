@@ -483,7 +483,7 @@
      :style-class ["inspector-chain"]
      :children [{:fx/type list-view/list-editor
                  :items effects
-                 :list {:domain :projector-effects :entity-key projector-id}
+                 :list (chain-paths/laser-list projector-id)
                  :get-item-label [calibration-effect-label (u/map-into :id :name (fx/sub-ctx context subs/calibration-effects))]
                  :header-label "CALIBRATION"
                  :header-action {:fx/type projector-add-effect-menu :projector-id projector-id}
@@ -581,7 +581,7 @@
                           (fx/sub-ctx context projector-subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context projector-subs/projector-effect-chain projector-id))
-        {:keys [selected-ids]} (subs/list-ui context {:domain :projector-effects :entity-key projector-id} effects)
+        {:keys [selected-ids]} (subs/list-ui context (chain-paths/laser-list projector-id) effects)
         [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :v-box
