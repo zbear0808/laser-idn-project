@@ -219,6 +219,11 @@
         asked (if (or (nil? clip-id) (contains? ids clip-id)) ids #{clip-id})]
     (into #{} (comp (filter #(and (contains? asked (:id %)) (takes-it? %))) (map :id)) (:items cue))))
 
+(defn effect-takers
+  "The ids of the clips of cue among selection that can hold an effect."
+  [cue selection]
+  (clips-to-edit cue nil selection nil takes/takes-effects?))
+
 (defn selection-for-clips
   "A time selection {:from :to :lanes} spanning clips (top-level items), or nil."
   [clips]
