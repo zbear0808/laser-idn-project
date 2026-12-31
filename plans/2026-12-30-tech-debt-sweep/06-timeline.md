@@ -24,7 +24,7 @@ The domain is sound where it is hardest: recording's boundaries and its one fold
 - **Root cause:** a clip selection is turned into a time selection, a different thing, so the region code can be reused.
 - **Fix:** in `region.clj`, a `clips->regions` that gives one region per selected clip (`{:track :take :from :to}`). `copy`, `clear` and `paste-result` already take regions of different spans. Consolidate keeps the rectangle, since it merges a stretch. A clip that overlaps a selected one on the same lane still needs an id filter in `copy` and `clear-items`.
 - **Cost:** `timeline/region.clj`, `handlers/timeline/common.clj`, `handlers/timeline/region.clj` · S–M · medium risk. **Tests:** `cut-copy-paste-region-round-trip-test` uses a time selection only; add a row for two clips on two tracks with others between. `region_test.clj` holds the rest.
-- **Tried to refute:** in Live a clip selection is a time range, so a rectangle could be meant. But here clips toggle one by one and Delete takes only those. `docs/VISUAL_EDITORS.md` says C copies "the clips". `plans/2026-12-29-edit-many-clips` knows Alt-drag copies whole regions, but says Cut and Duplicate "already act on every selected clip", which misses that they act on more.
+- **Tried to refute:** in Live a clip selection is a time range, so a rectangle could be meant. But here clips toggle one by one and Delete takes only those. `docs/VISUAL_EDITORS.md` says C copies "the clips". `plans/2026-12-29-edit-many-clips@98bd263f` knows Alt-drag copies whole regions, but says Cut and Duplicate "already act on every selected clip", which misses that they act on more.
 
 ### 2. Four handlers edit the show around `apply-op`
 **Architecture · Med · Read**
