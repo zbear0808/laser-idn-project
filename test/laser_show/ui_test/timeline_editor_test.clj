@@ -1619,6 +1619,9 @@
   (let [robot (ui/robot)
         picker (fn ^javafx.scene.control.ColorPicker [] (ui/query "#timeline-clips-color"))
         shown #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ColorPicker (picker))))
+        mixed? #(let [^javafx.scene.paint.Color c (shown)]
+                  (and (.isOpaque c) (not-any? #{c} [javafx.scene.paint.Color/RED javafx.scene.paint.Color/BLUE
+                                                     javafx.scene.paint.Color/BLACK javafx.scene.paint.Color/WHITE])))
         clips #(filterv (comp #{:square} :preset-id) (items))
         colours #(mapv (comp (juxt :red :green :blue) :params) (clips))
         red [1.0 0.0 0.0]
@@ -1632,7 +1635,7 @@
     (events/dispatch! {:event/type :timeline/select-items :show-id (sid) :ids (mapv :id (clips))})
     (testing "two clips that differ say so"
       (is (ui/wait-for! #(some? (picker))))
-      (is (= javafx.scene.paint.Color/TRANSPARENT (shown)))
+      (is (mixed?) "no palette colour, and opaque, so Custom Color shows what it mixes")
       (ui/assert-text! "#param-size-field" "Mixed"))
     (testing "the first one's own colour, picked, reaches both in one undo step"
       (ui/on-fx-thread #(ui/pick-color! (picker) javafx.scene.paint.Color/RED))
@@ -1641,7 +1644,8 @@
       (is (ui/wait-for! #(= javafx.scene.paint.Color/RED (shown))))
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= [red blue] (colours))))
-      (is (ui/wait-for! #(= javafx.scene.paint.Color/TRANSPARENT (shown))))
+      (is (ui/wait-for! mixed?))
+      (is (events/flush!))
       (is (= [red blue] (colours)) "showing it as mixed again sends nothing"))
     (testing "a typed setting too"
       (ui/scroll-into-view! "#param-size-field")
@@ -1675,6 +1679,7 @@
           (ui/assert-visible! "#timeline-clip-start")
           (is (ui/wait-for! #(< 150.0 (double (shown-from)) 200.0)))
           (is (canvas-has-keyboard?))
+          (is (events/flush!))
           (is (= undos (fixtures/undo-depth)) "nothing to undo"))
         (testing "Escape is back at the list"
           (ui/press! robot KeyCode/ESCAPE)

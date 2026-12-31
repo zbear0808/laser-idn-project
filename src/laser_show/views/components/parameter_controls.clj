@@ -209,6 +209,12 @@
     (when c
       (events/dispatch! (assoc event :color [(.getRed c) (.getGreen c) (.getBlue c)])))))
 
+(def ^:private mixed-color
+  (Color/color 1.0 1.0 0.999))
+
+(def ^:private mixed-picker-style
+  "-fx-color-label-visible: false; -fx-color-rect-width: 0; -fx-color-rect-height: 0;")
+
 (defn color-picker
   "A colour picker showing :red :green :blue of :current-params (0.0-1.0); a pick sends
    :event with :color [r g b], plain data. An open palette's colour is a preview, not an
@@ -218,12 +224,12 @@
     {:fx/type applied-value/applied-control
      :property :value
      :address [event :color]
-     :value (if mixed? Color/TRANSPARENT (normalized-color red green blue))
+     :value (if mixed? mixed-color (normalized-color red green blue))
      :desc (cond-> (-> props
                        (dissoc :current-params :event :mixed? :fx/context)
                        (assoc :fx/type :color-picker
                               :on-action #(send-picked-color! event %)))
-             mixed? (assoc :style "-fx-color-label-visible: false;"))}))
+             mixed? (assoc :style mixed-picker-style))}))
 
 (defn- param-color-picker
   [{:keys [current-params on-change-event label-width]}]
