@@ -701,7 +701,7 @@
             "released: a whole number on the slider, in its field and stored")
         (let [before (param-of :kpps)
               pressed (atom [])
-              press! (fn [] (fixtures/record-dispatches! pressed #(right-key! s)))]
+              press! (fn [] (fixtures/record-dispatches! pressed #(do (right-key! s) (ui/sync-fx!))))]
           (press!)
           (is (ui/wait-for! #(= (inc before) (param-of :kpps))) "an arrow key moves it by one")
           (press!)
