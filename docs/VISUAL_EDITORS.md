@@ -350,7 +350,8 @@ Put what the drawing needs from props in the desc's `:user-data`, and pass
 **`laser-show.views.components.list/list-editor`**, the hierarchical list:
 
 - `:items` and `:list` are required. `:list` is the list's address,
-  `{:domain :entity-key}`, with `:owner-id` for an item's effects: every
+  made by `animation.chain-paths` (`cue-list`, `effects-of`, `cell-list`,
+  `laser-list`, `tracks-list`), never by hand: every
   `:list/*` event carries it, and the handler finds the items where they are
   then (`chain.helpers/list-items-path`). The selection lives in
   `[:list-ui address]` (`subs/list-ui`), so build the address once in a view and

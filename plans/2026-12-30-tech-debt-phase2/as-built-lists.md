@@ -49,3 +49,28 @@ This lane used `git stash` five times up to about 19:15, the last ones when two 
 ## Seen, not mine
 
 `ilda-handlers-test/an-export-says-why-it-is-dark-through-the-pipeline-test` errors when its namespace runs on its own in a warm JVM that has reloaded `state.core` (no root context); it did so without this lane's changes too, and passes with others or in a fresh JVM.
+
+## Fix round
+
+From `32c2649fd` (integration), after `review-lists.md` and `review-structure.md`. Each finding was checked in the code first; all held.
+
+| Commit | What |
+|---|---|
+| `5936ff3da` | Lists 1: a dropped `.ild` or `.svg` is read again. The drop stamps `:ilda/chosen` as well as what comes after it |
+| `fdec13692` | Lists 3: an item's Enabled box, and a group's, are `applied-control`s |
+| `e6af9501a` | Structure 2, 9 (the lists' half) and 10 |
+| `e24822b9e` | Lists 2: the MIDI import is stamped and checked at both steps |
+
+**Red first.** 1: six assertions of `svg-drop-loads-a-clip-test`, which now follows the drop to the read, the file's answer and the cue. 2: four of `import-asks-for-a-file-and-reads-it-test`. 3: three rows of `effects-cell-list-test`.
+
+**Other senders of a stamped event:** none has the gap. Every handler that calls `h/same-document?` or compares a `:document-id` was traced to what sends its event, in `src` and `dev`. `:ilda/chosen` has two senders (the chooser and the drop); `:ilda/imported`, `:grid/cue-file-read`, `:effects/file-read` and `:file/save-as-result` have one each, all stamped. The banks and the timeline browser send `:ilda/import` or `:ilda/import-built-in`, which need no stamp. Pastes are stamped in `h/with-clipboard`, the show clock's chases in `show_time.clj`, and learning in the views.
+
+**The guard in `applied-controls-test`.** `refused?` now asks the real handler behind the lock; the stub it had counted every edit of an effects cell's list as refused. A control whose handler throws when asked what it sends now fails the test, text fields apart (Enter, which `commit-field`'s rows cover). With the old boxes put back, that fails in two views. A row's render runs one body more, the box, so two counts in `chain-editor-subscriptions-test` went from 7 to 8 and 9 to 10; no other row runs.
+
+**Addresses.** `chain-paths/list-address?` says which addresses there can be. A `:list/*` event with any other is logged as an error and changes nothing, as an unknown event domain is; a list that is only gone stays silent. A track can't be an owner any more: no list shows a track's effects. `test-support/grid`'s three helpers call the constructors.
+
+**Tests moved, no case lost.** The 11 event types sent at a gone item became one row, the late paste, of `a-late-edit-of-a-list-that-is-gone-writes-nothing-test`; what counts as gone is `a-lists-items-are-found-where-they-are-now-test`'s. Copy and cut share one test, and "nothing to act on" is one table.
+
+**Tests.** Unit, warm: 904 tests, 1 failure, which isn't this lane's (below). UI, fresh JVM: `cue-chain-list clipboard item-effects calibration-editor projectors-layout modulator-editor dialogs zones dark-controls main-window timeline-editor timeline-midi-import color-picker compact-editors transform-clamp grid reroute applied-value`: 199 tests, 0 failures. kondo (`src test scripts`, `dev`) and the reflection check pass. No full suite or sweep. No `git stash`.
+
+**For the integrator:** `comments-test/short-docstrings` is red on the integration branch: `events/handlers/input.clj:2`, `events/handlers/timecode.clj:2`, `input/devices.clj:2` and `:369`, `state/core.clj:143`, `state/domains.clj:542`. None is in this lane's diff.
