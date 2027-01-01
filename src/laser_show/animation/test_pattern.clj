@@ -1,12 +1,11 @@
 (ns laser-show.animation.test-pattern
   "The test pattern a projector shows while calibrated or identified. Pure.
-   A content layer (grid and circle) goes through its calibration effects and
-   is held to max-brightness again (hold-to-ceiling); a safety layer (the
-   limit's outline, dashes outside each blocked area) is drawn in output space
-   after them. Both then go through the safety stage."
+   A content layer (5×5 grid and circle, or a cols×rows warp grid) goes
+   through calibration and hold-to-ceiling; a safety layer is drawn after."
   (:require [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
-            [laser-show.animation.types :as t])
+            [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp])
   (:import [java.util Arrays]
            [laser_show.animation.frame Builder]))
 
@@ -43,6 +42,8 @@
       (let [f (/ (double i) n)]
         (.add b (+ ax (* f (- bx ax))) (+ ay (* f (- by ay))) c c c)))))
 
+(def ^:private ^:const line-segments 32)
+
 (defn content-layer
   "A 5 × 5 grid of lines across -0.9..0.9 and a small circle in the middle,
    white at brightness: about 400 points, a Frame."
@@ -52,12 +53,32 @@
         r 0.1
         n 48
         b (frame/builder 420)]
-    (doseq [x ticks] (line! b x -0.9 x 0.9 32 c))
-    (doseq [y ticks] (line! b -0.9 y 0.9 y 32 c))
+    (doseq [x ticks] (line! b x -0.9 x 0.9 line-segments c))
+    (doseq [y ticks] (line! b -0.9 y 0.9 y line-segments c))
     (.add b r 0.0 0.0 0.0 0.0)
     (dotimes [i (inc n)]
       (let [a (* 2.0 Math/PI (/ (double i) n))]
         (.add b (* r (Math/cos a)) (* r (Math/sin a)) c c c)))
+    (.build b)))
+
+(defn warp-grid-layer
+  "A grid of cols vertical and rows horizontal lines evenly across -1.0..1.0,
+   matching a Grid Warp identity mesh, white at brightness, a Frame."
+  [brightness grid]
+  (let [pair (when (and (sequential? grid) (= 2 (bounded-count 3 grid))) grid)
+        [cols rows] pair
+        _ (when-not (and pair (warp/mesh-size? cols) (warp/mesh-size? rows))
+            (throw (ex-info "Invalid warp grid size" {:grid grid})))
+        cols (long cols)
+        rows (long rows)
+        c (double brightness)
+        b (frame/builder (* (+ cols rows) (+ line-segments 2)))]
+    (dotimes [i cols]
+      (let [x (warp/mesh-coord i cols)]
+        (line! b x -1.0 x 1.0 line-segments c)))
+    (dotimes [j rows]
+      (let [y (warp/mesh-coord j rows)]
+        (line! b -1.0 y 1.0 y line-segments c)))
     (.build b)))
 
 (defn- above-ceiling-at?

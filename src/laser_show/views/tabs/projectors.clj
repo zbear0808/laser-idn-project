@@ -440,7 +440,12 @@
                    :reset-event (assoc address
                                        :event/type :chain/reset-params
                                        :defaults-map {:mesh warp/default-mesh})
-                   :fx-key [:projector projector-id effect-path]}
+                   :fx-key [:projector projector-id effect-path]
+                   :match-test-pattern? (= (:id effect)
+                                           (fx/sub-ctx context projector-subs/calibration-warp-grid-effect projector-id))
+                   :match-test-pattern-event {:event/type :projectors/set-calibration-warp-grid
+                                              :projector-id projector-id
+                                              :effect-id (:id effect)}}
                   
                   effect-def
                   {:fx/type standard-effect-params-editor

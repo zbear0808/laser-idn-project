@@ -12,6 +12,7 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
+            [laser-show.animation.warp :as warp]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
@@ -22,7 +23,8 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.grid :as tg])
+            [laser-show.test-support.grid :as tg]
+            [laser-show.test-support.points :as points])
   (:import [laser_show.animation.kernel PointKernel]))
 
 (defn setup-test-state
@@ -708,6 +710,7 @@
             :projector-effects (get-in state [:chains :projector-effects])
             :calibrating :p2
             :brightness 0.1
+            :calibration-grid nil
             :identify {:p1 1763686500000}
             :estop? false
             :lead-ms 30
@@ -897,6 +900,70 @@
   (testing "no request: as before"
     (is (= (me/projector-frame :p (snapshot [] :playing? false))
            (me/projector-frame :p (snapshot [] :playing? false) nil)))))
+
+(deftest warp-grid-test-pattern-test
+  (let [gw-id #uuid "00000000-0000-0000-0000-000000000777"
+        lift [[0.0 0.0] [0.5 1.0] [1.0 1.0]]
+        curves {:id #uuid "00000000-0000-0000-0000-000000000778" :effect-id :rgb-curves :enabled? true
+                :params {:r-curve-points lift :g-curve-points lift :b-curve-points lift}}
+        gw {:id gw-id :effect-id :grid-warp :enabled? true
+            :params {:mesh (warp/identity-mesh 4 3)}}
+        group {:id #uuid "00000000-0000-0000-0000-000000000779" :type :group :enabled? true
+               :items [(assoc gw :enabled? false)]}]
+    (testing "engine-inputs reads [cols rows] from the chosen Grid Warp effect, even disabled or in a group"
+      (let [s {:projectors {:p {}}
+               :chains {:projector-effects {:p {:items [group]}}}
+               :projector-ui {:calibrating-projector-id :p
+                              :calibration-brightness 0.3
+                              :calibration-warp-grid {:p gw-id}}}]
+        (is (= [4 3] (:calibration-grid (me/engine-inputs s 0))))
+        (is (nil? (:calibration-grid (me/engine-inputs (assoc-in s [:projector-ui :calibrating-projector-id] nil) 0))))
+        (is (nil? (:calibration-grid (me/engine-inputs (assoc-in s [:chains :projector-effects :p :items] 5) 0))))
+        (is (nil? (:calibration-grid (me/engine-inputs (assoc-in s [:projector-ui :calibration-warp-grid] [gw-id]) 0))))
+        (is (= [3 3] (:calibration-grid (me/engine-inputs (assoc-in s [:chains :projector-effects :p :items]
+                                                                    [{:id gw-id :effect-id :grid-warp :enabled? true :params {:mesh {:cols 99 :rows 1}}}])
+                                                          0)))
+            "bad mesh falls back to default 3x3 just like the editor")))
+    (testing "calibrating draws the warp grid held to 0.5 ceiling; Identify draws the standard pattern"
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :p] {})
+                              (assoc-in [:chains :projector-effects :p :items] [curves gw])
+                              (assoc-in [:projector-ui :calibrating-projector-id] :p)
+                              (assoc-in [:projector-ui :calibration-brightness] 0.3)
+                              (assoc-in [:projector-ui :calibration-warp-grid] {:p gw-id})))
+      (let [cal-snap (snapshot [] :playing? false)
+            cal-out (me/projector-frame :p cal-snap)
+            lifted (fn [layer]
+                     (let [run (effects/chain-run layer {:effects [curves gw]} (:projector-ctx cal-snap))]
+                       (safety/apply-safety
+                        nil
+                        (frames/concatenate-frames
+                         [(test-pattern/hold-to-ceiling (:out run))
+                          (test-pattern/safety-layer nil 0.3)]))))
+            expected-cal (lifted (test-pattern/warp-grid-layer 0.3 [4 3]))
+            id-out (me/projector-frame :p (update cal-snap :engine-inputs assoc
+                                                  :identify {:p 10000} :wall-ms 7000))
+            expected-id (lifted (test-pattern/content-layer 0.3))]
+        (is (= (points/frame-bits expected-cal) (points/frame-bits cal-out)))
+        (is (= 0.5 (reduce max 0.0 (mapcat #(subvec % 2 5) (frame/->vectors cal-out))))
+            "still held to half-power ceiling after lifting curves")
+        (is (= (points/frame-bits expected-id) (points/frame-bits id-out))
+            "Identify uses the standard 5x5 + circle pattern")))
+    (testing "a malformed calibration-grid or nil brightness fails dark and reports a safety error"
+      (state/swap-state! #(-> %
+                              (assoc-in [:projectors :p] {})
+                              (assoc-in [:chains :projector-effects :p :items] [])
+                              (assoc-in [:projector-ui :calibrating-projector-id] :p)
+                              (assoc-in [:projector-ui :calibration-brightness] 0.2)))
+      (doseq [bad [false [1 3] [10 3] [3 3 1] [3.5 3] ["3" 3] :bad]]
+        (output-errors/clear!)
+        (let [snap (update (snapshot [] :playing? false) :engine-inputs assoc :calibration-grid bad)]
+          (is (= [] (me/projector-frame :p snap)) (pr-str bad))
+          (is (contains? (output-errors/snapshot) [:safety :p]) (pr-str bad))))
+      (output-errors/clear!)
+      (let [snap (update (snapshot [] :playing? false) :engine-inputs assoc :calibration-grid [4 3] :brightness nil)]
+        (is (= [] (me/projector-frame :p snap)))
+        (is (contains? (output-errors/snapshot) [:safety :p]))))))
 
 (deftest lead-ms-of-reads-the-newest-snapshot-test
   (let [lead (me/lead-ms-of :p1)

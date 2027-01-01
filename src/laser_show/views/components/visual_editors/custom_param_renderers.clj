@@ -318,10 +318,11 @@
                :on-change (fn [n] (assoc size-event :axis axis :fx/event n))}]})
 
 (defn grid-warp-visual-editor
-  "Grid Warp's editor: its :mesh (warp/read-mesh) as a node to drag per point, node
-   [i j] column i of row j from the bottom, with lines between neighbours; spinners
-   for its columns and rows, and Reset."
-  [{:keys [current-params event-template reset-event fx-key size]}]
+  "Grid Warp's editor: draggable :mesh nodes [i j] with neighbour lines,
+   columns/rows spinners, Reset, and an optional checkbox to match the
+   calibration test pattern grid to those columns and rows."
+  [{:keys [current-params event-template reset-event fx-key size
+           match-test-pattern? match-test-pattern-event]}]
   {:pre [(some? event-template) (some? reset-event)]}
   (let [dims (sizing/dims size)
         side (:square dims)
@@ -360,7 +361,15 @@
                     :id "grid-warp-reset"
                     :text "Reset"
                     :style-class ["button" "compact"]
-                    :on-action reset-event}]}])
+                    :on-action reset-event}]}
+       (when match-test-pattern-event
+         {:fx/type :check-box
+          :fx/key [:match-test-pattern (:projector-id match-test-pattern-event) (:effect-id match-test-pattern-event)]
+          :id "grid-warp-match-test-pattern"
+          :text "Match test pattern grid"
+          :selected (boolean match-test-pattern?)
+          :tooltip {:fx/type :tooltip :text "When Show test pattern is on, draw a grid matching these columns and rows (Identify keeps the standard pattern)"}
+          :on-selected-changed (assoc match-test-pattern-event :enabled? :fx/event)})])
      :id "grid-warp-editor")))
 
 (defn rotate-visual-editor

@@ -301,6 +301,12 @@
   [context]
   (fx/sub-val context get-in [:projector-ui :calibration-brightness]))
 
+(defn calibration-warp-grid-effect
+  "The Grid Warp effect ID whose mesh size sets projector-id's test pattern
+   grid while calibrating, or nil."
+  [context projector-id]
+  (fx/sub-val context get-in [:projector-ui :calibration-warp-grid projector-id]))
+
 (defn projector-effect-ui-state
   "projector-id's effect chain UI state: {:ui-modes {effect-id modes}}
    (animation.chain-paths/ui-key). Its selection is list-ui's."

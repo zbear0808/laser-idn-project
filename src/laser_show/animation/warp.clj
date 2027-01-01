@@ -252,15 +252,19 @@
   "The most columns, or rows, a Grid Warp mesh has."
   9)
 
+(defn mesh-coord
+  "Position over -1..1 of node index i among n evenly spaced nodes."
+  ^double [^long i ^long n]
+  (- (/ (* 2.0 (double i)) (double (dec n))) 1.0))
+
 (defn identity-mesh
   "The mesh of cols × rows nodes that moves nothing: {:cols :rows :points},
    the nodes [x y] evenly over -1..1, row by row from the bottom, x fastest."
   [cols rows]
-  (let [cols (long cols) rows (long rows)
-        at (fn [i n] (- (/ (* 2.0 (double i)) (double (dec (long n)))) 1.0))]
+  (let [cols (long cols) rows (long rows)]
     {:cols cols
      :rows rows
-     :points (vec (for [j (range rows) i (range cols)] [(at i cols) (at j rows)]))}))
+     :points (vec (for [j (range rows) i (range cols)] [(mesh-coord i cols) (mesh-coord j rows)]))}))
 
 (def default-mesh
   "The 3 × 3 identity-mesh: Grid Warp's default, and what read-mesh makes
@@ -270,7 +274,9 @@
 (defn- finite-number? [v]
   (some? (cue-timing/finite v)))
 
-(defn- mesh-size? [n]
+(defn mesh-size?
+  "Is n an int in mesh-min-size..mesh-max-size?"
+  [n]
   (and (int? n) (<= mesh-min-size (long n) mesh-max-size)))
 
 (defn read-mesh
