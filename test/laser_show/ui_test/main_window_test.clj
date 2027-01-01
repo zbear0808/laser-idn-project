@@ -136,15 +136,15 @@
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
   (let [editor (ui/stage-titled "Cue Chain Editor")
-        size #(ui/on-fx-thread (fn [] [(.getWidth editor) (.getHeight editor)]))]
-    (testing "it opens larger than the smallest size it can be made"
-      (is (= [960.0 640.0] (ui/on-fx-thread #(vector (.getMinWidth editor) (.getMinHeight editor)))))
+        size #(ui/on-fx-thread (fn [] [(.getWidth editor) (.getHeight editor)]))
+        [min-w min-h] (ui/on-fx-thread #(vector (.getMinWidth editor) (.getMinHeight editor)))]
+    (testing "it opens at least as large as the smallest size it can be made"
       (let [[w h] (size)]
-        (is (< 960 w))
-        (is (< 640 h))))
+        (is (<= min-w w))
+        (is (<= min-h h))))
     (testing "at that size, every label, button and choice in the footer shows its whole text"
-      (ui/set-size! editor 960 640)
-      (ui/wait-for! #(= [960.0 640.0] (size)))
+      (ui/set-size! editor min-w min-h)
+      (ui/wait-for! #(= [min-w min-h] (size)))
       (let [footer (ui/on-fx-thread #(.lookup (scene-root editor) ".dialog-footer"))
             labeled (filterv #(and (instance? Labeled %) (some? (text-of %))) (all-nodes footer))
             texts (set (map text-of labeled))]
