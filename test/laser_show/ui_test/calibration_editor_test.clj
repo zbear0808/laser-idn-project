@@ -11,7 +11,7 @@
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas])
   (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas]
-           [javafx.scene.control Button Spinner]
+           [javafx.scene.control Button CheckBox Spinner]
            [javafx.scene.input MouseEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -97,7 +97,16 @@
       (testing "Reset: the 3 × 3 identity"
         (let [^Button reset (ui/first-node "#grid-warp-reset")]
           (ui/on-fx-thread #(.fire reset)))
-        (is (ui/wait-for! #(= (:params (pg-grid-warp w)) (:params (effect w)))))))))
+        (is (ui/wait-for! #(= (:params (pg-grid-warp w)) (:params (effect w))))))
+      (testing "Match test pattern grid toggles the link without turning on the test pattern"
+        (let [^CheckBox cb (ui/first-node "#grid-warp-match-test-pattern")]
+          (is (some? cb))
+          (is (not (ui/ticked "#grid-warp-match-test-pattern")))
+          (ui/on-fx-thread #(.fire cb))
+          (is (ui/wait-for! #(= w (get-in (state/get-raw-state) [:projector-ui :calibration-warp-grid :a]))))
+          (is (nil? (get-in (state/get-raw-state) [:projector-ui :calibrating-projector-id])))
+          (ui/on-fx-thread #(.fire cb))
+          (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projector-ui :calibration-warp-grid :a])))))))))
 
 (deftest a-renamed-calibration-effect-shows-its-name-test
   (let [id (random-uuid)

@@ -167,17 +167,19 @@
 (defn prune-projector-ui
   "state with the projector UI's references to lasers it no longer has let
    go of (the selected card and virtual projector, the test pattern's laser,
-   Identify's flashes); as it is when all exist."
+   Identify's flashes, warp-grid test pattern links); as it is when all exist."
   [state]
-  (let [{:keys [active-projector active-virtual-projector calibrating-projector-id identify]} (:projector-ui state)
+  (let [{:keys [active-projector active-virtual-projector calibrating-projector-id identify calibration-warp-grid]} (:projector-ui state)
         projectors (:projectors state)
         gone? (fn [m id] (and (some? id) (not (contains? m id))))
-        kept (u/filter-keys identify #(contains? projectors %))]
+        kept (u/filter-keys identify #(contains? projectors %))
+        kept-warp (u/filter-keys calibration-warp-grid #(contains? projectors %))]
     (cond-> state
       (gone? projectors active-projector) (assoc-in [:projector-ui :active-projector] nil)
       (gone? (:virtual-projectors state) active-virtual-projector) (assoc-in [:projector-ui :active-virtual-projector] nil)
       (gone? projectors calibrating-projector-id) (assoc-in [:projector-ui :calibrating-projector-id] nil)
-      (< (count kept) (count identify)) (assoc-in [:projector-ui :identify] kept))))
+      (< (count kept) (count identify)) (assoc-in [:projector-ui :identify] kept)
+      (< (count kept-warp) (count calibration-warp-grid)) (assoc-in [:projector-ui :calibration-warp-grid] kept-warp))))
 
 (defn remember-recent
   "effects with :recent/remember for file-path, a show just opened or saved,

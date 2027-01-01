@@ -1100,16 +1100,21 @@
         id (get-in added [:projector-ui :active-projector])
         busy (-> added
                  (piped-state {:event/type :projectors/toggle-calibration :projector-id id})
+                 (piped-state {:event/type :projectors/set-calibration-warp-grid :projector-id id :effect-id #uuid "00000000-0000-0000-0000-000000000777" :enabled? true})
                  (assoc-in [:projector-ui :identify] {id 99999 :q 99999})
+                 (assoc-in [:projector-ui :calibration-warp-grid :q] #uuid "00000000-0000-0000-0000-000000000778")
                  (assoc-in [:virtual-projectors :vp] {:name "VP" :parent-projector-id id :zone-groups []})
                  (assoc-in [:projector-ui :active-virtual-projector] :vp))
         undone (piped-state busy {:event/type :edit/undo})
-        ui-keys [:active-projector :active-virtual-projector :calibrating-projector-id :identify]]
-    (is (= {:active-projector id :active-virtual-projector :vp :calibrating-projector-id id :identify {id 99999 :q 99999}}
+        ui-keys [:active-projector :active-virtual-projector :calibrating-projector-id :identify :calibration-warp-grid]]
+    (is (= {:active-projector id :active-virtual-projector :vp :calibrating-projector-id id :identify {id 99999 :q 99999}
+            :calibration-warp-grid {id #uuid "00000000-0000-0000-0000-000000000777"
+                                    :q #uuid "00000000-0000-0000-0000-000000000778"}}
            (select-keys (:projector-ui busy) ui-keys)))
-    (is (= {:active-projector nil :active-virtual-projector nil :calibrating-projector-id nil :identify {:q 99999}}
+    (is (= {:active-projector nil :active-virtual-projector nil :calibrating-projector-id nil :identify {:q 99999}
+            :calibration-warp-grid {:q #uuid "00000000-0000-0000-0000-000000000778"}}
            (select-keys (:projector-ui undone) ui-keys))
-        "the selection, the selected virtual projector, the test pattern and Identify let go of it; Q's flash stays")
+        "the selection, the selected virtual projector, the test pattern, its warp-grid link and Identify let go of it; Q's stay")
     (is (= [0 1] [(count (get-in undone [:history :undo-stack])) (count (get-in undone [:history :redo-stack]))])
         "the Add's step, and no other")
     (testing "a selection that still exists stays"
@@ -1118,6 +1123,26 @@
                      (piped-state {:event/type :projectors/update-settings :projector-id :q :updates {:name "Q2"}})
                      (piped-state {:event/type :edit/undo}))]
         (is (= ["Laser Q" :q] [(get-in back [:projectors :q :name]) (get-in back [:projector-ui :active-projector])]))))))
+
+(deftest set-calibration-warp-grid-test
+  (let [e1 #uuid "00000000-0000-0000-0000-000000000771"
+        e2 #uuid "00000000-0000-0000-0000-000000000772"
+        s0 (assoc-in base-state [:projectors :p1] {:name "P1"})
+        s1 (piped-state s0 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id e1 :enabled? true})]
+    (is (= {:p1 e1} (get-in s1 [:projector-ui :calibration-warp-grid])))
+    (is (nil? (get-in s1 [:projector-ui :calibrating-projector-id])) "does not turn on Show test pattern")
+    (is (= {:p1 e1} (get-in (piped-state s1 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id e2 :enabled? false})
+                            [:projector-ui :calibration-warp-grid]))
+        "unchecking another effect leaves the active one alone")
+    (is (= {:p1 e2} (get-in (piped-state s1 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id e2 :enabled? true})
+                            [:projector-ui :calibration-warp-grid])))
+    (is (= {} (get-in (piped-state s1 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id e1 :enabled? false})
+                      [:projector-ui :calibration-warp-grid])))
+    (is (= s0 (piped-state s0 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id nil :enabled? true})))
+    (doseq [bad [nil "yes" :fx/event]]
+      (is (= s1 (piped-state s1 {:event/type :projectors/set-calibration-warp-grid :projector-id :p1 :effect-id e1 :enabled? bad}))
+          (pr-str bad)))
+    (is (= s0 (piped-state s0 {:event/type :projectors/set-calibration-warp-grid :projector-id :missing :effect-id e1 :enabled? true})))))
 
 (deftest late-chain-and-keyframe-writes-make-no-orphan-calibration-test
   (let [s0 (history/mark-clean state-with-projector)

@@ -3,7 +3,8 @@
             [laser-show.animation.frame :as frame]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.animation.warp :as warp]))
 
 (defn- lit [f] (remove t/blanked? (frame/->vectors f)))
 
@@ -50,6 +51,43 @@
       (is (lit-near [-0.2 -0.6 0.2 -0.2] 0.02))
       (is (lit-near [0.4 0.4 0.6 0.6] 0.02)))
     (is (every? #(= [0.3 0.3 0.3] (subvec % 2 5)) (lit out)))))
+
+(deftest warp-grid-layer-matches-mesh-test
+  (doseq [cols (range warp/mesh-min-size (inc warp/mesh-max-size))
+          rows (range warp/mesh-min-size (inc warp/mesh-max-size))]
+    (let [layer (test-pattern/warp-grid-layer 0.25 [cols rows])
+          pts (frame/->vectors layer)
+          segments (partition 34 pts)
+          {:keys [points]} (warp/identity-mesh cols rows)
+          expected-xs (sort (distinct (map first points)))
+          expected-ys (sort (distinct (map second points)))
+          vert (take cols segments)
+          horiz (drop cols segments)]
+      (is (frame/frame? layer))
+      (is (= (* (+ cols rows) 34) (count pts)))
+      (is (= expected-xs (map #(first (first %)) vert)))
+      (is (every? (fn [seg]
+                    (let [x (first (first seg))]
+                      (and (every? #(= x (first %)) seg)
+                           (= -1.0 (second (first seg)))
+                           (= 1.0 (second (last seg)))
+                           (t/blanked? (first seg))
+                           (every? #(= [0.25 0.25 0.25] (subvec % 2 5)) (rest seg)))))
+                  vert))
+      (is (= expected-ys (map #(second (first %)) horiz)))
+      (is (every? (fn [seg]
+                    (let [y (second (first seg))]
+                      (and (every? #(= y (second %)) seg)
+                           (= -1.0 (first (first seg)))
+                           (= 1.0 (first (last seg)))
+                           (t/blanked? (first seg))
+                           (every? #(= [0.25 0.25 0.25] (subvec % 2 5)) (rest seg)))))
+                  horiz))))
+  (doseq [[label bad] (concat (map #(vector (pr-str %) %)
+                                   [nil [] [3] [1 3] [10 3] [3 1] [3 10] [3 3 1] [3.5 3] [3N 3]
+                                    ["3" 3] {:a 1 :b 2} :bad])
+                              [["infinite lazy seq" (repeat 3)]])]
+    (is (thrown? clojure.lang.ExceptionInfo (test-pattern/warp-grid-layer 0.25 bad)) label)))
 
 (deftest identify-flashes-test
   (let [until 10000

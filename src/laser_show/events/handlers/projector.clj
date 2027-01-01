@@ -795,6 +795,22 @@
   {:state (assoc-in state [:projector-ui :calibration-brightness]
                     (test-pattern/clamp-brightness brightness))})
 
+(defn- handle-projectors-set-calibration-warp-grid
+  [{:keys [projector-id effect-id enabled? state]}]
+  (cond
+    (not (contains? (:projectors state) projector-id))
+    {:state state}
+
+    (and (true? enabled?) (some? effect-id))
+    {:state (assoc-in state [:projector-ui :calibration-warp-grid projector-id] effect-id)}
+
+    (and (false? enabled?)
+         (= effect-id (get-in state [:projector-ui :calibration-warp-grid projector-id])))
+    {:state (update-in state [:projector-ui :calibration-warp-grid] dissoc projector-id)}
+
+    :else
+    {:state state}))
+
 (defn handle
   "Dispatch projector events to their handlers.
    
@@ -834,6 +850,7 @@
     
     :projectors/toggle-calibration (handle-projectors-toggle-calibration event)
     :projectors/set-calibration-brightness (handle-projectors-set-calibration-brightness event)
+    :projectors/set-calibration-warp-grid (handle-projectors-set-calibration-warp-grid event)
     
     :projectors/set-enabled (handle-projectors-set-enabled event)
     :projectors/accept-whole-range (handle-projectors-accept-whole-range event)

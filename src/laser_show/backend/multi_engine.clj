@@ -21,6 +21,7 @@
             [laser-show.animation.point-budget :as point-budget]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
+            [laser-show.animation.warp :as warp]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
@@ -31,25 +32,54 @@
 (def ^:private routing-log-counter (atom 0))
 (def ^:const ROUTING_LOG_INTERVAL 300)
 
+(defn- find-grid-warp-mesh
+  ([items effect-id] (find-grid-warp-mesh items effect-id 0))
+  ([items effect-id ^long depth]
+   (when (and (sequential? items) (<= depth (long chains/max-nesting-depth)))
+     (reduce (fn [_ item]
+               (when (map? item)
+                 (cond
+                   (and (= effect-id (:id item)) (= :grid-warp (:effect-id item)))
+                   (reduced (warp/read-mesh (get-in item [:params :mesh])))
+
+                   (and (chains/group? item) (< depth (long chains/max-nesting-depth)))
+                   (when-some [found (find-grid-warp-mesh (:items item) effect-id (inc depth))]
+                     (reduced found)))))
+             nil
+             items))))
+
+(defn- calibration-grid
+  [state calibrating]
+  (when calibrating
+    (let [warp-grids (get-in state [:projector-ui :calibration-warp-grid])]
+      (when-let [effect-id (when (map? warp-grids) (get warp-grids calibrating))]
+        (when-let [{:keys [cols rows]} (find-grid-warp-mesh
+                                        (get-in state [:chains :projector-effects calibrating :items])
+                                        effect-id)]
+          [cols rows])))))
+
 (defn engine-inputs
   "What the engines take from app state for one tick, from state, the
    tick's one read (show-clock/tick!), and wall-ms, the tick's wall clock:
    {:projectors (each laser's safety zone) :projector-effects (each laser's
-   calibration chain) :calibrating :brightness :identify {id until-ms}
-   :estop? :wall-ms :lead-ms (this computer's)}. The maps are state's own (the very
-   :projector-effects the routing's Decimate budgets come from,
-   rig/routing-inputs), so a frame's chain, zone and budget are one state's.
-   The test pattern's :brightness is clamped as the handler clamps it
-   (test-pattern/clamp-brightness), so state written around the handler
-   can't make the pattern brighter; one that isn't a finite number is nil,
-   and the pattern then fails dark (guard-safety). Pure."
+   calibration chain) :calibrating :brightness :calibration-grid ([cols rows]
+   when calibrating with a Grid Warp test pattern selected, else nil)
+   :identify {id until-ms} :estop? :wall-ms :lead-ms (this computer's)}. The
+   maps are state's own (the very :projector-effects the routing's Decimate
+   budgets come from, rig/routing-inputs), so a frame's chain, zone and budget
+   are one state's. The test pattern's :brightness is clamped as the handler
+   clamps it (test-pattern/clamp-brightness), so state written around the
+   handler can't make the pattern brighter; one that isn't a finite number is
+   nil, and the pattern then fails dark (guard-safety). Pure."
   [state wall-ms]
   (let [brightness (get-in state [:projector-ui :calibration-brightness]
-                           (:calibration-brightness domains/projector-ui-initial))]
+                           (:calibration-brightness domains/projector-ui-initial))
+        calibrating (get-in state [:projector-ui :calibrating-projector-id])]
     {:projectors (:projectors state)
      :projector-effects (get-in state [:chains :projector-effects])
-     :calibrating (get-in state [:projector-ui :calibrating-projector-id])
+     :calibrating calibrating
      :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
+     :calibration-grid (calibration-grid state calibrating)
      :identify (get-in state [:projector-ui :identify])
      :estop? (boolean (get-in state [:vibe-runtime :estop?]))
      :lead-ms (ex/computer-lead-ms state)
@@ -218,11 +248,15 @@
       :calibrate)))
 
 (defn- test-pattern-frame
-  [inputs projector-id snapshot request]
-  (let [brightness (:brightness inputs)]
+  [inputs projector-id snapshot request pattern]
+  (let [brightness (:brightness inputs)
+        grid (when (= :calibrate pattern) (:calibration-grid inputs))]
     (guard-safety inputs projector-id snapshot request
                   (fn [zone]
-                    (let [content (calibrate (test-pattern/content-layer brightness) projector-id
+                    (let [layer (if (some? grid)
+                                  (test-pattern/warp-grid-layer brightness grid)
+                                  (test-pattern/content-layer brightness))
+                          content (calibrate layer projector-id
                                              (calibration-of inputs projector-id) (:projector-ctx snapshot))]
                       (if (chain-failed? content)
                         []
@@ -268,7 +302,7 @@
          (cond
            (and pattern (:estop? inputs)) (undrawn projector-id (stamp snapshot request []))
            (= :identify-off pattern) (stamp snapshot request [])
-           pattern (test-pattern-frame inputs projector-id snapshot request)
+           pattern (test-pattern-frame inputs projector-id snapshot request pattern)
            (:playing? snapshot) (show-frame inputs projector-id snapshot request)
            :else (undrawn projector-id nil)))))))
 

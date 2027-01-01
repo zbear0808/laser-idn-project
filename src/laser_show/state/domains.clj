@@ -346,6 +346,9 @@
    :calibration-brightness {:on-open :keep
                             :default 0.1
                             :doc "Brightness for calibration test pattern (0.0-1.0)"}
+   :calibration-warp-grid {:on-open :reset
+                           :default {}
+                           :doc "{projector-id effect-id}: Grid Warp effect whose mesh size sets that projector's test pattern grid while calibrating"}
    :identify {:on-open :reset
               :default {}
               :doc "{projector-id until-ms}: projectors whose test pattern flashes until then (Identify)"}
